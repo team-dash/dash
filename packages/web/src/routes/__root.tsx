@@ -11,8 +11,9 @@ import { APPEARANCE_SCRIPT, followAppearance } from "~/lib/appearance";
 import appCss from "~/styles/app.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  validateSearch: (search: Record<string, unknown>): { workspace?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { workspace?: string; dataset?: string } => ({
     workspace: typeof search.workspace === "string" && search.workspace ? search.workspace : undefined,
+    dataset: typeof search.dataset === "string" && search.dataset ? search.dataset : undefined,
   }),
   search: { middlewares: [retainSearchParams(["workspace"])] },
   head: () => ({
