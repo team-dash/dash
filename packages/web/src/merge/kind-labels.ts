@@ -1,0 +1,25 @@
+import type { DataSourceKind } from "@dash/core";
+
+export const DATA_SOURCE_KIND_LABELS: Record<DataSourceKind, string> = {
+  postgres: "PostgreSQL",
+  mysql: "MySQL",
+  mariadb: "MariaDB",
+  db2: "IBM Db2",
+  hana: "SAP HANA",
+  snowflake: "Snowflake",
+  mongodb: "MongoDB",
+  documentdb: "Amazon DocumentDB",
+  bigquery: "Google BigQuery",
+  databricks: "Databricks SQL",
+  redshift: "Amazon Redshift",
+  stripe: "Stripe",
+  opensearch: "Amazon OpenSearch",
+  cockroachdb: "CockroachDB",
+  couchbase: "Couchbase",
+  neo4j: "Neo4j",
+  cassandra: "Apache Cassandra",
+  oracle: "Oracle Database",
+  clickhouse: "ClickHouse",
+  dynamodb: "Amazon DynamoDB",
+  elasticsearch: "Elasticsearch",
+};

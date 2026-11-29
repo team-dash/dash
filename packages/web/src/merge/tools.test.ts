@@ -1,0 +1,391 @@
+import type { AdapterSchema, DataAdapter } from "@dash/core";
+import { describe, expect, it } from "vitest";
+import type {
+  ExportPreferences,
+  MergeAdapters,
+  MergeExecuteOptions,
+  MergeResult,
+  MergeSpec,
+  MergeSpecInput,
+} from "./contracts.ts";
+import { MergeSpecError } from "./errors.ts";
+import { createMergeTools, type MergeToolDeps } from "./tools.ts";
+
+const customers: AdapterSchema = {
+  kind: "postgres",
+  resources: [
+    {
+      name: "customers",
+      kind: "table",
+      columns: [
+        { name: "email", type: "text", nullable: false },
+        { name: "name", type: "text", nullable: true },
+      ],
+    },
+  ],
+};
+
+const orders: AdapterSchema = {
+  kind: "bigquery",
+  resources: [
+    {
+      name: "orders",
+      kind: "table",
+      columns: [
+        { name: "email", type: "string", nullable: false },
+        { name: "total", type: "integer", nullable: false },
+      ],
+    },
+  ],
+};
+
+function spec(overrides: Partial<MergeSpecInput> = {}): MergeSpecInput {
+  return {
+    sourceA: { dataSourceId: "pg", resource: "customers" },
+    sourceB: { dataSourceId: "bq", resource: "orders" },
+    joinType: "inner",
+    keys: [{ left: "email", right: "email" }],
+    columns: [
+      { output: "email", source: "a", column: "email" },
+      { output: "name", source: "a", column: "name" },
+      { output: "total", source: "b", column: "total" },
+    ],
+    ...overrides,
+  };
+}
+
+function validated(input: MergeSpecInput = spec()): MergeSpec {
+  return {
+    sourceA: input.sourceA,
+    sourceB: input.sourceB,
+    joinType: input.joinType,
+    keys: [...input.keys],
+    columns: input.columns.map((column) => ({ ...column })),
+    filters: [...(input.filters ?? [])],
+    dedupe: input.dedupe ?? "all",
+    keyCoercion: input.keyCoercion ?? "strict",
+    outputSchema: input.columns.map((column) => ({
+      name: column.output,
+      type: "string",
+      nullable: true,
+    })),
+  };
+}
+
+function previewResult(): MergeResult {
+  return {
+    schema: validated().outputSchema,
+    rows: [{ email: "a@x", name: "Ada", total: 5 }],
+    rowCount: 1,
+  };
+}
+
+function harness(options?: {
+  failValidate?: MergeSpecError;
+  failExecute?: Error;
+  /** Throw `failExecute` on the run, after the preview succeeds. */
+  failOnRun?: boolean;
+  preferences?: ExportPreferences;
+}) {
+  const calls: string[] = [];
+  const executeOptions: MergeExecuteOptions[] = [];
+  const imported: string[] = [];
+  const removed: string[] = [];
+  const exported: string[] = [];
+  const proposals = new Map<string, { id: string; name: string; spec: MergeSpec; summary: string[]; createdAt: string }>();
+  const datasets = new Map<string, { id: string; name: string }>();
+  let datasetSeq = 0;
+  const preferences = options?.preferences ?? { providerId: "wh", providerLabel: "Warehouse", autoExport: false };
+  const deps: MergeToolDeps = {
+    catalog: {
+      async listSources() {
+        calls.push("list");
+        return [
+          { id: "pg", name: "Fernway", kind: "postgres" },
+          { id: "bq", name: "Marketing", kind: "bigquery" },
+        ];
+      },
+      async loadSchema(id) {
+        calls.push(`schema:${id}`);
+        if (id === "missing") throw new Error("Data source not found");
+        return id === "bq" ? orders : customers;
+      },
+      async sample(id, resource) {
+        calls.push(`sample:${id}:${resource}`);
+        return {
+          resource,
+          columns: [{ name: "email", type: "text", nullable: false }],
+          rows: [{ email: "a@x" }],
+          truncated: false,
+        };
+      },
+    },
+    runtime: {
+      validateMergeSpec(input) {
+        calls.push("validate");
+        if (options?.failValidate) throw options.failValidate;
+        if (input.columns.some((column) => column.output.toLowerCase() === "email" && input.columns.filter((item) => item.output.toLowerCase() === "email").length > 1)) {
+          throw new MergeSpecError("ambiguous", "Two columns use the same output name.", [
+            { path: "columns.1.output", message: "Two columns use the same output name." },
+          ]);
+        }
+        return validated(input);
+      },
+      async executeMerge(_spec, _adapters, execute) {
+        calls.push("execute");
+        if (execute) executeOptions.push(execute);
+        const previews = calls.filter((call) => call === "execute").length;
+        if (options?.failExecute && (!options.failOnRun || previews > 1)) throw options.failExecute;
+        return previewResult();
+      },
+    },
+    async openAdapters() {
+      calls.push("open");
+      return { a: {} as DataAdapter, b: {} as DataAdapter };
+    },
+    proposals: {
+      async save(proposal) {
+        proposals.set(proposal.id, proposal);
+      },
+      async get(id) {
+        return proposals.get(id) ?? null;
+      },
+    },
+    importer: {
+      async importDataset(input) {
+        calls.push("import");
+        datasetSeq += 1;
+        const dataset = {
+          id: `ds${datasetSeq}`,
+          name: input.name,
+          columns: input.result.schema,
+          rowCount: input.result.rowCount,
+          truncated: input.truncated,
+          sample: input.result.rows,
+          provenance: input.provenance,
+          createdAt: "2026-11-29T00:00:00.000Z",
+        };
+        datasets.set(dataset.id, { id: dataset.id, name: dataset.name });
+        imported.push(dataset.name);
+        return dataset;
+      },
+      async listDatasets() {
+        return [...datasets.values()].map((dataset) => ({
+          id: dataset.id,
+          name: dataset.name,
+          columns: [],
+          rowCount: 1,
+          truncated: false,
+          sample: [],
+          provenance: {
+            spec: validated(),
+            leftDataSourceId: "pg",
+            rightDataSourceId: "bq",
+            leftDataSourceName: "Fernway",
+            rightDataSourceName: "Marketing",
+          },
+          createdAt: "2026-11-29T00:00:00.000Z",
+        }));
+      },
+      async getDataset(id) {
+        const found = datasets.get(id);
+        if (!found) return null;
+        const listed = await this.listDatasets();
+        return listed.find((dataset) => dataset.id === id) ?? null;
+      },
+      async removeDataset(id) {
+        removed.push(id);
+        datasets.delete(id);
+      },
+    },
+    exporter: {
+      async exportDataset(input) {
+        calls.push("export");
+        exported.push(input.providerId);
+        return {
+          datasetId: input.datasetId,
+          providerId: input.providerId,
+          providerLabel: input.providerLabel,
+          rowCount: 1,
+          exportedAt: "2026-11-29T00:00:00.000Z",
+        };
+      },
+    },
+    preferences: {
+      async read() {
+        return preferences;
+      },
+      async write(next) {
+        return next;
+      },
+    },
+    async sourceName(id) {
+      return id === "bq" ? "Marketing" : "Fernway";
+    },
+    datasetUrl: (id) => `https://dash.example.com/datasets#${id}`,
+  };
+  return { tools: createMergeTools(deps), calls, executeOptions, imported, removed, exported, proposals };
+}
+
+describe("merge tools", () => {
+  it("lists sources, then returns a schema and a sample", async () => {
+    const { tools, calls } = harness();
+    const listed = await tools.describeSources({});
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.sources.map((source) => source.id)).toEqual(["pg", "bq"]);
+    expect(listed.hint).toContain("dataSourceIds");
+
+    const described = await tools.describeSources({
+      dataSourceIds: ["pg"],
+      resources: [{ dataSourceId: "pg", resource: "customers" }],
+    });
+    expect(described.ok).toBe(true);
+    if (!described.ok) return;
+    expect(described.sources[0]?.schema?.resources[0]?.name).toBe("customers");
+    expect(described.sources[0]?.samples?.[0]?.rows).toEqual([{ email: "a@x" }]);
+    expect(calls).toContain("sample:pg:customers");
+  });
+
+  it("returns a model-readable error when a source is missing", async () => {
+    const { tools } = harness();
+    const result = await tools.describeSources({ dataSourceIds: ["missing"] });
+    expect(result).toMatchObject({ ok: false, code: "source_not_found" });
+  });
+
+  it("validates a model spec and returns a preview without importing", async () => {
+    const { tools, calls, executeOptions, imported } = harness();
+    const result = await tools.proposeMerge({ spec: spec() });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.summary).toEqual([
+      "Dash reads customers from Fernway.",
+      "Dash reads orders from Marketing.",
+      "Dash keeps only rows that match.",
+      "Dash matches email to email.",
+      "The new dataset is customers and orders.",
+    ]);
+    expect(result.preview.rows).toEqual([{ email: "a@x", name: "Ada", total: 5 }]);
+    expect(result.next).toContain("confirmed true");
+    expect(executeOptions[0]).toMatchObject({ maxOutputRows: 8, maxSourceRows: 8 });
+    expect(calls).not.toContain("import");
+    expect(imported).toEqual([]);
+  });
+
+  it("returns an invalid spec to the model and does not preview it", async () => {
+    const { tools, calls } = harness({
+      failValidate: new MergeSpecError("invalid", "Column total is not on orders.", [
+        { path: "columns.2.column", message: "Column total is not on orders." },
+      ]),
+    });
+    const result = await tools.proposeMerge({ spec: spec() });
+    expect(result).toMatchObject({
+      ok: false,
+      code: "invalid_spec",
+      message: "Column total is not on orders.",
+      issues: [{ path: "columns.2.column", message: "Column total is not on orders." }],
+    });
+    expect(calls).not.toContain("execute");
+    expect(calls).not.toContain("import");
+  });
+
+  it("returns an ambiguous spec to the model", async () => {
+    const { tools } = harness();
+    const result = await tools.proposeMerge({
+      spec: spec({
+        columns: [
+          { output: "email", source: "a", column: "email" },
+          { output: "Email", source: "b", column: "email" },
+        ],
+      }),
+    });
+    expect(result).toMatchObject({ ok: false, code: "ambiguous_spec" });
+  });
+
+  it("reports a missing proposal", async () => {
+    const { tools, calls } = harness();
+    const result = await tools.runMerge({ proposalId: "missing", confirmed: true });
+    expect(result).toMatchObject({ ok: false, code: "proposal_not_found" });
+    expect(calls).not.toContain("import");
+  });
+
+  it("refuses to run a merge until the user confirms it", async () => {
+    const { tools, calls } = harness();
+    const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    const refused = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: false });
+    expect(refused).toMatchObject({ ok: false, code: "confirmation_required" });
+    expect(calls.filter((call) => call === "execute")).toHaveLength(1);
+    expect(calls).not.toContain("import");
+  });
+
+  it("imports the confirmed proposal and returns the dataset id", async () => {
+    const { tools } = harness();
+    const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    const ran = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });
+    expect(ran).toMatchObject({
+      ok: true,
+      name: "People",
+      datasetId: "ds1",
+      datasetUrl: "https://dash.example.com/datasets#ds1",
+    });
+  });
+
+  it("does not replace a dataset until the user confirms the overwrite", async () => {
+    const { tools, removed } = harness();
+    const first = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!first.ok) throw new Error("expected a proposal");
+    await tools.runMerge({ proposalId: first.proposalId, confirmed: true });
+    const second = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!second.ok) throw new Error("expected a proposal");
+    const blocked = await tools.runMerge({ proposalId: second.proposalId, confirmed: true });
+    expect(blocked).toMatchObject({ ok: false, code: "overwrite_required", datasetId: "ds1" });
+    expect(removed).toEqual([]);
+    const replaced = await tools.runMerge({ proposalId: second.proposalId, confirmed: true, overwrite: true });
+    expect(replaced.ok).toBe(true);
+    expect(removed).toEqual(["ds1"]);
+    if (!replaced.ok) return;
+    expect(replaced.datasetId).not.toBe("ds1");
+  });
+
+  it("does not import when the merge fails", async () => {
+    const { tools, imported } = harness({
+      failExecute: new Error("The source is offline."),
+      failOnRun: true,
+    });
+    const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    const ran = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });
+    expect(ran).toMatchObject({ ok: false, code: "merge_failed", message: "The source is offline." });
+    expect(imported).toEqual([]);
+  });
+
+  it("exports to the preferred provider unless the caller overrides it", async () => {
+    const { tools, exported } = harness();
+    const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    const ran = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });
+    if (!ran.ok) throw new Error("expected a dataset");
+    const preferred = await tools.exportDataset({ datasetId: ran.datasetId });
+    expect(preferred).toMatchObject({ ok: true, providerId: "wh", providerLabel: "Warehouse" });
+    const override = await tools.exportDataset({
+      datasetId: ran.datasetId,
+      providerId: "other",
+      providerLabel: "Other",
+    });
+    expect(override).toMatchObject({ ok: true, providerId: "other", providerLabel: "Other" });
+    expect(exported).toEqual(["wh", "other"]);
+  });
+
+  it("asks for a provider when the user has no preference and no override", async () => {
+    const { tools } = harness({ preferences: { providerId: null, providerLabel: null, autoExport: false } });
+    const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    const ran = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });
+    if (!ran.ok) throw new Error("expected a dataset");
+    const result = await tools.exportDataset({ datasetId: ran.datasetId });
+    expect(result).toMatchObject({ ok: false, code: "provider_required" });
+  });
+});
+

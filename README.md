@@ -257,6 +257,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Chart widgets (TanStack Charts)
 - [x] Sortable and filterable tables (TanStack Table)
 - [x] Data sources page (admin): add and remove sources (Postgres, MySQL, MariaDB, CockroachDB, IBM Db2, SAP HANA, Snowflake, MongoDB, Amazon DocumentDB, BigQuery, Databricks SQL, Redshift, Stripe, OpenSearch, Couchbase, Neo4j, Cassandra)
+- [x] MCP merge tools: describe sources, propose a merge, run it after confirmation, and export the dataset
 - [x] Demo seed: the Fernway sample company in Postgres, MongoDB, and BigQuery sources (`DEMO_ENVIRONMENT`)
 - [ ] Real-time multi-user dashboard collaboration
 - [x] Light, Dark, and System appearance, selected in the account panel

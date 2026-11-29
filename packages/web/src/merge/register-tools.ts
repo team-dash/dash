@@ -1,0 +1,162 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { FILTER_OPERATORS } from "@dash/core";
+import { DEDUPE_RULES, JOIN_TYPES, KEY_COERCIONS, VALUE_COERCIONS } from "./contracts.ts";
+import { mergeServices } from "./services.ts";
+import { createMergeTools, toolErrorText, type MergeTools, type ToolFailure } from "./tools.ts";
+
+const mergeSpecSchema = z.object({
+  sourceA: z.object({
+    dataSourceId: z.string().describe("Id from describe_sources."),
+    resource: z.string().describe("Table, view, or collection from that source schema."),
+  }),
+  sourceB: z.object({
+    dataSourceId: z.string(),
+    resource: z.string(),
+  }),
+  joinType: z.enum(JOIN_TYPES).describe("inner keeps matches. left keeps every row from source A. full keeps every row from both sources."),
+  keys: z
+    .array(z.object({ left: z.string(), right: z.string() }))
+    .min(1)
+    .max(8)
+    .describe("Column pairs. left is on source A. right is on source B."),
+  columns: z
+    .array(
+      z.object({
+        output: z.string().describe("Unique name in the merged row."),
+        source: z.enum(["a", "b"]),
+        column: z.string(),
+        coerce: z.enum(VALUE_COERCIONS).optional(),
+      }),
+    )
+    .min(1)
+    .max(64),
+  filters: z
+    .array(
+      z.object({
+        source: z.enum(["a", "b"]),
+        column: z.string(),
+        op: z.enum(FILTER_OPERATORS),
+        value: z.unknown(),
+      }),
+    )
+    .max(32)
+    .optional(),
+  dedupe: z.enum(DEDUPE_RULES).optional().describe("all, first, or last. The default is all."),
+  keyCoercion: z
+    .enum(KEY_COERCIONS)
+    .optional()
+    .describe("strict, string, or number. Use string or number when the key types differ."),
+});
+
+function textResult(value: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
+}
+
+function errorResult(text: string) {
+  return { content: [{ type: "text" as const, text }], isError: true };
+}
+
+async function reply(result: { ok: true } | ToolFailure) {
+  if (!result.ok) return errorResult(toolErrorText(result));
+  return textResult(result);
+}
+
+/**
+ * Register the merge tools on the MCP server.
+ * The model lists sources, writes a MergeSpec, and confirms with the user before Dash runs it.
+ */
+export function registerMergeTools(server: McpServer, options: { canWrite: boolean; origin: string; tools?: MergeTools }): void {
+  const tools =
+    options.tools ??
+    createMergeTools({
+      ...mergeServices(),
+      datasetUrl: () => `${options.origin}/datasets`,
+    });
+
+  server.registerTool(
+    "describe_sources",
+    {
+      description: [
+        "List Dash data sources, or describe the ones you name.",
+        "Omit dataSourceIds to list ids and names.",
+        "Pass dataSourceIds to get each schema.",
+        "Pass resources to get a sample of rows.",
+        "Read the schema before you write a MergeSpec.",
+        "Do not invent a column or a resource.",
+      ].join(" "),
+      inputSchema: z.object({
+        dataSourceIds: z.array(z.string()).max(10).optional(),
+        resources: z
+          .array(z.object({ dataSourceId: z.string(), resource: z.string() }))
+          .max(10)
+          .optional()
+          .describe("Resources to sample. Use names from the schema."),
+      }),
+    },
+    async (input) => reply(await tools.describeSources(input)),
+  );
+
+  server.registerTool(
+    "propose_merge",
+    {
+      description: [
+        "Validate a MergeSpec that you wrote.",
+        "Dash returns a plain-language summary and a preview.",
+        "Show the summary and the preview to the user.",
+        "Do not call run_merge until the user confirms the preview.",
+        "joinType is inner, left, or full.",
+        "keys has left and right column names.",
+        "columns has output, source (a or b), and column.",
+        "Do not set outputSchema. Dash sets it.",
+        "When the key types differ, set keyCoercion to string or number.",
+      ].join(" "),
+      inputSchema: z.object({
+        spec: mergeSpecSchema,
+        name: z.string().max(80).optional().describe("Dataset name. Dash uses the resource names when you omit it."),
+      }),
+    },
+    async (input) => reply(await tools.proposeMerge(input)),
+  );
+
+  if (!options.canWrite) return;
+
+  server.registerTool(
+    "run_merge",
+    {
+      description: [
+        "Import a proposed merge into the Datasets tab after the user confirms it.",
+        "Pass the proposalId from propose_merge.",
+        "Set confirmed to true only after the user confirms the preview.",
+        "Dash refuses the call when confirmed is not true.",
+        "Dash does not replace a dataset that already has the same name.",
+        "Ask the user, then set overwrite to true only after the user agrees.",
+        "The response has datasetId and datasetUrl. Give the link to the user.",
+      ].join(" "),
+      inputSchema: z.object({
+        proposalId: z.string(),
+        confirmed: z.boolean().describe("True only after the user confirms the preview."),
+        overwrite: z.boolean().optional().describe("True only after the user agrees to replace a dataset with the same name."),
+      }),
+    },
+    async (input) => reply(await tools.runMerge(input)),
+  );
+
+  server.registerTool(
+    "export_dataset",
+    {
+      description: [
+        "Export a dataset to the user's preferred provider.",
+        "Omit providerId to use that provider.",
+        "Pass providerId only when the user asks for a different provider.",
+        "Pass the datasetId from run_merge.",
+      ].join(" "),
+      inputSchema: z.object({
+        datasetId: z.string(),
+        providerId: z.string().optional().describe("Override the preferred provider. Omit it to use the preference."),
+        providerLabel: z.string().optional().describe("Display name for providerId."),
+      }),
+    },
+    async (input) => reply(await tools.exportDataset(input)),
+  );
+}
