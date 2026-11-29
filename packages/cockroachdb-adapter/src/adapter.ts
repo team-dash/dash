@@ -99,7 +99,8 @@ function typeParsers(): pg.CustomTypesConfig {
   };
 }
 
-function toPoolConfig(config: CockroachConnectionConfig): pg.PoolConfig {
+/** Pool settings for a connection config. Dataset export reuses them. */
+export function cockroachPoolConfig(config: CockroachConnectionConfig): pg.PoolConfig {
   const session = cockroachSession(config);
   return {
     host: session.host,
@@ -167,7 +168,7 @@ export class CockroachAdapter implements DataAdapter {
   }
 
   static fromConfig(config: CockroachConnectionConfig): CockroachAdapter {
-    const pool = new pg.Pool(toPoolConfig(config));
+    const pool = new pg.Pool(cockroachPoolConfig(config));
     listenForPoolErrors(pool);
     return new CockroachAdapter(wrapPool(pool));
   }

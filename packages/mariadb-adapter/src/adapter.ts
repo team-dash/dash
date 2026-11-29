@@ -108,7 +108,8 @@ function usesSsl(config: MariadbConnectionConfig, parsed?: ParsedMariadbUri): bo
   return Boolean(config.ssl || parsed?.ssl);
 }
 
-function toPoolConfig(config: MariadbConnectionConfig): PoolConfig {
+/** Pool settings for a connection config. Dataset export reuses them. */
+export function mariadbPoolConfig(config: MariadbConnectionConfig): PoolConfig {
   const parsed = config.connectionString
     ? parseMariadbConnectionString(config.connectionString)
     : undefined;
@@ -263,7 +264,7 @@ export class MariadbAdapter implements DataAdapter {
   }
 
   static fromConfig(config: MariadbConnectionConfig): MariadbAdapter {
-    return new MariadbAdapter(wrapPool(createPool(toPoolConfig(config))));
+    return new MariadbAdapter(wrapPool(createPool(mariadbPoolConfig(config))));
   }
 
   async testConnection(): Promise<ConnectionTestResult> {

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { DashboardWidget, PublicUser, UserRole, WorkspaceMemberRole } from "@dash/core";
+import type { DashboardWidget, DatasetColumn, ExportPreference, PublicUser, UserRole, WorkspaceMemberRole } from "@dash/core";
 import { MongoClient, type Collection, type Db } from "mongodb";
 import { getEnv } from "./env.ts";
 import { explainDatabaseError } from "./mongo-error.ts";
@@ -16,6 +16,8 @@ export interface UserDoc {
   accountState?: "active" | "pending";
   /** True after this account starts the first-admin claim. */
   bootstrapClaim?: boolean;
+  /** The default destination for a dataset export. Older documents omit it. */
+  exportPreference?: ExportPreference | null;
 }
 
 export interface SessionDoc {
@@ -132,6 +134,27 @@ export interface DataSourceDoc {
   updatedAt: string;
 }
 
+/**
+ * A dataset saved for the Datasets tab. Another change owns import.
+ * Export reads this document and does not write it.
+ */
+export interface DatasetDoc {
+  _id: string;
+  workspaceId: string;
+  name: string;
+  description: string;
+  columns?: DatasetColumn[];
+  /**
+   * Merge output schema from `executeMerge`.
+   * Export uses `columns` when it is present, and `schema` when it is not.
+   */
+  schema?: DatasetColumn[];
+  rows: Record<string, unknown>[];
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
 export interface DashboardDoc {
   workspaceId: string;
   _id: string;
@@ -158,6 +181,7 @@ async function ensureIndexes(db: Db): Promise<void> {
     }),
     db.collection("workspaces").createIndex({ "members.userId": 1 }, { name: "workspace_members" }),
     db.collection("dashboards").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_dashboards" }),
+    db.collection("datasets").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_datasets" }),
     db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
     db.collection("sessions").createIndex(
       { tokenHash: 1 },
@@ -375,6 +399,10 @@ export async function dataSources(): Promise<Collection<DataSourceDoc>> {
 
 export async function dashboards(): Promise<Collection<DashboardDoc>> {
   return (await getDb()).collection<DashboardDoc>("dashboards");
+}
+
+export async function datasets(): Promise<Collection<DatasetDoc>> {
+  return (await getDb()).collection<DatasetDoc>("datasets");
 }
 
 export interface WorkspaceDoc {

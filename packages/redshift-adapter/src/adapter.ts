@@ -73,7 +73,8 @@ function typeParsers(): pg.CustomTypesConfig {
   };
 }
 
-function toPoolConfig(config: RedshiftConnectionConfig): pg.PoolConfig {
+/** Pool settings for a connection config. Dataset export reuses them. */
+export function redshiftPoolConfig(config: RedshiftConnectionConfig): pg.PoolConfig {
   const session = redshiftSession(config);
   return {
     host: session.host,
@@ -136,7 +137,7 @@ export class RedshiftAdapter implements DataAdapter {
   }
 
   static fromConfig(config: RedshiftConnectionConfig): RedshiftAdapter {
-    const pool = new pg.Pool(toPoolConfig(config));
+    const pool = new pg.Pool(redshiftPoolConfig(config));
     // Idle clients emit error. Without a listener Node crashes the process.
     pool.on("error", () => undefined);
     return new RedshiftAdapter(wrapPool(pool));

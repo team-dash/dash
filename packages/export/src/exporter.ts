@@ -1,0 +1,29 @@
+import type { ConnectionConfig } from "@dash/core";
+import { openBigQueryExporter } from "./bigquery.ts";
+import { ExportUnsupportedError } from "./errors.ts";
+import type { DatasetExporter } from "./job.ts";
+import { openDocumentDbExporter, openMongoExporter } from "./mongo.ts";
+import { openSqlExporter } from "./sql-open.ts";
+import { exportSupport } from "./support.ts";
+
+/** Open an exporter for a saved connection. Close it after the export. */
+export function createDatasetExporter(config: ConnectionConfig): DatasetExporter {
+  if (config.kind === "bigquery") {
+    return openBigQueryExporter(config);
+  }
+  if (config.kind === "mongodb") {
+    return openMongoExporter(config);
+  }
+  if (config.kind === "documentdb") {
+    return openDocumentDbExporter(config);
+  }
+  const sql = openSqlExporter(config);
+  if (sql) {
+    return sql;
+  }
+  const support = exportSupport(config.kind);
+  throw new ExportUnsupportedError(
+    config.kind,
+    support.reason || "Export is not available for this provider.",
+  );
+}
