@@ -22,8 +22,9 @@ import {
 
 /**
  * Process-local stand-ins.
- * Pull request 140 replaces `runtime.validateMergeSpec` and `runtime.executeMerge`
- * with the exports from `@dash/merge`. The model writes the spec.
+ * Pull request 140 replaces these stand-ins with `@dash/merge`:
+ * `validateMergeSpec`, `executeMerge`, `MERGE_SPEC_JSON_SCHEMA`, and `formatMergeError`.
+ * The model writes the spec.
  * Pull request 2 replaces `importer`.
  * Pull request 3 replaces `exporter` and `preferences`.
  */

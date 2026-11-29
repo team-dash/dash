@@ -234,7 +234,9 @@ describe("merge tools", () => {
     expect(listed.ok).toBe(true);
     if (!listed.ok) return;
     expect(listed.sources.map((source) => source.id)).toEqual(["pg", "bq"]);
-    expect(listed.hint).toContain("dataSourceIds");
+    expect(listed.hint).toContain("mergeSpecSchema");
+    expect(JSON.stringify(listed.mergeSpecSchema)).toContain("sourceA");
+    expect(JSON.stringify(listed.mergeSpecSchema)).toContain("joinType");
 
     const described = await tools.describeSources({
       dataSourceIds: ["pg"],
@@ -244,6 +246,7 @@ describe("merge tools", () => {
     if (!described.ok) return;
     expect(described.sources[0]?.schema?.resources[0]?.name).toBe("customers");
     expect(described.sources[0]?.samples?.[0]?.rows).toEqual([{ email: "a@x" }]);
+    expect(described.mergeSpecSchema).toBe(listed.mergeSpecSchema);
     expect(calls).toContain("sample:pg:customers");
   });
 
@@ -282,9 +285,16 @@ describe("merge tools", () => {
     expect(result).toMatchObject({
       ok: false,
       code: "invalid_spec",
-      message: "Column total is not on orders.",
       issues: [{ path: "columns.2.column", message: "Column total is not on orders." }],
     });
+    if (result.ok) return;
+    expect(result.message).toBe(
+      [
+        "The merge spec is invalid.",
+        "Fix the spec and try again.",
+        "columns.2.column: Column total is not on orders.",
+      ].join("\n"),
+    );
     expect(calls).not.toContain("execute");
     expect(calls).not.toContain("import");
   });

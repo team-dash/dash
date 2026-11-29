@@ -16,7 +16,8 @@ import type {
   SourceSample,
 } from "./contracts.ts";
 import { describeMergeSpec } from "./describe-spec.ts";
-import { MergeExecutionError, MergeSpecError } from "./errors.ts";
+import { formatMergeError, MergeExecutionError, MergeSpecError } from "./errors.ts";
+import { MERGE_SPEC_JSON_SCHEMA } from "./spec-schema.ts";
 
 const SAMPLE_ROWS = 5;
 const PREVIEW_ROWS = 8;
@@ -78,6 +79,8 @@ export interface MergeTools {
 export interface DescribeSourcesResult {
   sources: Array<MergeSource & { schema?: AdapterSchema; samples?: SourceSample[] }>;
   hint: string;
+  /** JSON Schema for the MergeSpec the model sends to `propose_merge`. */
+  mergeSpecSchema: unknown;
 }
 
 export interface ProposeMergeResult {
@@ -111,7 +114,8 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           return {
             ok: true,
             sources,
-            hint: "Pass dataSourceIds to get schemas. Pass resources to get a sample of rows. Read the schema before you write a MergeSpec.",
+            mergeSpecSchema: MERGE_SPEC_JSON_SCHEMA,
+            hint: "Pass dataSourceIds to get schemas. Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema.",
           };
         }
         const known = new Set(sources.map((source) => source.id));
@@ -133,9 +137,10 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
         return {
           ok: true,
           sources: described,
+          mergeSpecSchema: MERGE_SPEC_JSON_SCHEMA,
           hint:
             wantedHint(input.resources) ??
-            "Pass resources to get a sample of rows. Use only columns from the schema in the MergeSpec.",
+            "Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema.",
         };
       } catch (cause) {
         return fromCause(cause, "source_not_found");
@@ -288,9 +293,9 @@ function fail(code: string, message: string, issues?: MergeIssue[]): ToolFailure
 function fromCause(cause: unknown, fallback: string): ToolFailure {
   if (cause instanceof MergeSpecError) {
     const code = cause.code === "ambiguous" ? "ambiguous_spec" : cause.code === "malformed" ? "malformed_spec" : "invalid_spec";
-    return fail(code, cause.message, [...cause.issues]);
+    return fail(code, formatMergeError(cause), [...cause.issues]);
   }
-  if (cause instanceof MergeExecutionError) return fail(fallback, cause.message);
+  if (cause instanceof MergeExecutionError) return fail(fallback, formatMergeError(cause));
   if (cause instanceof Error) {
     if (cause.message.toLowerCase().includes("not found")) return fail("source_not_found", cause.message);
     return fail(fallback, cause.message);

@@ -82,7 +82,7 @@ export function registerMergeTools(server: McpServer, options: { canWrite: boole
         "Omit dataSourceIds to list ids and names.",
         "Pass dataSourceIds to get each schema.",
         "Pass resources to get a sample of rows.",
-        "Read the schema before you write a MergeSpec.",
+        "The result has mergeSpecSchema. Write the MergeSpec to match that schema.",
         "Do not invent a column or a resource.",
       ].join(" "),
       inputSchema: z.object({

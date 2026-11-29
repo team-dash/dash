@@ -13,7 +13,8 @@ The merge contract lives in `@dash/merge` (pull request 140, ADR 0020). That pac
 ## Decision
 
 - Dash adds four MCP tools next to the existing data-source tools.
-- `describe_sources` lists sources. With ids, it returns schemas. With resource names, it returns a sample of rows.
+- `describe_sources` lists sources. With ids, it returns schemas. With resource names, it returns a sample of rows. Every result includes `mergeSpecSchema`, the JSON Schema for a `MergeSpec`.
+- A spec error uses `formatMergeError`. The text names the code, says to try again, and lists each path.
 - `propose_merge` takes the model spec. It calls `validateMergeSpec`, then `executeMerge` for a short preview. It stores a proposal and returns plain-language lines plus the preview.
 - `run_merge` imports that proposal into the Datasets tab. `confirmed` must be true. Dash runs the stored spec, not a new spec.
 - When a dataset already has that name, `run_merge` does not replace it. `overwrite` must be true, and only after the user agrees.
