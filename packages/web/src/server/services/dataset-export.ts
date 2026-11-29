@@ -1,9 +1,9 @@
 import type {
-  DatasetColumn,
   ExportMode,
   ExportPreference,
   ExportProgress,
   ExportReport,
+  MergeOutputColumn,
 } from "@dash/core";
 import {
   createDatasetExporter,
@@ -12,6 +12,7 @@ import {
   ExportFailedError,
   ExportSchemaError,
   ExportUnsupportedError,
+  datasetFromMerge,
   isExportError,
   REPLACE_CONFIRMATION_MESSAGE,
   resolveExportPlan,
@@ -20,13 +21,13 @@ import {
 import { exportSupport } from "@dash/export/support";
 import { QueryValidationError } from "@dash/core";
 import { getDataSource, getDataSourceConfig } from "./data-sources.ts";
-import { getDataset } from "./datasets.ts";
+import { getDataset, readDatasetRows } from "./datasets.ts";
 
 export type { ExportReport };
 
 export interface TabularDataset {
   name: string;
-  columns: DatasetColumn[];
+  columns: MergeOutputColumn[];
   rows: Record<string, unknown>[];
 }
 
@@ -174,12 +175,13 @@ export async function exportTabularDataset(input: ExportCall): Promise<ExportRep
   }
 }
 
-/** Load a saved dataset, including a merge `{ schema, rows }` document, and export it. */
+/** Load one saved dataset and export its stored rows. */
 export async function exportWorkspaceDataset(
   input: Omit<ExportCall, "dataset"> & { workspaceId: string; datasetId: string },
 ): Promise<ExportReport> {
   const dataset = await getDataset(input.workspaceId, input.datasetId);
-  if (!dataset) {
+  const rows = dataset ? await readDatasetRows(input.workspaceId, dataset.id) : undefined;
+  if (!dataset || !rows) {
     return report({
       ok: false,
       code: "not_found",
@@ -190,7 +192,11 @@ export async function exportWorkspaceDataset(
     });
   }
   return exportTabularDataset({
-    dataset: { name: dataset.name, columns: dataset.columns, rows: dataset.rows },
+    dataset: datasetFromMerge(dataset.name, {
+      schema: dataset.schema,
+      rows,
+      rowCount: dataset.rowCount,
+    }),
     preference: input.preference,
     ...(input.dataSourceId ? { dataSourceId: input.dataSourceId } : {}),
     ...(input.targetName ? { targetName: input.targetName } : {}),

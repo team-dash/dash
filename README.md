@@ -254,6 +254,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Members: member list, User / Admin roles, invitation links
 - [x] Settings
 - [x] Dynamic dashboard pages
+- [x] Datasets tab: a merged dataset, a merged label, a one-page preview, and provenance
 - [x] Chart widgets (TanStack Charts)
 - [x] Sortable and filterable tables (TanStack Table)
 - [x] Data sources page (admin): add and remove sources (Postgres, MySQL, MariaDB, CockroachDB, IBM Db2, SAP HANA, Snowflake, MongoDB, Amazon DocumentDB, BigQuery, Databricks SQL, Redshift, Stripe, OpenSearch, Couchbase, Neo4j, Cassandra)
@@ -378,6 +379,10 @@ Most routes require a session cookie or `Authorization: Bearer dash_live_…`. B
 | PATCH | `/api/workspaces/:id` | Rename. Workspace manager session only |
 | GET/PUT | `/api/workspaces/:id/members` | Workspace manager session only. PUT sets viewer/editor access or removes access with a null role |
 | GET/POST | `/api/dashboards` | Selected workspace. POST requires editor access |
+| GET | `/api/datasets` | Selected workspace. Lists merged datasets. The list has no rows |
+| POST | `/api/datasets/import` | Selected workspace. An editor imports a merged dataset. The reply has the id, the name, the row count, the schema, and a Datasets tab link. See [Import a merged dataset](docs/dataset-import.md) |
+| GET | `/api/datasets/:id` | Selected workspace. One dataset, with provenance and no rows |
+| GET | `/api/datasets/:id/rows` | Selected workspace. One page of rows. `limit` is from 1 to 200 |
 | GET/PATCH/DELETE | `/api/dashboards/:id` | Selected workspace. PATCH and DELETE require editor access |
 | GET/POST | `/api/api-users` | Session only. GET lists your API users and their tokens. POST creates an API user in the selected workspace with its first token, shown once. Scopes are `read` and `write` |
 | DELETE | `/api/api-users/:id` | Session only. Deletes the API user and revokes all of its tokens |
@@ -400,6 +405,7 @@ Each Dash instance serves one organization. Accounts, organization settings, inv
 Each user receives a personal workspace. Only its owner has access at first. The owner can share it with existing organization members.
 Organization admins can create shared workspaces and manage their access. Admins cannot access another person's personal workspace without an explicit grant.
 Viewers can read dashboards. Editors can create, change, and delete dashboards. Workspace managers control names and access.
+A merged dataset belongs to one workspace. A viewer can list it and preview one page. An editor can import it.
 
 Select a workspace in the sidebar. Open **Workspaces** to manage access or copy a workspace link.
 A link retains the selected workspace, but it does not grant access. Without a workspace in the URL, Dash opens your personal workspace.

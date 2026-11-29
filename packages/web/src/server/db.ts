@@ -1,5 +1,14 @@
 import { randomBytes } from "node:crypto";
-import type { DashboardWidget, DatasetColumn, ExportPreference, PublicUser, UserRole, WorkspaceMemberRole } from "@dash/core";
+import type {
+  DashboardWidget,
+  DatasetSourceRef,
+  ExportPreference,
+  MergeSpec,
+  MergedColumn,
+  PublicUser,
+  UserRole,
+  WorkspaceMemberRole,
+} from "@dash/core";
 import { MongoClient, type Collection, type Db } from "mongodb";
 import { getEnv } from "./env.ts";
 import { explainDatabaseError } from "./mongo-error.ts";
@@ -134,25 +143,30 @@ export interface DataSourceDoc {
   updatedAt: string;
 }
 
-/**
- * A dataset saved for the Datasets tab. Another change owns import.
- * Export reads this document and does not write it.
- */
+/** A merged dataset. The rows live in `dataset_rows`. */
 export interface DatasetDoc {
   _id: string;
   workspaceId: string;
   name: string;
   description: string;
-  columns?: DatasetColumn[];
-  /**
-   * Merge output schema from `executeMerge`.
-   * Export uses `columns` when it is present, and `schema` when it is not.
-   */
-  schema?: DatasetColumn[];
-  rows: Record<string, unknown>[];
-  createdAt: string;
-  updatedAt: string;
+  origin: "merged";
+  schema: MergedColumn[];
+  rowCount: number;
+  truncated: boolean;
+  prompt: string | null;
+  spec: MergeSpec | null;
+  sources: DatasetSourceRef[];
   createdBy: string;
+  createdAt: string;
+}
+
+/** One group of rows for a dataset. `index` is the group number from zero. */
+export interface DatasetRowChunkDoc {
+  _id: string;
+  datasetId: string;
+  workspaceId: string;
+  index: number;
+  rows: Record<string, unknown>[];
 }
 
 export interface DashboardDoc {
@@ -181,7 +195,11 @@ async function ensureIndexes(db: Db): Promise<void> {
     }),
     db.collection("workspaces").createIndex({ "members.userId": 1 }, { name: "workspace_members" }),
     db.collection("dashboards").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_dashboards" }),
-    db.collection("datasets").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_datasets" }),
+    db.collection("datasets").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "workspace_datasets" }),
+    db.collection("dataset_rows").createIndex(
+      { datasetId: 1, index: 1 },
+      { unique: true, name: "dataset_row_chunks" },
+    ),
     db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
     db.collection("sessions").createIndex(
       { tokenHash: 1 },
@@ -403,6 +421,10 @@ export async function dashboards(): Promise<Collection<DashboardDoc>> {
 
 export async function datasets(): Promise<Collection<DatasetDoc>> {
   return (await getDb()).collection<DatasetDoc>("datasets");
+}
+
+export async function datasetRows(): Promise<Collection<DatasetRowChunkDoc>> {
+  return (await getDb()).collection<DatasetRowChunkDoc>("dataset_rows");
 }
 
 export interface WorkspaceDoc {

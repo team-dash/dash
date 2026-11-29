@@ -18,9 +18,6 @@ export {
   isDataSourceKind,
 } from "./adapter.ts";
 
-export type { DatasetColumn, DatasetRecord } from "./dataset.ts";
-export { MAX_DATASET_COLUMNS, MAX_DATASET_ROWS } from "./dataset.ts";
-
 export type {
   ExportMode,
   ExportPreference,
@@ -55,6 +52,40 @@ export type {
   WidgetType,
 } from "./dashboard.ts";
 export { MAX_SNAPSHOT_COLUMNS, MAX_SNAPSHOT_ROWS } from "./dashboard.ts";
+
+export type {
+  DatasetImportSummary,
+  DatasetPage,
+  DatasetProvenance,
+  DatasetRecord,
+  DatasetSourceRef,
+  DedupeRule,
+  JoinType,
+  KeyCoercion,
+  MergeColumn,
+  MergeFilter,
+  MergeJoinKey,
+  MergeOutputColumn,
+  MergeSourceRef,
+  MergeSpec,
+  MergedColumn,
+  MergedDatasetInput,
+  ValueCoercion,
+} from "./dataset.ts";
+export {
+  DATASET_PAGE_MAX,
+  DATASET_PAGE_SIZE,
+  DEDUPE_RULES,
+  JOIN_TYPES,
+  KEY_COERCIONS,
+  MAX_MERGE_FILTERS,
+  MAX_MERGE_KEYS,
+  MAX_MERGED_CELL_TEXT,
+  MAX_MERGED_DATASET_COLUMNS,
+  MAX_MERGED_DATASET_ROWS,
+  MAX_MERGED_PROMPT_TEXT,
+  VALUE_COERCIONS,
+} from "./dataset.ts";
 
 export type {
   ConnectionConfig,

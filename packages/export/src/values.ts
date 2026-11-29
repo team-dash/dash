@@ -1,4 +1,9 @@
-import { MAX_DATASET_COLUMNS, MAX_DATASET_ROWS, type DatasetColumn, type ExportValueType } from "@dash/core";
+import {
+  MAX_MERGED_DATASET_COLUMNS,
+  MAX_MERGED_DATASET_ROWS,
+  type ExportValueType,
+  type MergeOutputColumn,
+} from "@dash/core";
 import { assertIdentifier } from "@dash/core";
 import type { MergeResult } from "@dash/merge";
 import { ExportSchemaError } from "./errors.ts";
@@ -150,16 +155,16 @@ export function batchSizes(
 }
 
 export function prepareDataset(input: {
-  columns: DatasetColumn[];
+  columns: MergeOutputColumn[];
   rows: Record<string, unknown>[];
 }): PreparedDataset {
   if (input.columns.length === 0) {
     throw new ExportSchemaError("The dataset has no columns.");
   }
-  if (input.columns.length > MAX_DATASET_COLUMNS) {
+  if (input.columns.length > MAX_MERGED_DATASET_COLUMNS) {
     throw new ExportSchemaError("The dataset has too many columns.");
   }
-  if (input.rows.length > MAX_DATASET_ROWS) {
+  if (input.rows.length > MAX_MERGED_DATASET_ROWS) {
     throw new ExportSchemaError("The dataset has too many rows.");
   }
   const seen = new Set<string>();
@@ -212,7 +217,7 @@ function columnHasTime(name: string, rows: readonly Record<string, unknown>[]): 
 export function datasetFromMerge(
   name: string,
   result: MergeResult,
-): { name: string; columns: DatasetColumn[]; rows: Record<string, unknown>[] } {
+): { name: string; columns: MergeOutputColumn[]; rows: Record<string, unknown>[] } {
   return {
     name,
     columns: result.schema.map((column) => ({

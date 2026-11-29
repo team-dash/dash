@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSession, createUser, issueApiToken } from "./auth.ts";
-import { datasets, nowIso } from "./db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
 import { createDataSource } from "./services/data-sources.ts";
+import { importMergedDataset, readDatasetRows } from "./services/datasets.ts";
 import { ensurePersonalWorkspace, createWorkspace, setWorkspaceMember } from "./services/workspaces.ts";
 import { Route as DatasetIndex } from "../routes/api/datasets.index.ts";
 import { Route as DatasetExport } from "../routes/api/datasets.$id.export.ts";
@@ -48,52 +48,43 @@ describe("dataset export", () => {
     });
     const session = await createSession(user.id);
     const workspaceId = await ensurePersonalWorkspace(user.id);
-    const savedAt = nowIso();
-    await (await datasets()).insertOne({
-      _id: "ds_orders",
+    const orders = await importMergedDataset({
       workspaceId,
-      name: "Quarterly Orders",
-      description: "Merged orders",
-      columns: [{ name: "id", type: "integer", nullable: false }],
-      rows: [{ id: 1 }],
-      createdAt: savedAt,
-      updatedAt: savedAt,
       createdBy: user.id,
+      origin: "http://localhost",
+      payload: {
+        name: "Quarterly Orders",
+        description: "Merged orders",
+        schema: [{ name: "id", type: "integer", nullable: false }],
+        rows: [{ id: 1 }],
+      },
     });
-    await (await datasets()).insertOne({
-      _id: "ds_merge",
+    const merged = await importMergedDataset({
       workspaceId,
-      name: "Merged",
-      description: "",
-      schema: [
-        { name: "amount", type: "number", nullable: true },
-        { name: "label", type: "string", nullable: false },
-      ],
-      rows: [{ amount: 1.5, label: "Ada" }],
-      createdAt: savedAt,
-      updatedAt: "2020-01-01T00:00:00.000Z",
       createdBy: user.id,
-    });
-    await (await datasets()).insertOne({
-      _id: "ds_bad",
-      workspaceId,
-      name: "Broken",
-      description: "",
-      columns: [{ name: "id", type: "integer", nullable: "yes" as unknown as boolean }],
-      rows: [],
-      createdAt: savedAt,
-      updatedAt: savedAt,
-      createdBy: user.id,
+      origin: "http://localhost",
+      payload: {
+        name: "Merged",
+        schema: [
+          { name: "amount", type: "number", nullable: true },
+          { name: "label", type: "string", nullable: false },
+        ],
+        rows: [{ amount: 1.5, label: "Ada" }],
+      },
     });
 
     expect((await call(DatasetIndex, "GET", undefined, { workspaceId })).status).toBe(401);
     const listed = await call(DatasetIndex, "GET", session, { workspaceId });
     expect(listed.status).toBe(200);
     const payload = await listed.json();
-    expect(payload.datasets).toEqual([]);
+    const listedOrders = payload.datasets.find((row: { id: string }) => row.id === orders.id);
+    expect(payload.datasets).toHaveLength(2);
+    expect(listedOrders.schema).toEqual([{ name: "id", type: "integer", nullable: false }]);
+    expect(listedOrders.rowCount).toBe(1);
+    expect(await readDatasetRows(workspaceId, merged.id)).toEqual([{ amount: 1.5, label: "Ada" }]);
 
     const stored = await call(DatasetExport, "POST", session, {
-      id: "ds_merge",
+      id: merged.id,
       workspaceId,
       body: { mode: "create" },
     });
@@ -108,7 +99,7 @@ describe("dataset export", () => {
     expect(missing.status).toBe(404);
 
     const noDestination = await call(DatasetExport, "POST", session, {
-      id: "ds_orders",
+      id: orders.id,
       workspaceId,
       body: { mode: "replace" },
     });
@@ -134,17 +125,15 @@ describe("dataset export", () => {
       config: { kind: "stripe", apiKey: "sk_test_example" },
       createdBy: user.id,
     });
-    const savedAt = nowIso();
-    await (await datasets()).insertOne({
-      _id: "ds_orders",
+    const orders = await importMergedDataset({
       workspaceId,
-      name: "Orders",
-      description: "",
-      columns: [{ name: "id", type: "integer", nullable: false }],
-      rows: [{ id: 1 }],
-      createdAt: savedAt,
-      updatedAt: savedAt,
       createdBy: user.id,
+      origin: "http://localhost",
+      payload: {
+        name: "Orders",
+        schema: [{ name: "id", type: "integer", nullable: false }],
+        rows: [{ id: 1 }],
+      },
     });
 
     const token = await issueApiToken({
@@ -174,7 +163,7 @@ describe("dataset export", () => {
     });
 
     const replace = await call(DatasetExport, "POST", session, {
-      id: "ds_orders",
+      id: orders.id,
       workspaceId,
       body: { mode: "replace", confirmReplace: false },
     });
@@ -189,7 +178,7 @@ describe("dataset export", () => {
     expect(replaceBody.message).toMatch(/only after the user agrees/);
 
     const unsupported = await call(DatasetExport, "POST", session, {
-      id: "ds_orders",
+      id: orders.id,
       workspaceId,
       body: {},
     });
@@ -202,7 +191,7 @@ describe("dataset export", () => {
     expect(unsupportedBody.message).toMatch(/Stripe is read-only/);
 
     const override = await call(DatasetExport, "POST", session, {
-      id: "ds_orders",
+      id: orders.id,
       workspaceId,
       body: { mode: "create", dataSourceId: "missing-source", targetName: "orders" },
     });
@@ -227,21 +216,19 @@ describe("dataset export", () => {
     });
     const workspace = await createWorkspace(admin, "Shared");
     await setWorkspaceMember(admin, workspace.id, viewer.id, "viewer");
-    const savedAt = nowIso();
-    await (await datasets()).insertOne({
-      _id: "ds_shared",
+    const shared = await importMergedDataset({
       workspaceId: workspace.id,
-      name: "Shared",
-      description: "",
-      columns: [{ name: "id", type: "integer", nullable: false }],
-      rows: [{ id: 1 }],
-      createdAt: savedAt,
-      updatedAt: savedAt,
       createdBy: admin.id,
+      origin: "http://localhost",
+      payload: {
+        name: "Shared",
+        schema: [{ name: "id", type: "integer", nullable: false }],
+        rows: [{ id: 1 }],
+      },
     });
     const session = await createSession(viewer.id);
     const response = await call(DatasetExport, "POST", session, {
-      id: "ds_shared",
+      id: shared.id,
       workspaceId: workspace.id,
       body: { mode: "create", confirmReplace: false },
     });
