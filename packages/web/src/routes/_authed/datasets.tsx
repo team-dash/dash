@@ -1,13 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import type { DataSourceRecord } from "@dash/core";
+import { createFileRoute, useSearch } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { DataSourceRecord, DatasetPage, DatasetRecord } from "@dash/core";
+import { DatasetsView, type DatasetPreviewState } from "~/components/DatasetsView";
 import { PageBody, PageHeader } from "~/components/PageHeader";
-import { useWorkspace } from "~/components/WorkspaceProvider";
 import { Select, type SelectOption } from "~/components/Select";
-import { Badge, Button, Card, EmptyState, Field, Panel } from "~/components/ui";
+import { useWorkspace } from "~/components/WorkspaceProvider";
+import { Button, Card, Field, Panel } from "~/components/ui";
 import { api } from "~/lib/api";
-import type { ExportPreferences, ImportedDataset } from "~/merge/contracts";
+import { datasetRowsPath } from "~/lib/dataset-rows";
+import type { ExportPreferences } from "~/merge/contracts";
 import { DATA_SOURCE_KIND_LABELS } from "~/merge/kind-labels";
 
 export const Route = createFileRoute("/_authed/datasets")({
@@ -15,9 +17,12 @@ export const Route = createFileRoute("/_authed/datasets")({
 });
 
 function DatasetsPage() {
-  const { workspace } = useWorkspace();
+  const { workspace, workspaceApi } = useWorkspace();
   const canEdit = workspace.role !== "viewer";
   const queryClient = useQueryClient();
+  const { dataset: linkedId } = useSearch({ strict: false });
+  const [selectedId, setSelectedId] = useState<string | undefined>(linkedId);
+  const [offset, setOffset] = useState(0);
   const preferences = useQuery({
     queryKey: ["export-preference"],
     queryFn: async () => {
@@ -25,26 +30,28 @@ function DatasetsPage() {
       return payload.preferences;
     },
   });
-  const datasets = useQuery({
-    queryKey: ["datasets"],
-    queryFn: async () => {
-      const payload = await api<{ datasets: ImportedDataset[] }>("/api/datasets");
-      return payload.datasets;
-    },
+  const list = useQuery({
+    queryKey: ["datasets", workspace.id],
+    queryFn: async () => (await workspaceApi<{ datasets: DatasetRecord[] }>("/api/datasets")).datasets,
   });
+  const selected = list.data?.find((dataset) => dataset.id === selectedId) ?? list.data?.[0];
+  const previewQuery = useQuery({
+    queryKey: ["dataset-rows", workspace.id, selected?.id, offset],
+    enabled: Boolean(selected),
+    queryFn: async () => workspaceApi<DatasetPage>(datasetRowsPath(selected!.id, offset)),
+  });
+  const preview: DatasetPreviewState = previewQuery.isError
+    ? { status: "error" }
+    : previewQuery.data
+      ? { status: "ready", page: previewQuery.data }
+      : { status: "loading" };
 
   return (
     <>
-      <PageHeader
-        title="Datasets"
-        description="Datasets that a connected model saved after you confirmed a merge."
-      />
+      <PageHeader title="Datasets" description={`The merged datasets of the workspace ${workspace.name}.`} />
       <PageBody column="wide" className="space-y-8">
         {canEdit ? (
-          <Panel
-            title="Preferred provider"
-            note="Export uses this data source unless you name another one."
-          >
+          <Panel title="Preferred provider" note="Export uses this data source unless you name another one.">
             {preferences.data ? (
               <PreferenceForm
                 preferences={preferences.data}
@@ -61,58 +68,25 @@ function DatasetsPage() {
             )}
           </Panel>
         ) : null}
-        <Panel title="Saved datasets" note="Each dataset keeps the two sources and the merge spec.">
-          {datasets.isError ? (
-            <p role="alert" className="text-negative">
-              Dash could not load datasets.
-            </p>
-          ) : null}
-          {datasets.data && datasets.data.length > 0 ? (
-            <div className="card table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Rows</th>
-                    <th scope="col">Sources</th>
-                    <th scope="col">Added</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {datasets.data.map((dataset) => (
-                    <tr key={dataset.id}>
-                      <td>
-                        <div className="font-medium">{dataset.name}</div>
-                        <div className="max-w-sm truncate text-[13px] text-muted-foreground">
-                          {dataset.provenance.spec.sourceA.resource} and {dataset.provenance.spec.sourceB.resource}
-                        </div>
-                      </td>
-                      <td className="tabular">
-                        {dataset.rowCount}
-                        {dataset.truncated ? (
-                          <Badge tone="warning" className="ml-2">
-                            Partial
-                          </Badge>
-                        ) : null}
-                      </td>
-                      <td>
-                        {dataset.provenance.leftDataSourceName} and {dataset.provenance.rightDataSourceName}
-                      </td>
-                      <td className="tabular text-[13px] text-muted-foreground">
-                        {new Date(dataset.createdAt).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-          {datasets.data?.length === 0 ? (
-            <EmptyState title="No datasets yet.">
-              A connected model can save a dataset here after you confirm the merge.
-            </EmptyState>
-          ) : null}
-        </Panel>
+        {list.isError ? (
+          <p role="alert" className="text-negative">
+            {list.error.message}
+          </p>
+        ) : null}
+        {list.data ? (
+          <DatasetsView
+            datasets={list.data}
+            selectedId={selected?.id}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setOffset(0);
+            }}
+            offset={offset}
+            onOffset={setOffset}
+            onRetry={() => void previewQuery.refetch()}
+            preview={preview}
+          />
+        ) : null}
       </PageBody>
     </>
   );
@@ -162,12 +136,7 @@ function PreferenceForm({
   return (
     <Card className="space-y-4 p-5">
       <Field label="Provider" hint="Dash exports to this data source.">
-        <Select
-          value={selectedId}
-          options={options}
-          onValueChange={setProviderId}
-          aria-label="Preferred provider"
-        />
+        <Select value={selectedId} options={options} onValueChange={setProviderId} aria-label="Preferred provider" />
       </Field>
       {save.isError ? (
         <p role="alert" className="text-negative">

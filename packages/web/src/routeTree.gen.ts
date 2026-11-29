@@ -51,7 +51,9 @@ import { Route as ApiDashboardsIdRouteImport } from './routes/api/dashboards.$id
 import { Route as ApiDataSourcesIndexRouteImport } from './routes/api/data-sources.index'
 import { Route as ApiDataSourcesIdRouteImport } from './routes/api/data-sources.$id'
 import { Route as ApiDatasetsIndexRouteImport } from './routes/api/datasets.index'
+import { Route as ApiDatasetsIdRouteImport } from './routes/api/datasets.$id'
 import { Route as ApiDatasetsExportRouteImport } from './routes/api/datasets.export'
+import { Route as ApiDatasetsImportRouteImport } from './routes/api/datasets.import'
 import { Route as ApiInvitationsIndexRouteImport } from './routes/api/invitations.index'
 import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$id'
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
@@ -66,6 +68,7 @@ import { Route as ApiAuthInvitationAcceptRouteImport } from './routes/api/auth/i
 import { Route as ApiDataSourcesIdConnectRouteImport } from './routes/api/data-sources.$id.connect'
 import { Route as ApiDataSourcesIdQueryRouteImport } from './routes/api/data-sources.$id.query'
 import { Route as ApiDataSourcesIdSchemaRouteImport } from './routes/api/data-sources.$id.schema'
+import { Route as ApiDatasetsIdRowsRouteImport } from './routes/api/datasets.$id.rows'
 import { Route as ApiWorkspacesIdMembersRouteImport } from './routes/api/workspaces.$id.members'
 import { Route as ApiApiUsersIdTokensIndexRouteImport } from './routes/api/api-users.$id.tokens.index'
 import { Route as ApiApiUsersIdTokensTokenIdRouteImport } from './routes/api/api-users.$id.tokens.$tokenId'
@@ -283,9 +286,19 @@ const ApiDatasetsIndexRoute = ApiDatasetsIndexRouteImport.update({
   path: '/api/datasets/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDatasetsIdRoute = ApiDatasetsIdRouteImport.update({
+  id: '/api/datasets/$id',
+  path: '/api/datasets/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDatasetsExportRoute = ApiDatasetsExportRouteImport.update({
   id: '/api/datasets/export',
   path: '/api/datasets/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatasetsImportRoute = ApiDatasetsImportRouteImport.update({
+  id: '/api/datasets/import',
+  path: '/api/datasets/import',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiInvitationsIndexRoute = ApiInvitationsIndexRouteImport.update({
@@ -358,6 +371,11 @@ const ApiDataSourcesIdSchemaRoute = ApiDataSourcesIdSchemaRouteImport.update({
   path: '/schema',
   getParentRoute: () => ApiDataSourcesIdRoute,
 } as any)
+const ApiDatasetsIdRowsRoute = ApiDatasetsIdRowsRouteImport.update({
+  id: '/rows',
+  path: '/rows',
+  getParentRoute: () => ApiDatasetsIdRoute,
+} as any)
 const ApiWorkspacesIdMembersRoute = ApiWorkspacesIdMembersRouteImport.update({
   id: '/members',
   path: '/members',
@@ -413,7 +431,9 @@ export interface FileRoutesByFullPath {
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
+  '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
   '/api/datasets/export': typeof ApiDatasetsExportRoute
+  '/api/datasets/import': typeof ApiDatasetsImportRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -433,6 +453,7 @@ export interface FileRoutesByFullPath {
   '/api/data-sources/$id/connect': typeof ApiDataSourcesIdConnectRoute
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
+  '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
   '/api/api-users/$id/tokens/': typeof ApiApiUsersIdTokensIndexRoute
@@ -474,7 +495,9 @@ export interface FileRoutesByTo {
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
+  '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
   '/api/datasets/export': typeof ApiDatasetsExportRoute
+  '/api/datasets/import': typeof ApiDatasetsImportRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -494,6 +517,7 @@ export interface FileRoutesByTo {
   '/api/data-sources/$id/connect': typeof ApiDataSourcesIdConnectRoute
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
+  '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
   '/api/api-users/$id/tokens': typeof ApiApiUsersIdTokensIndexRoute
@@ -537,7 +561,9 @@ export interface FileRoutesById {
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
+  '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
   '/api/datasets/export': typeof ApiDatasetsExportRoute
+  '/api/datasets/import': typeof ApiDatasetsImportRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -557,6 +583,7 @@ export interface FileRoutesById {
   '/api/data-sources/$id/connect': typeof ApiDataSourcesIdConnectRoute
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
+  '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
   '/api/api-users/$id/tokens/': typeof ApiApiUsersIdTokensIndexRoute
@@ -600,7 +627,9 @@ export interface FileRouteTypes {
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
+    | '/api/datasets/$id'
     | '/api/datasets/export'
+    | '/api/datasets/import'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -620,6 +649,7 @@ export interface FileRouteTypes {
     | '/api/data-sources/$id/connect'
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
+    | '/api/datasets/$id/rows'
     | '/api/workspaces/$id/members'
     | '/api/api-users/$id/tokens/$tokenId'
     | '/api/api-users/$id/tokens/'
@@ -661,7 +691,9 @@ export interface FileRouteTypes {
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
+    | '/api/datasets/$id'
     | '/api/datasets/export'
+    | '/api/datasets/import'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -681,6 +713,7 @@ export interface FileRouteTypes {
     | '/api/data-sources/$id/connect'
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
+    | '/api/datasets/$id/rows'
     | '/api/workspaces/$id/members'
     | '/api/api-users/$id/tokens/$tokenId'
     | '/api/api-users/$id/tokens'
@@ -723,7 +756,9 @@ export interface FileRouteTypes {
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
+    | '/api/datasets/$id'
     | '/api/datasets/export'
+    | '/api/datasets/import'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -743,6 +778,7 @@ export interface FileRouteTypes {
     | '/api/data-sources/$id/connect'
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
+    | '/api/datasets/$id/rows'
     | '/api/workspaces/$id/members'
     | '/api/api-users/$id/tokens/$tokenId'
     | '/api/api-users/$id/tokens/'
@@ -774,7 +810,9 @@ export interface RootRouteChildren {
   ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
+  ApiDatasetsIdRoute: typeof ApiDatasetsIdRouteWithChildren
   ApiDatasetsExportRoute: typeof ApiDatasetsExportRoute
+  ApiDatasetsImportRoute: typeof ApiDatasetsImportRoute
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
@@ -1087,11 +1125,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDatasetsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/datasets/$id': {
+      id: '/api/datasets/$id'
+      path: '/api/datasets/$id'
+      fullPath: '/api/datasets/$id'
+      preLoaderRoute: typeof ApiDatasetsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/datasets/export': {
       id: '/api/datasets/export'
       path: '/api/datasets/export'
       fullPath: '/api/datasets/export'
       preLoaderRoute: typeof ApiDatasetsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/datasets/import': {
+      id: '/api/datasets/import'
+      path: '/api/datasets/import'
+      fullPath: '/api/datasets/import'
+      preLoaderRoute: typeof ApiDatasetsImportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/invitations/': {
@@ -1191,6 +1243,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/data-sources/$id/schema'
       preLoaderRoute: typeof ApiDataSourcesIdSchemaRouteImport
       parentRoute: typeof ApiDataSourcesIdRoute
+    }
+    '/api/datasets/$id/rows': {
+      id: '/api/datasets/$id/rows'
+      path: '/rows'
+      fullPath: '/api/datasets/$id/rows'
+      preLoaderRoute: typeof ApiDatasetsIdRowsRouteImport
+      parentRoute: typeof ApiDatasetsIdRoute
     }
     '/api/workspaces/$id/members': {
       id: '/api/workspaces/$id/members'
@@ -1304,6 +1363,18 @@ const ApiDataSourcesIdRouteChildren: ApiDataSourcesIdRouteChildren = {
 const ApiDataSourcesIdRouteWithChildren =
   ApiDataSourcesIdRoute._addFileChildren(ApiDataSourcesIdRouteChildren)
 
+interface ApiDatasetsIdRouteChildren {
+  ApiDatasetsIdRowsRoute: typeof ApiDatasetsIdRowsRoute
+}
+
+const ApiDatasetsIdRouteChildren: ApiDatasetsIdRouteChildren = {
+  ApiDatasetsIdRowsRoute: ApiDatasetsIdRowsRoute,
+}
+
+const ApiDatasetsIdRouteWithChildren = ApiDatasetsIdRoute._addFileChildren(
+  ApiDatasetsIdRouteChildren,
+)
+
 interface ApiWorkspacesIdRouteChildren {
   ApiWorkspacesIdMembersRoute: typeof ApiWorkspacesIdMembersRoute
 }
@@ -1344,7 +1415,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,
+  ApiDatasetsIdRoute: ApiDatasetsIdRouteWithChildren,
   ApiDatasetsExportRoute: ApiDatasetsExportRoute,
+  ApiDatasetsImportRoute: ApiDatasetsImportRoute,
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
@@ -1365,13 +1438,10 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-
 import type { createStart } from '@tanstack/react-start'
-
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
-
     router: Awaited<ReturnType<typeof getRouter>>
   }
 }

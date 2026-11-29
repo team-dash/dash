@@ -28,7 +28,19 @@ case "$action" in
         echo "warning: vm.max_map_count is ${map_count}. Elasticsearch needs 262144 or more." >&2
       fi
     fi
-    "${compose[@]}" up -d --wait --remove-orphans
+    # The MongoDB image starts a temporary server for init scripts, then the real server.
+    # The port can still be in use. The real server then exits 48.
+    # A later start skips init and binds the free port.
+    attempt=0
+    until "${compose[@]}" up -d --wait --remove-orphans; do
+      attempt=$((attempt + 1))
+      if [[ "$attempt" -ge 3 ]]; then
+        echo "The test clusters did not stay up." >&2
+        exit 1
+      fi
+      echo "A test cluster stopped during startup. Start the clusters again." >&2
+      sleep 2
+    done
     pnpm --filter @dash/adapter-dynamodb exec node --experimental-strip-types src/seed-cluster.ts
     echo "PostgreSQL test cluster is ready at postgres://dash:dash@127.0.0.1:${DASH_TEST_POSTGRES_PORT:-54329}/dash"
     echo "MySQL test cluster is ready at mysql://dash:dash@127.0.0.1:${DASH_TEST_MYSQL_PORT:-33029}/dash"

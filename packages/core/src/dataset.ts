@@ -1,0 +1,161 @@
+import type { DataSourceKind, FilterOperator } from "./adapter.ts";
+
+/**
+ * The row cap matches `DEFAULT_MAX_MERGE_ROWS` in `@dash/merge`.
+ * `@dash/core` does not import that package. The merge package already imports `@dash/core`.
+ */
+export const MAX_MERGED_DATASET_ROWS = 100_000;
+
+/** The most output columns. This matches `MAX_MERGE_COLUMNS`. */
+export const MAX_MERGED_DATASET_COLUMNS = 64;
+
+/** The most characters in one string cell. */
+export const MAX_MERGED_CELL_TEXT = 1_000;
+
+/** The most characters in a model prompt stored with an import. */
+export const MAX_MERGED_PROMPT_TEXT = 8_000;
+
+/** The most join keys. This matches `MAX_MERGE_KEYS`. */
+export const MAX_MERGE_KEYS = 8;
+
+/** The most filters. This matches `MAX_MERGE_FILTERS`. */
+export const MAX_MERGE_FILTERS = 32;
+
+/** The default number of rows in one preview page. */
+export const DATASET_PAGE_SIZE = 50;
+
+/** The most rows that one preview page returns. */
+export const DATASET_PAGE_MAX = 200;
+
+export const JOIN_TYPES = ["inner", "left", "full"] as const;
+export const KEY_COERCIONS = ["strict", "string", "number"] as const;
+export const DEDUPE_RULES = ["all", "first", "last"] as const;
+export const VALUE_COERCIONS = ["string", "number", "boolean", "date"] as const;
+
+export type JoinType = (typeof JOIN_TYPES)[number];
+export type KeyCoercion = (typeof KEY_COERCIONS)[number];
+export type DedupeRule = (typeof DEDUPE_RULES)[number];
+export type ValueCoercion = (typeof VALUE_COERCIONS)[number];
+
+/** One side of a merge. The shape matches `MergeSourceRef` in `@dash/merge`. */
+export interface MergeSourceRef {
+  dataSourceId: string;
+  /** An `AdapterQuery` resource name, such as `public.orders`. */
+  resource: string;
+}
+
+/** One join key. `left` is a column on source A. `right` is a column on source B. */
+export interface MergeJoinKey {
+  left: string;
+  right: string;
+}
+
+/** One output column. The shape matches `MergeColumn` in `@dash/merge`. */
+export interface MergeColumn {
+  output: string;
+  source: "a" | "b";
+  column: string;
+  coerce?: ValueCoercion;
+}
+
+/** One filter. `op` is a `FilterOperator` from `@dash/core`. */
+export interface MergeFilter {
+  source: "a" | "b";
+  column: string;
+  op: FilterOperator;
+  value: unknown;
+}
+
+/** One column of `MergeResult.schema`. */
+export interface MergeOutputColumn {
+  name: string;
+  type: string;
+  nullable: boolean;
+}
+
+/** The same object as `MergedColumn`. */
+export type MergedColumn = MergeOutputColumn;
+
+/**
+ * The spec a model writes.
+ * The fields match `MergeSpec` in `@dash/merge`.
+ */
+export interface MergeSpec {
+  sourceA: MergeSourceRef;
+  sourceB: MergeSourceRef;
+  joinType: JoinType;
+  keys: MergeJoinKey[];
+  columns: MergeColumn[];
+  filters: MergeFilter[];
+  dedupe: DedupeRule;
+  keyCoercion: KeyCoercion;
+  outputSchema: MergeOutputColumn[];
+}
+
+/**
+ * Rows and a schema from `executeMerge` or `streamMerge`, plus the model prompt and spec when the caller has them.
+ * `schema`, `rows`, and `rowCount` match `MergeResult`.
+ */
+export interface MergedDatasetInput {
+  name: string;
+  description?: string;
+  prompt?: string;
+  spec?: MergeSpec;
+  schema: MergeOutputColumn[];
+  rows: Record<string, unknown>[];
+  /** Must equal `rows.length` when the caller sets it. */
+  rowCount?: number;
+  /** True when the caller stopped before the last row. */
+  truncated?: boolean;
+}
+
+/** The import reply a model can read. The link opens this dataset in the Datasets tab. */
+export interface DatasetImportSummary {
+  id: string;
+  name: string;
+  rowCount: number;
+  schema: MergeOutputColumn[];
+  url: string;
+}
+
+/** A data source as it was at import time. */
+export interface DatasetSourceRef {
+  role: "a" | "b";
+  dataSourceId: string;
+  name: string;
+  kind: DataSourceKind;
+  resource: string;
+}
+
+/** The facts that say where a merged dataset came from. */
+export interface DatasetProvenance {
+  prompt: string | null;
+  spec: MergeSpec | null;
+  sources: DatasetSourceRef[];
+  createdAt: string;
+}
+
+/** A stored dataset. The record has no rows. */
+export interface DatasetRecord {
+  id: string;
+  workspaceId: string;
+  name: string;
+  description: string;
+  origin: "merged";
+  rowCount: number;
+  truncated: boolean;
+  schema: MergeOutputColumn[];
+  provenance: DatasetProvenance;
+  createdAt: string;
+  createdBy: string;
+}
+
+/** One page of stored rows. */
+export interface DatasetPage {
+  schema: MergeOutputColumn[];
+  rows: Record<string, unknown>[];
+  offset: number;
+  limit: number;
+  rowCount: number;
+  truncated: boolean;
+}
