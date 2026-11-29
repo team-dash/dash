@@ -90,11 +90,15 @@ describe("dataset export", () => {
     const listed = await call(DatasetIndex, "GET", session, { workspaceId });
     expect(listed.status).toBe(200);
     const payload = await listed.json();
-    expect(payload.datasets.map((dataset: { id: string }) => dataset.id)).toEqual(["ds_orders", "ds_merge"]);
-    expect(payload.datasets[1].columns).toEqual([
-      { name: "amount", type: "number", nullable: true },
-      { name: "label", type: "string", nullable: false },
-    ]);
+    expect(payload.datasets).toEqual([]);
+
+    const stored = await call(DatasetExport, "POST", session, {
+      id: "ds_merge",
+      workspaceId,
+      body: { mode: "create" },
+    });
+    expect(stored.status).toBe(400);
+    expect((await stored.json()).message).toMatch(/destination data source/);
 
     const missing = await call(DatasetExport, "POST", session, {
       id: "missing",

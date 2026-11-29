@@ -833,6 +833,9 @@ importers:
       '@dash/export':
         specifier: workspace:*
         version: link:../export
+      '@dash/merge':
+        specifier: workspace:*
+        version: link:../merge
       '@dash/seed':
         specifier: workspace:*
         version: link:../seed

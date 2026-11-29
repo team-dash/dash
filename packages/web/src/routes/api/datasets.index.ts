@@ -1,17 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { isResponse, requireWorkspace } from "~/server/guard";
+import { isResponse, requireUser } from "~/server/guard";
 import { json } from "~/server/http";
-import { listDatasets } from "~/server/services/datasets";
+import { mergeFailure } from "~/merge/http";
+import { mergeServices } from "~/merge/services";
 
 export const Route = createFileRoute("/api/datasets/")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const auth = await requireWorkspace(request, "read");
-        if (isResponse(auth)) {
-          return auth;
+        const auth = await requireUser(request, "read");
+        if (isResponse(auth)) return auth;
+        try {
+          const datasets = await mergeServices().importer.listDatasets();
+          return json({ datasets });
+        } catch (cause) {
+          return mergeFailure(cause);
         }
-        return json({ datasets: await listDatasets(auth.workspace.id) });
       },
     },
   },

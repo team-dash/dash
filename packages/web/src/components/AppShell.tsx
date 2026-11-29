@@ -7,10 +7,10 @@ import {
   Boxes,
   Database,
   KeyRound,
+  Layers,
   LayoutDashboard,
   Menu,
   Settings,
-  Table2,
   Users,
   X,
   type LucideIcon,
@@ -23,7 +23,15 @@ import { WorkspaceProvider, useWorkspace } from "./WorkspaceProvider";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 interface NavItem {
-  to: "/dashboards" | "/datasets" | "/data-sources" | "/workspaces" | "/members" | "/tokens" | "/agents" | "/settings";
+  to:
+    | "/dashboards"
+    | "/data-sources"
+    | "/datasets"
+    | "/workspaces"
+    | "/members"
+    | "/tokens"
+    | "/agents"
+    | "/settings";
   label: string;
   icon: LucideIcon;
   /** Only an administrator sees the item. */
@@ -36,7 +44,7 @@ const NAV_GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
     label: "Analytics",
     items: [
       { to: "/dashboards", label: "Dashboards", icon: LayoutDashboard },
-      { to: "/datasets", label: "Datasets", icon: Table2 },
+      { to: "/datasets", label: "Datasets", icon: Layers },
       { to: "/data-sources", label: "Data sources", icon: Database, admin: true },
     ],
   },

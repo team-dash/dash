@@ -13,6 +13,7 @@ All notable changes to Dash are documented here.
 ### Added
 
 - Dataset export to PostgreSQL, MySQL, MariaDB, BigQuery, Redshift, CockroachDB, MongoDB, or DocumentDB. Other adapters return an explicit reason. The default mode is create. Replace deletes rows only when `confirmReplace` is true. `exportTabularDataset` returns an `ExportReport` for a model tool. A merge result with `schema` and `rows` is valid input. See [ADR 0021](docs/adr/0021-dataset-export.md).
+- MCP tools `describe_sources`, `propose_merge`, `run_merge`, and `export_dataset`. `describe_sources` returns `mergeSpecSchema` so the model can write a valid spec. Dash validates the spec, shows a preview, and imports the dataset only after the user confirms. See [ADR 0021](docs/adr/0021-merge-tools.md).
 - `@dash/merge` checks a merge spec and joins two adapters. It exports `MERGE_SPEC_JSON_SCHEMA` and `mergeToolError` for the MCP tools. See [ADR 0020](docs/adr/0020-merge-spec-and-engine.md).
 - IBM Db2 data source adapter (`@dash/adapter-db2`). Queries use prepared statements and bound parameters. Tests run in process because the community image does not fit CI.
 - `@dash/adapter-opensearch` (`packages/opensearch-adapter`) implements `DataAdapter` for Amazon OpenSearch. A structured query reads one index. Filter values are JSON scalars, and field names are validated identifiers. The adapter sends basic auth, or it signs each request with AWS SigV4. `http` is allowed only for a loopback host. The test cluster is the `opensearch` service in `docker-compose.test.yml` at `http://127.0.0.1:9209`.
