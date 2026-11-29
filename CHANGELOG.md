@@ -39,6 +39,11 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
+- The merge tools use the dataset import service and the dataset export service.
+- `run_merge` stores the prompt and the spec when the caller sends them.
+- `export_dataset` writes to the preferred provider. Pass `providerId` to choose another provider.
+- The default export mode is create. This tool does not replace rows.
+- An unsupported provider returns `export_unsupported`.
 - The data-source form can add an Oracle connection. Choosing Oracle sets the port to 1521. Pasting an Oracle Cloud, `tcps://`, or JDBC `@tcps://` URI turns TLS on. Typing a cloud host switches the port to 1522. An explicit TLS flag overrides the URI.
 - The Dash app has a new look that follows Soldock: neutral grays, ink for the main action, thin borders, and almost no shadows. The colors are design tokens with light and dark values. See [ADR 0017](docs/adr/0017-design-tokens-and-appearance.md) and the **Design** section of the README.
 - The app has a Light, Dark, or System appearance. Select it in the account panel at the bottom of the sidebar. The browser keeps the choice in `localStorage` with the key `dash:appearance`. Before, the app had only a dark look.
