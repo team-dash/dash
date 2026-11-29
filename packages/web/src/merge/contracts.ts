@@ -1,114 +1,50 @@
+import type { AdapterColumn, AdapterSchema, DataSourceKind } from "@dash/core";
 import type {
-  AdapterColumn,
-  AdapterSchema,
-  DataAdapter,
-  DataSourceKind,
-  FilterOperator,
-} from "@dash/core";
+  MergeAdapters,
+  MergeExecuteOptions,
+  MergeOutputColumn,
+  MergeResult,
+  MergeSchemaPair,
+  MergeSpec,
+  MergeSpecInput,
+} from "@dash/merge";
 
 /**
- * Names and shapes from `@dash/merge` (pull request 140).
- * `generateMergeSpec` is not part of this flow. The model writes the spec.
- * Replace `validateMergeSpec` and `executeMerge` with the package exports when that pull request lands.
+ * Merge types come from `@dash/merge`.
+ * The model writes the spec. This flow does not call `generateMergeSpec`.
+ * Dataset import and export stay local until those pull requests land.
  */
 
-export const JOIN_TYPES = ["inner", "left", "full"] as const;
-export const KEY_COERCIONS = ["strict", "string", "number"] as const;
-export const DEDUPE_RULES = ["all", "first", "last"] as const;
-export const VALUE_COERCIONS = ["string", "number", "boolean", "date"] as const;
-
-export type JoinType = (typeof JOIN_TYPES)[number];
-export type KeyCoercion = (typeof KEY_COERCIONS)[number];
-export type DedupeRule = (typeof DEDUPE_RULES)[number];
-export type ValueCoercion = (typeof VALUE_COERCIONS)[number];
-
-export interface MergeSourceRef {
-  dataSourceId: string;
-  /** `AdapterQuery` resource name, such as `public.orders` or `accounts`. */
-  resource: string;
-}
-
-export interface MergeJoinKey {
-  left: string;
-  right: string;
-}
-
-export interface MergeColumn {
-  output: string;
-  source: "a" | "b";
-  column: string;
-  coerce?: ValueCoercion;
-}
-
-export interface MergeFilter {
-  source: "a" | "b";
-  column: string;
-  op: FilterOperator;
-  value: unknown;
-}
-
-export interface MergeOutputColumn {
-  name: string;
-  type: string;
-  nullable: boolean;
-}
-
-export interface MergeSpec {
-  sourceA: MergeSourceRef;
-  sourceB: MergeSourceRef;
-  joinType: JoinType;
-  keys: MergeJoinKey[];
-  columns: MergeColumn[];
-  filters: MergeFilter[];
-  dedupe: DedupeRule;
-  keyCoercion: KeyCoercion;
-  outputSchema: MergeOutputColumn[];
-}
-
-/** Spec before defaults. `executeMerge` accepts this and fills the rest. */
-export interface MergeSpecInput {
-  sourceA: MergeSourceRef;
-  sourceB: MergeSourceRef;
-  joinType: JoinType;
-  keys: readonly MergeJoinKey[];
-  columns: readonly MergeColumn[];
-  filters?: readonly MergeFilter[];
-  dedupe?: DedupeRule;
-  keyCoercion?: KeyCoercion;
-  outputSchema?: readonly MergeOutputColumn[];
-}
-
-export interface MergeSchemaPair {
-  a: AdapterSchema;
-  b: AdapterSchema;
-}
-
-export interface MergeAdapters {
-  a: DataAdapter;
-  b: DataAdapter;
-}
-
-export interface MergeExecuteOptions {
-  /** Rows in one `query` call. The default is 1000. The max is 10000. */
-  batchSize?: number;
-  /** Most rows to read from one source. The default is 100000. */
-  maxSourceRows?: number;
-  /** Most rows to emit. The default is 100000. */
-  maxOutputRows?: number;
-}
-
-export interface MergeResult {
-  schema: MergeSpec["outputSchema"];
-  rows: Record<string, unknown>[];
-  rowCount: number;
-}
-
-export type MergeSpecErrorCode = "invalid" | "malformed" | "ambiguous";
-
-export interface MergeIssue {
-  path: string;
-  message: string;
-}
+export {
+  DEDUPE_RULES,
+  JOIN_TYPES,
+  KEY_COERCIONS,
+  MERGE_SPEC_JSON_SCHEMA,
+  VALUE_COERCIONS,
+  executeMerge,
+  formatMergeError,
+  mergeToolError,
+  validateMergeSpec,
+} from "@dash/merge";
+export type {
+  DedupeRule,
+  JoinType,
+  KeyCoercion,
+  MergeAdapters,
+  MergeColumn,
+  MergeExecuteOptions,
+  MergeFilter,
+  MergeIssue,
+  MergeJoinKey,
+  MergeOutputColumn,
+  MergeResult,
+  MergeSchemaPair,
+  MergeSourceRef,
+  MergeSpec,
+  MergeSpecErrorCode,
+  MergeSpecInput,
+  ValueCoercion,
+} from "@dash/merge";
 
 /** The merge runtime from `@dash/merge`. This flow calls these two functions. */
 export interface MergeRuntime {

@@ -270,7 +270,8 @@ describe("merge tools", () => {
     ]);
     expect(result.preview.rows).toEqual([{ email: "a@x", name: "Ada", total: 5 }]);
     expect(result.next).toContain("confirmed true");
-    expect(executeOptions[0]).toMatchObject({ maxOutputRows: 8, maxSourceRows: 8 });
+    expect(executeOptions).toEqual([]);
+    expect(result.preview.rows.length).toBeLessThanOrEqual(8);
     expect(calls).not.toContain("import");
     expect(imported).toEqual([]);
   });

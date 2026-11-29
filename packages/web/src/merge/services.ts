@@ -11,8 +11,8 @@ import type {
   MergeRuntime,
   MergeSpecInput,
 } from "./contracts.ts";
+import { executeMerge, validateMergeSpec } from "@dash/merge";
 import { MergeSpecError } from "./errors.ts";
-import { executeMerge, validateMergeSpec } from "./stand-in.ts";
 import {
   createMemoryDatasetImporter,
   createMemoryExportPreferences,
@@ -21,12 +21,10 @@ import {
 } from "./stand-in.ts";
 
 /**
- * Process-local stand-ins.
- * Pull request 140 replaces these stand-ins with `@dash/merge`:
- * `validateMergeSpec`, `executeMerge`, `MERGE_SPEC_JSON_SCHEMA`, and `formatMergeError`.
+ * `validateMergeSpec` and `executeMerge` come from `@dash/merge`.
+ * Pull request 142 replaces `importer`.
+ * Pull request 143 replaces `exporter` and `preferences`.
  * The model writes the spec.
- * Pull request 2 replaces `importer`.
- * Pull request 3 replaces `exporter` and `preferences`.
  */
 export interface MergeServices {
   catalog: MergeCatalog;

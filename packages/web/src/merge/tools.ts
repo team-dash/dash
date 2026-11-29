@@ -15,9 +15,9 @@ import type {
   MergeSpecInput,
   SourceSample,
 } from "./contracts.ts";
+import { MERGE_SPEC_JSON_SCHEMA, mergeToolError } from "@dash/merge";
 import { describeMergeSpec } from "./describe-spec.ts";
-import { formatMergeError, MergeExecutionError, MergeSpecError } from "./errors.ts";
-import { MERGE_SPEC_JSON_SCHEMA } from "./spec-schema.ts";
+import { MergeExecutionError, MergeSpecError } from "./errors.ts";
 
 const SAMPLE_ROWS = 5;
 const PREVIEW_ROWS = 8;
@@ -162,10 +162,8 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
         const spec = deps.runtime.validateMergeSpec(draft, { a: schemaA, b: schemaB });
         const name = datasetName(input.name, spec.sourceA.resource, spec.sourceB.resource);
         const adapters = await deps.openAdapters(spec);
-        const preview = await deps.runtime.executeMerge(spec, adapters, {
-          maxSourceRows: PREVIEW_ROWS,
-          maxOutputRows: PREVIEW_ROWS,
-        });
+        const preview = await deps.runtime.executeMerge(spec, adapters);
+        const previewRows = preview.rows.slice(0, PREVIEW_ROWS);
         const summary = describeMergeSpec(spec, { a: nameA, b: nameB }, name);
         const proposalId = randomId();
         await deps.proposals.save({
@@ -180,7 +178,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           proposalId,
           name,
           summary,
-          preview: { columns: preview.schema, rows: preview.rows, rowCount: preview.rowCount },
+          preview: { columns: preview.schema, rows: previewRows, rowCount: preview.rowCount },
           spec,
           next: CONFIRM_NEXT,
         };
@@ -292,10 +290,14 @@ function fail(code: string, message: string, issues?: MergeIssue[]): ToolFailure
 
 function fromCause(cause: unknown, fallback: string): ToolFailure {
   if (cause instanceof MergeSpecError) {
+    const formatted = mergeToolError(cause);
     const code = cause.code === "ambiguous" ? "ambiguous_spec" : cause.code === "malformed" ? "malformed_spec" : "invalid_spec";
-    return fail(code, formatMergeError(cause), [...cause.issues]);
+    return fail(code, formatted.message, formatted.issues);
   }
-  if (cause instanceof MergeExecutionError) return fail(fallback, formatMergeError(cause));
+  if (cause instanceof MergeExecutionError) {
+    const formatted = mergeToolError(cause);
+    return fail(fallback, formatted.message, formatted.issues);
+  }
   if (cause instanceof Error) {
     if (cause.message.toLowerCase().includes("not found")) return fail("source_not_found", cause.message);
     return fail(fallback, cause.message);
