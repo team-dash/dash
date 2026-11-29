@@ -23,6 +23,7 @@ Dash needs a single TypeScript codebase for the product UI, REST API, and MCP se
 - `packages/clickhouse-adapter` (`@dash/adapter-clickhouse`) is the ClickHouse adapter.
 - `packages/dynamodb-adapter` (`@dash/adapter-dynamodb`) is the DynamoDB adapter.
 - `packages/elasticsearch-adapter` (`@dash/adapter-elasticsearch`) is the Elasticsearch adapter.
+- `packages/merge` (`@dash/merge`) checks a merge spec, asks a model for that spec, and joins two adapters. See [ADR 0020](0020-merge-spec-and-engine.md).
 
 ## Consequences
 
