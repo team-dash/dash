@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MergeSpecError } from "./errors.ts";
-import { MAX_MERGE_KEYS, columnTypeFamily, validateMergeSpec, type MergeSchemaPair } from "./spec.ts";
+import { MAX_MERGE_KEYS, MERGE_SPEC_JSON_SCHEMA, columnTypeFamily, validateMergeSpec, type MergeSchemaPair } from "./spec.ts";
 
 const sourceA = { dataSourceId: "src_a", resource: "public.customers" };
 const sourceB = { dataSourceId: "src_b", resource: "accounts" };
@@ -211,6 +211,16 @@ describe("validateMergeSpec", () => {
         outputSchema: [{ name: "other", type: "string", nullable: false }],
       }),
     ).toThrow(/does not match the column list/);
+  });
+});
+
+describe("MERGE_SPEC_JSON_SCHEMA", () => {
+  it("names the fields a model must send", () => {
+    expect(MERGE_SPEC_JSON_SCHEMA).toMatchObject({
+      type: "object",
+      additionalProperties: false,
+      required: expect.arrayContaining(["sourceA", "sourceB", "joinType", "keys", "columns"]),
+    });
   });
 });
 
