@@ -103,6 +103,14 @@ function pgColumns(namespace: string | undefined, table: string): SqlStatement {
   };
 }
 
+/** Cockroach adds a hidden rowid column. Append must ignore it. */
+function cockroachColumns(namespace: string | undefined, table: string): SqlStatement {
+  return {
+    text: `SELECT c.column_name, COALESCE(c.crdb_sql_type, c.data_type) AS data_type, COALESCE(c.crdb_sql_type, c.data_type) AS column_type, c.is_nullable, pg_catalog.col_description((quote_ident(c.table_schema) || '.' || quote_ident(c.table_name))::regclass, c.ordinal_position) AS column_comment FROM information_schema.columns c WHERE c.table_schema = COALESCE($1, current_schema()) AND c.table_name = $2 AND c.is_hidden = 'NO' ORDER BY c.ordinal_position`,
+    values: [namespace ?? null, table],
+  };
+}
+
 function mysqlExists(namespace: string | undefined, table: string): SqlStatement {
   return {
     text: `SELECT 1 AS present FROM information_schema.tables WHERE table_schema = COALESCE(?, DATABASE()) AND table_name = ? LIMIT 1`,
@@ -117,7 +125,12 @@ function mysqlColumns(namespace: string | undefined, table: string): SqlStatemen
   };
 }
 
-function pgDialect(kind: DataSourceKind, types: Record<ExportValueType, string>, markJson: boolean): SqlDialect {
+function pgDialect(
+  kind: DataSourceKind,
+  types: Record<ExportValueType, string>,
+  markJson: boolean,
+  columns: SqlDialect["columns"] = pgColumns,
+): SqlDialect {
   return {
     kind,
     maxParameters: 60_000,
@@ -126,7 +139,7 @@ function pgDialect(kind: DataSourceKind, types: Record<ExportValueType, string>,
     placeholder: (index) => `$${index}`,
     storageType: (type) => types[type],
     exists: pgExists,
-    columns: pgColumns,
+    columns,
     rename: (fromQualified, _toQualified, toTable) =>
       `ALTER TABLE ${fromQualified} RENAME TO ${quotePg(toTable)}`,
     timestamp: (iso) => iso,
@@ -149,7 +162,7 @@ function mysqlFamily(kind: "mysql" | "mariadb"): SqlDialect {
 }
 
 export const postgresDialect = pgDialect("postgres", postgresTypes, false);
-export const cockroachDialect = pgDialect("cockroachdb", postgresTypes, false);
+export const cockroachDialect = pgDialect("cockroachdb", postgresTypes, false, cockroachColumns);
 export const redshiftDialect = pgDialect("redshift", redshiftTypes, true);
 export const mysqlDialect = mysqlFamily("mysql");
 export const mariadbDialect = mysqlFamily("mariadb");
