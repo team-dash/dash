@@ -23,7 +23,15 @@ import { WorkspaceProvider, useWorkspace } from "./WorkspaceProvider";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 interface NavItem {
-  to: "/dashboards" | "/datasets" | "/data-sources" | "/workspaces" | "/members" | "/tokens" | "/agents" | "/settings";
+  to:
+    | "/dashboards"
+    | "/datasets"
+    | "/data-sources"
+    | "/workspaces"
+    | "/members"
+    | "/tokens"
+    | "/agents"
+    | "/settings";
   label: string;
   icon: LucideIcon;
   /** Only an administrator sees the item. */

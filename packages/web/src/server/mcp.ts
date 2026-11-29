@@ -18,6 +18,7 @@ import {
 } from "./services/dashboards.ts";
 import { listDataSources } from "./services/data-sources.ts";
 import { queryDataSource, schemaForDataSource } from "./services/query.ts";
+import { registerMergeTools } from "../merge/register-tools.ts";
 
 /** Combined array elements and object members allowed in one tools/call payload. */
 const MAX_TOOL_INPUT_ELEMENTS = 10_000;
@@ -278,6 +279,10 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     );
   }
 
+  registerMergeTools(server, {
+    canWrite: auth.scopes.includes("write") && auth.workspace.role !== "viewer",
+    origin,
+  });
   registerDashboardApps(server, auth, origin);
   return server;
 }
