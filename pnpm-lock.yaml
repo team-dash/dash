@@ -387,6 +387,64 @@ importers:
         specifier: ^5.0.1
         version: 5.0.5(@types/node@24.19.2)(vite@8.3.7(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))
 
+  packages/export:
+    dependencies:
+      '@dash/adapter-bigquery':
+        specifier: workspace:*
+        version: link:../bigquery-adapter
+      '@dash/adapter-cockroachdb':
+        specifier: workspace:*
+        version: link:../cockroachdb-adapter
+      '@dash/adapter-documentdb':
+        specifier: workspace:*
+        version: link:../documentdb-adapter
+      '@dash/adapter-mariadb':
+        specifier: workspace:*
+        version: link:../mariadb-adapter
+      '@dash/adapter-mongodb':
+        specifier: workspace:*
+        version: link:../mongodb-adapter
+      '@dash/adapter-mysql':
+        specifier: workspace:*
+        version: link:../mysql-adapter
+      '@dash/adapter-postgres':
+        specifier: workspace:*
+        version: link:../postgres-adapter
+      '@dash/adapter-redshift':
+        specifier: workspace:*
+        version: link:../redshift-adapter
+      '@dash/core':
+        specifier: workspace:*
+        version: link:../core
+      '@dash/merge':
+        specifier: workspace:*
+        version: link:../merge
+      mariadb:
+        specifier: ^3.5.5
+        version: 3.5.5
+      mongodb:
+        specifier: 7.8.0
+        version: 7.8.0
+      mysql2:
+        specifier: ^3.24.6
+        version: 3.24.6(@types/node@24.19.2)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      '@types/pg':
+        specifier: ^8.15.6
+        version: 8.23.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@24.19.2)(vite@8.3.7(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))
+
   packages/hana-adapter:
     dependencies:
       '@dash/core':
@@ -772,6 +830,9 @@ importers:
       '@dash/core':
         specifier: workspace:*
         version: link:../core
+      '@dash/export':
+        specifier: workspace:*
+        version: link:../export
       '@dash/merge':
         specifier: workspace:*
         version: link:../merge

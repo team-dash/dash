@@ -102,7 +102,8 @@ function usesSsl(config: MysqlConnectionConfig, parsed?: ParsedMysqlUri): boolea
   return Boolean(config.ssl || parsed?.ssl);
 }
 
-function toPoolConfig(config: MysqlConnectionConfig): PoolOptions {
+/** Pool settings for a connection config. Dataset export reuses them. */
+export function mysqlPoolConfig(config: MysqlConnectionConfig): PoolOptions {
   const parsed = config.connectionString
     ? parseMysqlConnectionString(config.connectionString)
     : undefined;
@@ -163,7 +164,7 @@ export class MysqlAdapter implements DataAdapter {
   }
 
   static fromConfig(config: MysqlConnectionConfig): MysqlAdapter {
-    return new MysqlAdapter(wrapPool(createPool(toPoolConfig(config))));
+    return new MysqlAdapter(wrapPool(createPool(mysqlPoolConfig(config))));
   }
 
   async testConnection(): Promise<ConnectionTestResult> {

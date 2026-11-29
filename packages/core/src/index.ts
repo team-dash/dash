@@ -18,6 +18,17 @@ export {
   isDataSourceKind,
 } from "./adapter.ts";
 
+export type {
+  ExportMode,
+  ExportPreference,
+  ExportProgress,
+  ExportReport,
+  ExportResult,
+  ExportTarget,
+  ExportValueType,
+} from "./export.ts";
+export { EXPORT_MODES, EXPORT_VALUE_TYPES } from "./export.ts";
+
 export {
   QueryValidationError,
   assertIdentifier,

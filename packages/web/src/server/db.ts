@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type {
   DashboardWidget,
   DatasetSourceRef,
+  ExportPreference,
   MergeSpec,
   MergedColumn,
   PublicUser,
@@ -24,6 +25,8 @@ export interface UserDoc {
   accountState?: "active" | "pending";
   /** True after this account starts the first-admin claim. */
   bootstrapClaim?: boolean;
+  /** The default destination for a dataset export. Older documents omit it. */
+  exportPreference?: ExportPreference | null;
 }
 
 export interface SessionDoc {

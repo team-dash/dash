@@ -1,0 +1,49 @@
+{
+  "name": "@dash/export",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./names": {
+      "types": "./src/names.ts",
+      "import": "./src/names.ts"
+    },
+    "./support": {
+      "types": "./src/support.ts",
+      "import": "./src/support.ts"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dash/adapter-bigquery": "workspace:*",
+    "@dash/adapter-cockroachdb": "workspace:*",
+    "@dash/adapter-documentdb": "workspace:*",
+    "@dash/adapter-mariadb": "workspace:*",
+    "@dash/adapter-mongodb": "workspace:*",
+    "@dash/adapter-mysql": "workspace:*",
+    "@dash/adapter-postgres": "workspace:*",
+    "@dash/adapter-redshift": "workspace:*",
+    "@dash/core": "workspace:*",
+    "@dash/merge": "workspace:*",
+    "mariadb": "^3.5.5",
+    "mongodb": "7.8.0",
+    "mysql2": "^3.24.6",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.15.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

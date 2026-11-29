@@ -411,6 +411,17 @@ export async function getDataset(workspaceId: string, id: string): Promise<Datas
   return row ? toRecord(row) : undefined;
 }
 
+/** Every stored row, in import order. Export reads this list. */
+export async function readDatasetRows(
+  workspaceId: string,
+  id: string,
+): Promise<Record<string, unknown>[] | undefined> {
+  const dataset = await getDataset(workspaceId, id);
+  if (!dataset) return undefined;
+  const chunks = await (await datasetRows()).find({ datasetId: id, workspaceId }).sort({ index: 1 }).toArray();
+  return chunks.flatMap((chunk) => chunk.rows);
+}
+
 export async function importMergedDataset(input: {
   workspaceId: string;
   createdBy: string;

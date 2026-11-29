@@ -98,6 +98,40 @@ environment overrides. When an
 engine can run locally, add it to that Compose file and point the package
 tests at it.
 
+## Export
+
+`@dash/export` writes a dataset to a destination. The Datasets tab calls `exportWorkspaceDataset`. A model tool can call `exportTabularDataset` with no UI. Both functions return an `ExportReport` with the destination, the table, the row count, and the error text.
+
+The default mode is `create`. `replace` deletes existing rows only when `confirmReplace` is true. The model sets that flag only after the user agrees.
+
+A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `datasetFromMerge` accepts that shape. The output type `number` becomes a decimal. A `date` value with a time becomes a timestamp.
+
+| Kind | Export | Object |
+| --- | --- | --- |
+| `postgres` | Yes | table |
+| `mysql` | Yes | table |
+| `mariadb` | Yes | table |
+| `bigquery` | Yes | table |
+| `redshift` | Yes | table |
+| `cockroachdb` | Yes | table |
+| `mongodb` | Yes | collection |
+| `documentdb` | Yes | collection |
+| `snowflake` | No | Snowflake export is not available. |
+| `databricks` | No | Databricks export is not available. |
+| `stripe` | No | Stripe is read-only. Dash cannot export a dataset to Stripe. |
+| `db2` | No | Db2 export is not available. |
+| `hana` | No | SAP HANA export is not available. |
+| `opensearch` | No | OpenSearch export is not available. |
+| `couchbase` | No | Couchbase export is not available. |
+| `neo4j` | No | Neo4j export is not available. |
+| `cassandra` | No | Cassandra export is not available. |
+| `oracle` | No | Oracle export is not available. |
+| `clickhouse` | No | ClickHouse export is not available. |
+| `dynamodb` | No | DynamoDB export is not available. |
+| `elasticsearch` | No | Elasticsearch export is not available. |
+
+An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write.
+
 ## Adding an adapter
 
 1. Create `packages/<name>-adapter` with a `package.json` that depends on `@dash/core`.
