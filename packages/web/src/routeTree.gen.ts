@@ -22,6 +22,7 @@ import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes
 import { Route as AuthedAgentTokensRouteImport } from './routes/_authed/agent-tokens'
 import { Route as AuthedAgentsRouteImport } from './routes/_authed/agents'
 import { Route as AuthedDataSourcesRouteImport } from './routes/_authed/data-sources'
+import { Route as AuthedDatasetsRouteImport } from './routes/_authed/datasets'
 import { Route as AuthedMembersRouteImport } from './routes/_authed/members'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
@@ -29,6 +30,7 @@ import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedTokensRouteImport } from './routes/_authed/tokens'
 import { Route as AuthedWorkspacesRouteImport } from './routes/_authed/workspaces'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev-seed'
+import { Route as ApiExportPreferenceRouteImport } from './routes/api/export-preference'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OauthRegisterRouteImport } from './routes/oauth.register'
@@ -48,6 +50,8 @@ import { Route as ApiDashboardsIndexRouteImport } from './routes/api/dashboards.
 import { Route as ApiDashboardsIdRouteImport } from './routes/api/dashboards.$id'
 import { Route as ApiDataSourcesIndexRouteImport } from './routes/api/data-sources.index'
 import { Route as ApiDataSourcesIdRouteImport } from './routes/api/data-sources.$id'
+import { Route as ApiDatasetsIndexRouteImport } from './routes/api/datasets.index'
+import { Route as ApiDatasetsExportRouteImport } from './routes/api/datasets.export'
 import { Route as ApiInvitationsIndexRouteImport } from './routes/api/invitations.index'
 import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$id'
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
@@ -132,6 +136,11 @@ const AuthedDataSourcesRoute = AuthedDataSourcesRouteImport.update({
   path: '/data-sources',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedDatasetsRoute = AuthedDatasetsRouteImport.update({
+  id: '/datasets',
+  path: '/datasets',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedMembersRoute = AuthedMembersRouteImport.update({
   id: '/members',
   path: '/members',
@@ -165,6 +174,11 @@ const AuthedWorkspacesRoute = AuthedWorkspacesRouteImport.update({
 const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   id: '/api/dev-seed',
   path: '/api/dev-seed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiExportPreferenceRoute = ApiExportPreferenceRouteImport.update({
+  id: '/api/export-preference',
+  path: '/api/export-preference',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSettingsRoute = ApiSettingsRouteImport.update({
@@ -262,6 +276,16 @@ const ApiDataSourcesIndexRoute = ApiDataSourcesIndexRouteImport.update({
 const ApiDataSourcesIdRoute = ApiDataSourcesIdRouteImport.update({
   id: '/api/data-sources/$id',
   path: '/api/data-sources/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatasetsIndexRoute = ApiDatasetsIndexRouteImport.update({
+  id: '/api/datasets/',
+  path: '/api/datasets/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatasetsExportRoute = ApiDatasetsExportRouteImport.update({
+  id: '/api/datasets/export',
+  path: '/api/datasets/export',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiInvitationsIndexRoute = ApiInvitationsIndexRouteImport.update({
@@ -365,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/agent-tokens': typeof AuthedAgentTokensRoute
   '/agents': typeof AuthedAgentsRoute
   '/data-sources': typeof AuthedDataSourcesRoute
+  '/datasets': typeof AuthedDatasetsRoute
   '/members': typeof AuthedMembersRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRoute
@@ -372,6 +397,7 @@ export interface FileRoutesByFullPath {
   '/tokens': typeof AuthedTokensRoute
   '/workspaces': typeof AuthedWorkspacesRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
+  '/api/export-preference': typeof ApiExportPreferenceRoute
   '/api/settings': typeof ApiSettingsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
@@ -387,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
+  '/api/datasets/export': typeof ApiDatasetsExportRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -397,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/api/api-users/': typeof ApiApiUsersIndexRoute
   '/api/dashboards/': typeof ApiDashboardsIndexRoute
   '/api/data-sources/': typeof ApiDataSourcesIndexRoute
+  '/api/datasets/': typeof ApiDatasetsIndexRoute
   '/api/invitations/': typeof ApiInvitationsIndexRoute
   '/api/members/': typeof ApiMembersIndexRoute
   '/api/tokens/': typeof ApiTokensIndexRoute
@@ -422,6 +450,7 @@ export interface FileRoutesByTo {
   '/agent-tokens': typeof AuthedAgentTokensRoute
   '/agents': typeof AuthedAgentsRoute
   '/data-sources': typeof AuthedDataSourcesRoute
+  '/datasets': typeof AuthedDatasetsRoute
   '/members': typeof AuthedMembersRoute
   '/profile': typeof AuthedProfileRoute
   '/settings': typeof AuthedSettingsRoute
@@ -429,6 +458,7 @@ export interface FileRoutesByTo {
   '/tokens': typeof AuthedTokensRoute
   '/workspaces': typeof AuthedWorkspacesRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
+  '/api/export-preference': typeof ApiExportPreferenceRoute
   '/api/settings': typeof ApiSettingsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
@@ -444,6 +474,7 @@ export interface FileRoutesByTo {
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
+  '/api/datasets/export': typeof ApiDatasetsExportRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -454,6 +485,7 @@ export interface FileRoutesByTo {
   '/api/api-users': typeof ApiApiUsersIndexRoute
   '/api/dashboards': typeof ApiDashboardsIndexRoute
   '/api/data-sources': typeof ApiDataSourcesIndexRoute
+  '/api/datasets': typeof ApiDatasetsIndexRoute
   '/api/invitations': typeof ApiInvitationsIndexRoute
   '/api/members': typeof ApiMembersIndexRoute
   '/api/tokens': typeof ApiTokensIndexRoute
@@ -481,6 +513,7 @@ export interface FileRoutesById {
   '/_authed/agent-tokens': typeof AuthedAgentTokensRoute
   '/_authed/agents': typeof AuthedAgentsRoute
   '/_authed/data-sources': typeof AuthedDataSourcesRoute
+  '/_authed/datasets': typeof AuthedDatasetsRoute
   '/_authed/members': typeof AuthedMembersRoute
   '/_authed/profile': typeof AuthedProfileRoute
   '/_authed/settings': typeof AuthedSettingsRoute
@@ -488,6 +521,7 @@ export interface FileRoutesById {
   '/_authed/tokens': typeof AuthedTokensRoute
   '/_authed/workspaces': typeof AuthedWorkspacesRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
+  '/api/export-preference': typeof ApiExportPreferenceRoute
   '/api/settings': typeof ApiSettingsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
@@ -503,6 +537,7 @@ export interface FileRoutesById {
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
+  '/api/datasets/export': typeof ApiDatasetsExportRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -513,6 +548,7 @@ export interface FileRoutesById {
   '/api/api-users/': typeof ApiApiUsersIndexRoute
   '/api/dashboards/': typeof ApiDashboardsIndexRoute
   '/api/data-sources/': typeof ApiDataSourcesIndexRoute
+  '/api/datasets/': typeof ApiDatasetsIndexRoute
   '/api/invitations/': typeof ApiInvitationsIndexRoute
   '/api/members/': typeof ApiMembersIndexRoute
   '/api/tokens/': typeof ApiTokensIndexRoute
@@ -540,6 +576,7 @@ export interface FileRouteTypes {
     | '/agent-tokens'
     | '/agents'
     | '/data-sources'
+    | '/datasets'
     | '/members'
     | '/profile'
     | '/settings'
@@ -547,6 +584,7 @@ export interface FileRouteTypes {
     | '/tokens'
     | '/workspaces'
     | '/api/dev-seed'
+    | '/api/export-preference'
     | '/api/settings'
     | '/oauth/authorize'
     | '/oauth/register'
@@ -562,6 +600,7 @@ export interface FileRouteTypes {
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
+    | '/api/datasets/export'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -572,6 +611,7 @@ export interface FileRouteTypes {
     | '/api/api-users/'
     | '/api/dashboards/'
     | '/api/data-sources/'
+    | '/api/datasets/'
     | '/api/invitations/'
     | '/api/members/'
     | '/api/tokens/'
@@ -597,6 +637,7 @@ export interface FileRouteTypes {
     | '/agent-tokens'
     | '/agents'
     | '/data-sources'
+    | '/datasets'
     | '/members'
     | '/profile'
     | '/settings'
@@ -604,6 +645,7 @@ export interface FileRouteTypes {
     | '/tokens'
     | '/workspaces'
     | '/api/dev-seed'
+    | '/api/export-preference'
     | '/api/settings'
     | '/oauth/authorize'
     | '/oauth/register'
@@ -619,6 +661,7 @@ export interface FileRouteTypes {
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
+    | '/api/datasets/export'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -629,6 +672,7 @@ export interface FileRouteTypes {
     | '/api/api-users'
     | '/api/dashboards'
     | '/api/data-sources'
+    | '/api/datasets'
     | '/api/invitations'
     | '/api/members'
     | '/api/tokens'
@@ -655,6 +699,7 @@ export interface FileRouteTypes {
     | '/_authed/agent-tokens'
     | '/_authed/agents'
     | '/_authed/data-sources'
+    | '/_authed/datasets'
     | '/_authed/members'
     | '/_authed/profile'
     | '/_authed/settings'
@@ -662,6 +707,7 @@ export interface FileRouteTypes {
     | '/_authed/tokens'
     | '/_authed/workspaces'
     | '/api/dev-seed'
+    | '/api/export-preference'
     | '/api/settings'
     | '/oauth/authorize'
     | '/oauth/register'
@@ -677,6 +723,7 @@ export interface FileRouteTypes {
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
+    | '/api/datasets/export'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -687,6 +734,7 @@ export interface FileRouteTypes {
     | '/api/api-users/'
     | '/api/dashboards/'
     | '/api/data-sources/'
+    | '/api/datasets/'
     | '/api/invitations/'
     | '/api/members/'
     | '/api/tokens/'
@@ -712,6 +760,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   ApiDevSeedRoute: typeof ApiDevSeedRoute
+  ApiExportPreferenceRoute: typeof ApiExportPreferenceRoute
   ApiSettingsRoute: typeof ApiSettingsRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
@@ -725,6 +774,7 @@ export interface RootRouteChildren {
   ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
+  ApiDatasetsExportRoute: typeof ApiDatasetsExportRoute
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
@@ -734,6 +784,7 @@ export interface RootRouteChildren {
   ApiApiUsersIndexRoute: typeof ApiApiUsersIndexRoute
   ApiDashboardsIndexRoute: typeof ApiDashboardsIndexRoute
   ApiDataSourcesIndexRoute: typeof ApiDataSourcesIndexRoute
+  ApiDatasetsIndexRoute: typeof ApiDatasetsIndexRoute
   ApiInvitationsIndexRoute: typeof ApiInvitationsIndexRoute
   ApiMembersIndexRoute: typeof ApiMembersIndexRoute
   ApiTokensIndexRoute: typeof ApiTokensIndexRoute
@@ -833,6 +884,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDataSourcesRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/datasets': {
+      id: '/_authed/datasets'
+      path: '/datasets'
+      fullPath: '/datasets'
+      preLoaderRoute: typeof AuthedDatasetsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/members': {
       id: '/_authed/members'
       path: '/members'
@@ -880,6 +938,13 @@ declare module '@tanstack/react-router' {
       path: '/api/dev-seed'
       fullPath: '/api/dev-seed'
       preLoaderRoute: typeof ApiDevSeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/export-preference': {
+      id: '/api/export-preference'
+      path: '/api/export-preference'
+      fullPath: '/api/export-preference'
+      preLoaderRoute: typeof ApiExportPreferenceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/settings': {
@@ -1015,6 +1080,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDataSourcesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/datasets/': {
+      id: '/api/datasets/'
+      path: '/api/datasets'
+      fullPath: '/api/datasets/'
+      preLoaderRoute: typeof ApiDatasetsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/datasets/export': {
+      id: '/api/datasets/export'
+      path: '/api/datasets/export'
+      fullPath: '/api/datasets/export'
+      preLoaderRoute: typeof ApiDatasetsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/invitations/': {
       id: '/api/invitations/'
       path: '/api/invitations'
@@ -1141,6 +1220,7 @@ interface AuthedRouteChildren {
   AuthedAgentTokensRoute: typeof AuthedAgentTokensRoute
   AuthedAgentsRoute: typeof AuthedAgentsRoute
   AuthedDataSourcesRoute: typeof AuthedDataSourcesRoute
+  AuthedDatasetsRoute: typeof AuthedDatasetsRoute
   AuthedMembersRoute: typeof AuthedMembersRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
@@ -1155,6 +1235,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAgentTokensRoute: AuthedAgentTokensRoute,
   AuthedAgentsRoute: AuthedAgentsRoute,
   AuthedDataSourcesRoute: AuthedDataSourcesRoute,
+  AuthedDatasetsRoute: AuthedDatasetsRoute,
   AuthedMembersRoute: AuthedMembersRoute,
   AuthedProfileRoute: AuthedProfileRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
@@ -1249,6 +1330,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRouteWithChildren,
   ApiDevSeedRoute: ApiDevSeedRoute,
+  ApiExportPreferenceRoute: ApiExportPreferenceRoute,
   ApiSettingsRoute: ApiSettingsRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,
@@ -1262,6 +1344,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,
+  ApiDatasetsExportRoute: ApiDatasetsExportRoute,
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
@@ -1271,6 +1354,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiApiUsersIndexRoute: ApiApiUsersIndexRoute,
   ApiDashboardsIndexRoute: ApiDashboardsIndexRoute,
   ApiDataSourcesIndexRoute: ApiDataSourcesIndexRoute,
+  ApiDatasetsIndexRoute: ApiDatasetsIndexRoute,
   ApiInvitationsIndexRoute: ApiInvitationsIndexRoute,
   ApiMembersIndexRoute: ApiMembersIndexRoute,
   ApiTokensIndexRoute: ApiTokensIndexRoute,
@@ -1281,10 +1365,13 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
+
 import type { createStart } from '@tanstack/react-start'
+
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
+
     router: Awaited<ReturnType<typeof getRouter>>
   }
 }
