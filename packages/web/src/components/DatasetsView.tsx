@@ -1,5 +1,7 @@
 import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord } from "@dash/core";
-import { Badge, Button, EmptyState } from "~/components/ui";
+import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
 import { cn } from "~/lib/cn";
 
 export interface DatasetPreviewState {
@@ -142,10 +144,91 @@ function Provenance({ dataset }: { dataset: DatasetRecord }) {
   );
 }
 
+function DatasetDialog({
+  dataset,
+  onClose,
+  children,
+}: {
+  dataset: DatasetRecord;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [sourceA, sourceB] = dataset.provenance.sources;
+
+  // Escape closes the dialog. When the dialog closes, the focus returns to the tile.
+  useEffect(() => {
+    const tile = document.getElementById(`dataset-tile-${dataset.id}`);
+    panelRef.current?.focus();
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onCloseRef.current();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (tile instanceof HTMLElement && tile.isConnected) tile.focus();
+    };
+  }, [dataset.id]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-backdrop p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        id="dataset-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        tabIndex={-1}
+        className="max-h-[90dvh] w-full max-w-4xl space-y-6 overflow-y-auto rounded-lg border border-border bg-background p-6 shadow-dialog outline-none"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id={headingId} className="text-base font-semibold">
+                {dataset.name}
+              </h2>
+              <Badge>merged</Badge>
+              {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
+            </div>
+            {sourceA && sourceB ? (
+              <p className="mt-1 text-[13px] text-muted-foreground">
+                {sourceA.name} and {sourceB.name}
+              </p>
+            ) : null}
+            <p className="tabular mt-2 text-xs text-muted-foreground">{dataset.rowCount} rows</p>
+          </div>
+          <IconButton label="Close" onClick={onClose}>
+            <X size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </IconButton>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function openTileFromKey(event: ReactKeyboardEvent<HTMLButtonElement>, open: () => void) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  // A button also runs its click for these keys. Stop that click here.
+  event.preventDefault();
+  open();
+}
+
 export function DatasetsView({
   datasets,
   selectedId,
   onSelect,
+  onClose,
   offset,
   onOffset,
   onRetry,
@@ -154,6 +237,7 @@ export function DatasetsView({
   datasets: readonly DatasetRecord[];
   selectedId: string | undefined;
   onSelect: (id: string) => void;
+  onClose: () => void;
   offset: number;
   onOffset: (offset: number) => void;
   onRetry: () => void;
@@ -179,43 +263,29 @@ export function DatasetsView({
         : `Rows ${offset + 1}–${offset + shown} of ${rowCount}`;
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <div role="tablist" aria-label="Datasets" className="space-y-2">
+    <>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
         {datasets.map((dataset) => {
           const active = dataset.id === selected?.id;
           return (
             <button
               key={dataset.id}
               type="button"
-              role="tab"
-              id={`dataset-tab-${dataset.id}`}
-              aria-selected={active}
-              aria-controls="dataset-panel"
+              id={`dataset-tile-${dataset.id}`}
+              aria-haspopup="dialog"
+              aria-expanded={active}
+              aria-controls={active ? "dataset-dialog" : undefined}
               onClick={() => onSelect(dataset.id)}
-              className={cn("card w-full p-3 text-left", active && "bg-row-hover")}
+              onKeyDown={(event) => openTileFromKey(event, () => onSelect(dataset.id))}
+              className="card flex aspect-square min-w-0 items-center justify-center overflow-hidden p-3 text-center hover:bg-row-hover"
             >
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">{dataset.name}</span>
-                <Badge>merged</Badge>
-                {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
-              </span>
-              {dataset.provenance.sources.length === 2 ? (
-                <span className="mt-1 block text-[13px] text-muted-foreground">
-                  {dataset.provenance.sources[0]?.name} and {dataset.provenance.sources[1]?.name}
-                </span>
-              ) : null}
-              <span className="tabular mt-2 block text-xs text-muted-foreground">{dataset.rowCount} rows</span>
+              <span className="line-clamp-4 break-words text-sm font-semibold leading-snug">{dataset.name}</span>
             </button>
           );
         })}
       </div>
       {selected ? (
-        <div role="tabpanel" id="dataset-panel" aria-labelledby={`dataset-tab-${selected.id}`} className="space-y-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">{selected.name}</h2>
-            <Badge>merged</Badge>
-            {selected.truncated ? <Badge tone="warning">partial</Badge> : null}
-          </div>
+        <DatasetDialog key={selected.id} dataset={selected} onClose={onClose}>
           <Provenance dataset={selected} />
           <section aria-label="Preview" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -255,10 +325,8 @@ export function DatasetsView({
               </Button>
             </div>
           </section>
-        </div>
-      ) : (
-        <p className="text-[13px] text-muted-foreground">Select a dataset.</p>
-      )}
-    </div>
+        </DatasetDialog>
+      ) : null}
+    </>
   );
 }

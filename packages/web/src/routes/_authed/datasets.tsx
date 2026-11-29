@@ -34,7 +34,7 @@ function DatasetsPage() {
     queryKey: ["datasets", workspace.id],
     queryFn: async () => (await workspaceApi<{ datasets: DatasetRecord[] }>("/api/datasets")).datasets,
   });
-  const selected = list.data?.find((dataset) => dataset.id === selectedId) ?? list.data?.[0];
+  const selected = list.data?.find((dataset) => dataset.id === selectedId);
   const previewQuery = useQuery({
     queryKey: ["dataset-rows", workspace.id, selected?.id, offset],
     enabled: Boolean(selected),
@@ -79,6 +79,10 @@ function DatasetsPage() {
             selectedId={selected?.id}
             onSelect={(id) => {
               setSelectedId(id);
+              setOffset(0);
+            }}
+            onClose={() => {
+              setSelectedId(undefined);
               setOffset(0);
             }}
             offset={offset}
