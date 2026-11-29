@@ -1,8 +1,8 @@
 import type { DataSourceKind, FilterOperator } from "./adapter.ts";
 
 /**
- * These limits match `@dash/merge`.
- * This package does not import that package, so this branch builds before that package lands.
+ * The row cap matches `DEFAULT_MAX_MERGE_ROWS` in `@dash/merge`.
+ * `@dash/core` does not import that package. The merge package already imports `@dash/core`.
  */
 export const MAX_MERGED_DATASET_ROWS = 100_000;
 
@@ -12,7 +12,7 @@ export const MAX_MERGED_DATASET_COLUMNS = 64;
 /** The most characters in one string cell. */
 export const MAX_MERGED_CELL_TEXT = 1_000;
 
-/** The most characters in a model prompt. This matches `MAX_MERGE_PROMPT_CHARS`. */
+/** The most characters in a model prompt stored with an import. */
 export const MAX_MERGED_PROMPT_TEXT = 8_000;
 
 /** The most join keys. This matches `MAX_MERGE_KEYS`. */
