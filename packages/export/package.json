@@ -34,6 +34,7 @@
     "@dash/adapter-postgres": "workspace:*",
     "@dash/adapter-redshift": "workspace:*",
     "@dash/core": "workspace:*",
+    "@dash/merge": "workspace:*",
     "mariadb": "^3.5.5",
     "mongodb": "7.8.0",
     "mysql2": "^3.24.6",

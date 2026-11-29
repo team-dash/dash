@@ -1,5 +1,6 @@
 import { MAX_DATASET_COLUMNS, MAX_DATASET_ROWS, type DatasetColumn, type ExportValueType } from "@dash/core";
 import { assertIdentifier } from "@dash/core";
+import type { MergeResult } from "@dash/merge";
 import { ExportSchemaError } from "./errors.ts";
 
 const MAX_TEXT = 1_000_000;
@@ -205,15 +206,12 @@ function columnHasTime(name: string, rows: readonly Record<string, unknown>[]): 
 }
 
 /**
- * Build an export dataset from `executeMerge` or `streamMerge`.
- * `schema` is the merge output schema. `rows` are the merge rows.
+ * Build an export dataset from `executeMerge`.
+ * `result` is the `MergeResult` from `@dash/merge`. Collect a stream before you call this.
  */
 export function datasetFromMerge(
   name: string,
-  result: {
-    schema: DatasetColumn[];
-    rows: Record<string, unknown>[];
-  },
+  result: MergeResult,
 ): { name: string; columns: DatasetColumn[]; rows: Record<string, unknown>[] } {
   return {
     name,

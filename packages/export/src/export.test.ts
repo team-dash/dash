@@ -192,6 +192,7 @@ describe("values", () => {
         },
         { "order-id": 2, label: "Bea", day: "2024-02-03", at: null, active: false },
       ],
+      rowCount: 2,
     });
     const prepared = prepareDataset(dataset);
     expect(prepared.columns.map((column) => [column.name, column.type])).toEqual([
