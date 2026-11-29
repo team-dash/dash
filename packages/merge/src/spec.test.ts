@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import { MergeSpecError } from "./errors.ts";
+import { MAX_MERGE_KEYS, MERGE_SPEC_JSON_SCHEMA, columnTypeFamily, validateMergeSpec, type MergeSchemaPair } from "./spec.ts";
+
+const sourceA = { dataSourceId: "src_a", resource: "public.customers" };
+const sourceB = { dataSourceId: "src_b", resource: "accounts" };
+
+function schemas(): MergeSchemaPair {
+  return {
+    a: {
+      kind: "postgres",
+      resources: [
+        {
+          name: "customers",
+          namespace: "public",
+          kind: "table",
+          columns: [
+            { name: "id", type: "integer", nullable: false },
+            { name: "email", type: "text", nullable: false },
+            { name: "plan", type: "text", nullable: false },
+          ],
+        },
+      ],
+    },
+    b: {
+      kind: "mongodb",
+      resources: [
+        {
+          name: "accounts",
+          kind: "collection",
+          columns: [
+            { name: "customer_id", type: "string", nullable: false },
+            { name: "email", type: "string", nullable: false },
+            { name: "region", type: "string", nullable: true },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+function validInput() {
+  return {
+    sourceA,
+    sourceB,
+    joinType: "inner" as const,
+    keys: [{ left: "id", right: "customer_id" }],
+    columns: [
+      { output: "customer_id", source: "a" as const, column: "id" },
+      { output: "customer_email", source: "a" as const, column: "email" },
+      { output: "account_email", source: "b" as const, column: "email" },
+      { output: "region", source: "b" as const, column: "region" },
+    ],
+    keyCoercion: "string" as const,
+  };
+}
+
+describe("validateMergeSpec", () => {
+  it("accepts a spec and derives the output schema", () => {
+    const spec = validateMergeSpec(validInput(), schemas());
+    expect(spec.dedupe).toBe("all");
+    expect(spec.filters).toEqual([]);
+    expect(spec.outputSchema).toEqual([
+      { name: "customer_id", type: "number", nullable: false },
+      { name: "customer_email", type: "string", nullable: false },
+      { name: "account_email", type: "string", nullable: false },
+      { name: "region", type: "string", nullable: true },
+    ]);
+  });
+
+  it("marks source B columns nullable on a left join", () => {
+    const spec = validateMergeSpec({ ...validInput(), joinType: "left" }, schemas());
+    expect(spec.outputSchema.find((column) => column.name === "account_email")?.nullable).toBe(true);
+    expect(spec.outputSchema.find((column) => column.name === "customer_email")?.nullable).toBe(false);
+  });
+
+  it("rejects a spec that is not the merge shape", () => {
+    expect(() => validateMergeSpec({ ...validInput(), extra: true }, schemas())).toThrow(MergeSpecError);
+    expect(() => validateMergeSpec({ ...validInput(), joinType: "right" }, schemas())).toThrow(
+      /joinType must be inner, left, or full/,
+    );
+    expect(() => validateMergeSpec({ ...validInput(), keys: [] }, schemas())).toThrow(/at least one join key/);
+    const tooManyKeys = Array.from({ length: MAX_MERGE_KEYS + 1 }, () => ({ left: "id", right: "customer_id" }));
+    expect(() => validateMergeSpec({ ...validInput(), keys: tooManyKeys }, schemas())).toThrow(/join keys/);
+  });
+
+  it("rejects a repeated output name and a repeated join key", () => {
+    const collision = validateError({
+      ...validInput(),
+      columns: [
+        { output: "email", source: "a", column: "email" },
+        { output: "email", source: "b", column: "email" },
+      ],
+    });
+    expect(collision.code).toBe("invalid");
+    expect(collision.message).toMatch(/Column name collision on `email`/);
+
+    const caseNames = validateError({
+      ...validInput(),
+      columns: [
+        { output: "Email", source: "a", column: "email" },
+        { output: "email", source: "b", column: "email" },
+      ],
+    });
+    expect(caseNames.code).toBe("ambiguous");
+    expect(caseNames.message).toMatch(/differ only by case/);
+
+    const repeated = validateError({
+      ...validInput(),
+      keys: [
+        { left: "id", right: "customer_id" },
+        { left: "id", right: "customer_id" },
+      ],
+    });
+    expect(repeated.message).toMatch(/repeated/);
+  });
+
+  it("rejects a column or resource that is not in the schema", () => {
+    const missing = validateError({
+      ...validInput(),
+      columns: [{ output: "nickname", source: "a", column: "nickname" }],
+    });
+    expect(missing.code).toBe("invalid");
+    expect(missing.message).toMatch(/Column `nickname` is not in source A/);
+    expect(missing.issues[0]?.path).toBe("columns.0.column");
+
+    const missingResource = validateError({
+      ...validInput(),
+      sourceA: { dataSourceId: "src_a", resource: "public.missing" },
+    });
+    expect(missingResource.message).toMatch(/not in source A/);
+  });
+
+  it("rejects strict keys when the type families differ", () => {
+    const error = validateError({ ...validInput(), keyCoercion: "strict" });
+    expect(error.code).toBe("invalid");
+    expect(error.message).toMatch(/Join key types differ/);
+    expect(error.message).toMatch(/integer/);
+    expect(error.message).toMatch(/string/);
+    expect(error.message).toMatch(/Set keyCoercion to string or number/);
+  });
+
+  it("rejects an unqualified name when two resources share it", () => {
+    const pair = schemas();
+    pair.a.resources.push({
+      name: "customers",
+      namespace: "archive",
+      kind: "table",
+      columns: [{ name: "id", type: "integer", nullable: false }],
+    });
+    const error = validateError(
+      { ...validInput(), sourceA: { dataSourceId: "src_a", resource: "customers" } },
+      pair,
+    );
+    expect(error.code).toBe("ambiguous");
+    expect(error.message).toMatch(/qualified name/);
+  });
+
+  it("rejects a schema column that is not unique", () => {
+    const pair = schemas();
+    pair.b.resources[0]?.columns.push({ name: "email", type: "string", nullable: true });
+    const error = validateError(validInput(), pair);
+    expect(error.code).toBe("ambiguous");
+    expect(error.message).toMatch(/Column `email` is not unique on source B/);
+  });
+
+  it("rejects an output schema that does not match the columns", () => {
+    const error = validateError({
+      ...validInput(),
+      outputSchema: [{ name: "customer_id", type: "string", nullable: false }],
+    });
+    expect(error.message).toMatch(/output schema/i);
+  });
+
+  it("rejects filter values that do not match the operator", () => {
+    expect(() =>
+      validateMergeSpec(
+        {
+          ...validInput(),
+          filters: [{ source: "a", column: "plan", op: "eq", value: ["pro"] }],
+        },
+        schemas(),
+      ),
+    ).toThrow(/Only the in operator accepts a list/);
+    expect(() =>
+      validateMergeSpec(
+        {
+          ...validInput(),
+          filters: [{ source: "a", column: "plan", op: "in", value: "pro" }],
+        },
+        schemas(),
+      ),
+    ).toThrow(/in operator needs a list/);
+    expect(() =>
+      validateMergeSpec(
+        {
+          ...validInput(),
+          filters: [{ source: "a", column: "plan", op: "like", value: 1 }],
+        },
+        schemas(),
+      ),
+    ).toThrow(/like and ilike/);
+  });
+
+  it("checks output names when schemas are absent", () => {
+    const spec = validateMergeSpec(validInput());
+    expect(spec.outputSchema[0]).toEqual({ name: "customer_id", type: "unknown", nullable: false });
+    expect(() =>
+      validateMergeSpec({
+        ...validInput(),
+        outputSchema: [{ name: "other", type: "string", nullable: false }],
+      }),
+    ).toThrow(/does not match the column list/);
+  });
+});
+
+describe("MERGE_SPEC_JSON_SCHEMA", () => {
+  it("names the fields a model must send", () => {
+    expect(MERGE_SPEC_JSON_SCHEMA).toMatchObject({
+      type: "object",
+      additionalProperties: false,
+      required: expect.arrayContaining(["sourceA", "sourceB", "joinType", "keys", "columns"]),
+    });
+  });
+});
+
+describe("columnTypeFamily", () => {
+  it("maps adapter type names to one family", () => {
+    expect(columnTypeFamily("integer")).toBe("number");
+    expect(columnTypeFamily("varchar(32)")).toBe("string");
+    expect(columnTypeFamily("character varying")).toBe("string");
+    expect(columnTypeFamily("double precision")).toBe("number");
+    expect(columnTypeFamily("timestamp with time zone")).toBe("date");
+    expect(columnTypeFamily("boolean")).toBe("boolean");
+    expect(columnTypeFamily("object")).toBe("unknown");
+  });
+});
+
+function validateError(input: unknown, pair: MergeSchemaPair = schemas()): MergeSpecError {
+  try {
+    validateMergeSpec(input, pair);
+  } catch (error) {
+    if (error instanceof MergeSpecError) return error;
+    throw error;
+  }
+  throw new Error("expected a merge spec error");
+}
