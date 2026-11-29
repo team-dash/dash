@@ -1,31 +1,44 @@
 import { getAdapter } from "../server/adapters/registry.ts";
 import { getDataSource, getDataSourceConfig, listDataSources } from "../server/services/data-sources.ts";
+import { exportWorkspaceDataset } from "../server/services/dataset-export.ts";
+import {
+  DatasetError,
+  deleteDataset,
+  getDataset,
+  importMergedDataset,
+  listDatasets,
+} from "../server/services/datasets.ts";
+import { getExportPreference, setExportPreference } from "../server/services/export-preference.ts";
 import { queryDataSource, schemaForDataSource } from "../server/services/query.ts";
 import type {
   DatasetExporter,
   DatasetImporter,
   ExportPreferenceStore,
+  ExportPreferences,
+  ImportedDataset,
+  ImportDatasetInput,
   MergeAdapters,
   MergeCatalog,
+  MergeProposal,
   MergeProposalStore,
   MergeRuntime,
   MergeSpecInput,
 } from "./contracts.ts";
 import { executeMerge, validateMergeSpec } from "@dash/merge";
-import { MergeSpecError } from "./errors.ts";
-import {
-  createMemoryDatasetImporter,
-  createMemoryExportPreferences,
-  createMemoryExporter,
-  createMemoryProposals,
-} from "./stand-in.ts";
+import type { DatasetRecord } from "@dash/core";
+import { DatasetServiceError, MergeExecutionError, MergeSpecError } from "./errors.ts";
 
 /**
  * `validateMergeSpec` and `executeMerge` come from `@dash/merge`.
- * Pull request 142 replaces `importer`.
- * Pull request 143 replaces `exporter` and `preferences`.
+ * The importer, the exporter, and the preference store call the dataset services.
  * The model writes the spec.
  */
+export interface MergeCaller {
+  workspaceId: string;
+  userId: string;
+  origin: string;
+}
+
 export interface MergeServices {
   catalog: MergeCatalog;
   runtime: MergeRuntime;
@@ -37,40 +50,180 @@ export interface MergeServices {
   sourceName(id: string): Promise<string>;
 }
 
-let services: MergeServices | null = null;
+const proposals = createMemoryProposals();
 
-export function mergeServices(): MergeServices {
-  if (!services) {
-    const importer = createMemoryDatasetImporter();
-    services = {
-      catalog: {
-        async listSources() {
-          const sources = await listDataSources();
-          return sources.map((source) => ({ id: source.id, name: source.name, kind: source.kind }));
-        },
-        loadSchema: schemaForDataSource,
-        async sample(dataSourceId, resource, limit) {
-          const result = await queryDataSource(dataSourceId, { resource, limit });
-          return {
-            resource,
-            columns: result.columns,
-            rows: result.rows,
-            truncated: result.truncated,
-          };
-        },
-      },
-      runtime: { validateMergeSpec, executeMerge },
-      openAdapters: openAdapters,
-      proposals: createMemoryProposals(),
-      importer,
-      exporter: createMemoryExporter(importer),
-      preferences: createMemoryExportPreferences(),
-      async sourceName(id) {
-        return (await getDataSource(id))?.name ?? id;
-      },
+const catalog: MergeCatalog = {
+  async listSources() {
+    const sources = await listDataSources();
+    return sources.map((source) => ({ id: source.id, name: source.name, kind: source.kind }));
+  },
+  loadSchema: schemaForDataSource,
+  async sample(dataSourceId, resource, limit) {
+    const result = await queryDataSource(dataSourceId, { resource, limit });
+    return {
+      resource,
+      columns: result.columns,
+      rows: result.rows,
+      truncated: result.truncated,
     };
-  }
-  return services;
+  },
+};
+
+/** Build the merge services for one caller. Proposals stay in this process. */
+export function mergeServices(caller: MergeCaller): MergeServices {
+  return {
+    catalog,
+    runtime: { validateMergeSpec, executeMerge },
+    openAdapters,
+    proposals,
+    importer: createDatasetImporter(caller),
+    exporter: createDatasetExporter(caller),
+    preferences: createExportPreferenceStore(caller.userId),
+    async sourceName(id) {
+      return (await getDataSource(id))?.name ?? id;
+    },
+  };
+}
+
+function createDatasetImporter(caller: MergeCaller): DatasetImporter {
+  return {
+    async importDataset(input) {
+      let summary;
+      try {
+        summary = await importMergedDataset({
+          workspaceId: caller.workspaceId,
+          createdBy: caller.userId,
+          origin: caller.origin,
+          payload: importPayload(input),
+        });
+      } catch (cause) {
+        throw serviceError(cause);
+      }
+      const stored = await getDataset(caller.workspaceId, summary.id);
+      if (!stored) {
+        throw new DatasetServiceError("import_failed", "The import failed. No dataset was saved.");
+      }
+      return toImported(stored, input.result.rows.slice(0, 8));
+    },
+    async listDatasets() {
+      const records = await listDatasets(caller.workspaceId);
+      return records.map((record) => toImported(record, []));
+    },
+    async getDataset(id) {
+      const record = await getDataset(caller.workspaceId, id);
+      return record ? toImported(record, []) : null;
+    },
+    async removeDataset(id) {
+      await deleteDataset(caller.workspaceId, id);
+    },
+  };
+}
+
+function importPayload(input: ImportDatasetInput) {
+  const prompt = input.prompt?.trim();
+  return {
+    name: input.name,
+    schema: input.result.schema,
+    rows: input.result.rows,
+    rowCount: input.result.rowCount,
+    truncated: input.truncated,
+    ...(input.provenance.spec ? { spec: input.provenance.spec } : {}),
+    ...(prompt ? { prompt } : {}),
+  };
+}
+
+function toImported(record: DatasetRecord, sample: Record<string, unknown>[]): ImportedDataset {
+  const left = record.provenance.sources.find((source) => source.role === "a");
+  const right = record.provenance.sources.find((source) => source.role === "b");
+  return {
+    id: record.id,
+    name: record.name,
+    columns: record.schema,
+    rowCount: record.rowCount,
+    truncated: record.truncated,
+    sample,
+    provenance: {
+      spec: record.provenance.spec,
+      leftDataSourceId: left?.dataSourceId ?? "",
+      rightDataSourceId: right?.dataSourceId ?? "",
+      leftDataSourceName: left?.name ?? "",
+      rightDataSourceName: right?.name ?? "",
+    },
+    createdAt: record.createdAt,
+  };
+}
+
+/**
+ * Export one saved dataset.
+ * The mode is create. Replace does not run, because this call does not confirm it.
+ */
+function createDatasetExporter(caller: MergeCaller): DatasetExporter {
+  return {
+    async exportDataset(input) {
+      const preference = await getExportPreference(caller.userId);
+      const report = await exportWorkspaceDataset({
+        workspaceId: caller.workspaceId,
+        datasetId: input.datasetId,
+        preference,
+        dataSourceId: input.providerId,
+        confirmReplace: false,
+      });
+      if (!report.ok) {
+        throw new DatasetServiceError(report.code, report.message);
+      }
+      return {
+        datasetId: input.datasetId,
+        providerId: report.destination?.dataSourceId ?? input.providerId,
+        providerLabel: input.providerLabel,
+        rowCount: report.rowsWritten,
+        exportedAt: new Date().toISOString(),
+      };
+    },
+  };
+}
+
+function createExportPreferenceStore(userId: string): ExportPreferenceStore {
+  return {
+    async read() {
+      return toPreferences(await getExportPreference(userId));
+    },
+    async write(next) {
+      const providerId = next.providerId?.trim() || null;
+      if (next.autoExport && !providerId) {
+        throw new MergeExecutionError("Choose a preferred provider before you opt in to auto-export.");
+      }
+      if (!providerId) {
+        await setExportPreference(userId, null);
+        return { providerId: null, providerLabel: null, autoExport: false };
+      }
+      const source = await getDataSource(providerId);
+      if (!source) {
+        throw new MergeExecutionError("Dash could not find the data source.");
+      }
+      const current = await getExportPreference(userId);
+      const stored = await setExportPreference(userId, {
+        dataSourceId: source.id,
+        provider: source.kind,
+        targetName: current?.targetName ?? "{name}",
+      });
+      return toPreferences(stored);
+    },
+  };
+}
+
+async function toPreferences(stored: Awaited<ReturnType<typeof getExportPreference>>): Promise<ExportPreferences> {
+  if (!stored) return { providerId: null, providerLabel: null, autoExport: false };
+  const source = await getDataSource(stored.dataSourceId);
+  return {
+    providerId: stored.dataSourceId,
+    providerLabel: source?.name ?? stored.provider,
+    autoExport: false,
+  };
+}
+
+function serviceError(cause: unknown): unknown {
+  if (cause instanceof DatasetError) return new DatasetServiceError(cause.code, cause.message);
+  return cause;
 }
 
 async function openAdapters(spec: MergeSpecInput): Promise<MergeAdapters> {
@@ -86,5 +239,17 @@ async function openAdapters(spec: MergeSpecInput): Promise<MergeAdapters> {
   return {
     a: getAdapter(spec.sourceA.dataSourceId, configA),
     b: getAdapter(spec.sourceB.dataSourceId, configB),
+  };
+}
+
+function createMemoryProposals(): MergeProposalStore {
+  const records = new Map<string, MergeProposal>();
+  return {
+    async save(proposal) {
+      records.set(proposal.id, proposal);
+    },
+    async get(id) {
+      return records.get(id) ?? null;
+    },
   };
 }

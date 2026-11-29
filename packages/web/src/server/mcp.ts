@@ -282,6 +282,8 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
   registerMergeTools(server, {
     canWrite: auth.scopes.includes("write") && auth.workspace.role !== "viewer",
     origin,
+    workspaceId: auth.workspace.id,
+    userId: auth.user.id,
   });
   registerDashboardApps(server, auth, origin);
   return server;

@@ -17,7 +17,7 @@ import type {
 } from "./contracts.ts";
 import { MERGE_SPEC_JSON_SCHEMA, mergeToolError } from "@dash/merge";
 import { describeMergeSpec } from "./describe-spec.ts";
-import { MergeExecutionError, MergeSpecError } from "./errors.ts";
+import { DatasetServiceError, MergeExecutionError, MergeSpecError } from "./errors.ts";
 
 const SAMPLE_ROWS = 5;
 const PREVIEW_ROWS = 8;
@@ -30,6 +30,8 @@ export interface DescribeSourcesInput {
 export interface ProposeMergeInput {
   spec: MergeSpecInput;
   name?: string;
+  /** The user prompt. Dash stores it with the dataset when you send it. */
+  prompt?: string;
 }
 
 export interface RunMergeInput {
@@ -166,12 +168,14 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
         const previewRows = preview.rows.slice(0, PREVIEW_ROWS);
         const summary = describeMergeSpec(spec, { a: nameA, b: nameB }, name);
         const proposalId = randomId();
+        const prompt = input.prompt?.trim();
         await deps.proposals.save({
           id: proposalId,
           name,
           spec,
           summary,
           createdAt: new Date().toISOString(),
+          ...(prompt ? { prompt } : {}),
         });
         return {
           ok: true,
@@ -222,6 +226,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           name: proposal.name,
           result,
           truncated: result.rowCount >= 1000,
+          ...(proposal.prompt ? { prompt: proposal.prompt } : {}),
           provenance: {
             spec,
             leftDataSourceId: spec.sourceA.dataSourceId,
@@ -297,6 +302,9 @@ function fromCause(cause: unknown, fallback: string): ToolFailure {
   if (cause instanceof MergeExecutionError) {
     const formatted = mergeToolError(cause);
     return fail(fallback, formatted.message, formatted.issues);
+  }
+  if (cause instanceof DatasetServiceError) {
+    return fail(cause.code, cause.message);
   }
   if (cause instanceof Error) {
     if (cause.message.toLowerCase().includes("not found")) return fail("source_not_found", cause.message);

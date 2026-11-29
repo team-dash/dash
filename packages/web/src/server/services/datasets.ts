@@ -401,6 +401,11 @@ async function removeStoredDataset(workspaceId: string, id: string): Promise<voi
   await (await datasetRows()).deleteMany({ datasetId: id, workspaceId });
 }
 
+/** Delete one dataset and its rows. A missing id removes nothing. */
+export async function deleteDataset(workspaceId: string, id: string): Promise<void> {
+  await removeStoredDataset(workspaceId, id);
+}
+
 export async function listDatasets(workspaceId: string): Promise<DatasetRecord[]> {
   const rows = await (await datasets()).find({ workspaceId }).sort({ createdAt: -1, _id: -1 }).toArray();
   return rows.map(toRecord);

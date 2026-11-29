@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireUser } from "~/server/guard";
-import { json } from "~/server/http";
+import { json, type AuthContext } from "~/server/http";
+import { publicOrigin } from "~/server/oauth";
+import { ensurePersonalWorkspace } from "~/server/services/workspaces";
 import { isParseFailure, mergeFailure, parseBody, preferenceBodySchema } from "~/merge/http";
 import { mergeServices } from "~/merge/services";
 
@@ -11,7 +13,7 @@ export const Route = createFileRoute("/api/export-preference")({
         const auth = await requireUser(request, "read");
         if (isResponse(auth)) return auth;
         try {
-          const preferences = await mergeServices().preferences.read();
+          const preferences = await (await servicesFor(request, auth)).preferences.read();
           return json({ preferences });
         } catch (cause) {
           return mergeFailure(cause);
@@ -23,7 +25,7 @@ export const Route = createFileRoute("/api/export-preference")({
         const parsed = await parseBody(request, preferenceBodySchema);
         if (isParseFailure(parsed)) return parsed;
         try {
-          const preferences = await mergeServices().preferences.write(parsed);
+          const preferences = await (await servicesFor(request, auth)).preferences.write(parsed);
           return json({ preferences });
         } catch (cause) {
           return mergeFailure(cause);
@@ -32,3 +34,12 @@ export const Route = createFileRoute("/api/export-preference")({
     },
   },
 });
+
+async function servicesFor(request: Request, auth: AuthContext) {
+  const workspaceId = auth.workspaceId ?? (await ensurePersonalWorkspace(auth.user.id));
+  return mergeServices({
+    workspaceId,
+    userId: auth.user.id,
+    origin: publicOrigin(request),
+  });
+}

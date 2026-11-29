@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { FILTER_OPERATORS } from "@dash/core";
+import { datasetUrl as datasetPageUrl } from "../lib/dataset-links.ts";
 import { DEDUPE_RULES, JOIN_TYPES, KEY_COERCIONS, VALUE_COERCIONS } from "./contracts.ts";
 import { mergeServices } from "./services.ts";
 import { createMergeTools, toolErrorText, type MergeTools, type ToolFailure } from "./tools.ts";
@@ -66,12 +67,19 @@ async function reply(result: { ok: true } | ToolFailure) {
  * Register the merge tools on the MCP server.
  * The model lists sources, writes a MergeSpec, and confirms with the user before Dash runs it.
  */
-export function registerMergeTools(server: McpServer, options: { canWrite: boolean; origin: string; tools?: MergeTools }): void {
+export function registerMergeTools(
+  server: McpServer,
+  options: { canWrite: boolean; origin: string; workspaceId: string; userId: string; tools?: MergeTools },
+): void {
   const tools =
     options.tools ??
     createMergeTools({
-      ...mergeServices(),
-      datasetUrl: () => `${options.origin}/datasets`,
+      ...mergeServices({
+        workspaceId: options.workspaceId,
+        userId: options.userId,
+        origin: options.origin,
+      }),
+      datasetUrl: (datasetId) => datasetPageUrl(options.origin, { id: datasetId, workspaceId: options.workspaceId }),
     });
 
   server.registerTool(
@@ -103,6 +111,7 @@ export function registerMergeTools(server: McpServer, options: { canWrite: boole
       description: [
         "Validate a MergeSpec that you wrote.",
         "Dash returns a plain-language summary and a preview.",
+        "Send prompt when the user gave you the request text. Dash stores that text with the dataset.",
         "Show the summary and the preview to the user.",
         "Do not call run_merge until the user confirms the preview.",
         "joinType is inner, left, or full.",
@@ -114,6 +123,7 @@ export function registerMergeTools(server: McpServer, options: { canWrite: boole
       inputSchema: z.object({
         spec: mergeSpecSchema,
         name: z.string().max(80).optional().describe("Dataset name. Dash uses the resource names when you omit it."),
+        prompt: z.string().max(8_000).optional().describe("The user prompt. Dash stores it with the dataset when you send it."),
       }),
     },
     async (input) => reply(await tools.proposeMerge(input)),

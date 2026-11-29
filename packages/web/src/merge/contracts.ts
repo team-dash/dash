@@ -12,7 +12,7 @@ import type {
 /**
  * Merge types come from `@dash/merge`.
  * The model writes the spec. This flow does not call `generateMergeSpec`.
- * Dataset import and export stay local until those pull requests land.
+ * The import service and the export service implement the store, the export, and the preference.
  */
 
 export {
@@ -77,7 +77,7 @@ export interface MergeCatalog {
 }
 
 export interface DatasetProvenance {
-  spec: MergeSpec;
+  spec: MergeSpec | null;
   leftDataSourceId: string;
   rightDataSourceId: string;
   leftDataSourceName: string;
@@ -101,9 +101,11 @@ export interface ImportDatasetInput {
   provenance: DatasetProvenance;
   /** True when the merge stopped before every source row. */
   truncated: boolean;
+  /** The model prompt. Omit it when the caller has no prompt. */
+  prompt?: string;
 }
 
-/** Pull request 2. Save a merged dataset and list the Datasets tab. */
+/** Save a merged dataset and list the Datasets tab. The import service implements this. */
 export interface DatasetImporter {
   importDataset(input: ImportDatasetInput): Promise<ImportedDataset>;
   listDatasets(): Promise<ImportedDataset[]>;
@@ -119,7 +121,7 @@ export interface ExportResult {
   exportedAt: string;
 }
 
-/** Pull request 3. Send a saved dataset to a provider. */
+/** Send a saved dataset to a provider. The export service implements this. */
 export interface DatasetExporter {
   exportDataset(input: {
     datasetId: string;
@@ -128,11 +130,15 @@ export interface DatasetExporter {
   }): Promise<ExportResult>;
 }
 
-/** Pull request 3. The preferred export provider. */
+/** The preferred export provider. `providerId` is the data source id. */
 export interface ExportPreferences {
   providerId: string | null;
   providerLabel: string | null;
-  /** Stored for the export setting. `export_dataset` does not run on its own. */
+  /**
+   * The Datasets tab sends this flag.
+   * The saved preference does not store it.
+   * `export_dataset` does not run on its own.
+   */
   autoExport: boolean;
 }
 
@@ -147,6 +153,8 @@ export interface MergeProposal {
   spec: MergeSpec;
   summary: string[];
   createdAt: string;
+  /** The model prompt. Absent when the caller did not send one. */
+  prompt?: string;
 }
 
 export interface MergeProposalStore {
