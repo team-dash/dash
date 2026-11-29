@@ -3,12 +3,12 @@
 This package merges two Dash data sources.
 
 - `validateMergeSpec` checks a `MergeSpec`.
-- `previewMergeSources` reads both schemas and sample rows.
-- `runMergeSpec` runs a spec that a model wrote.
+- `MERGE_SPEC_JSON_SCHEMA` is the JSON Schema for that spec.
+- `mergeToolError` turns a thrown error into `code`, `message`, and `issues`.
 - `executeMerge` returns rows and a schema.
 - `streamMerge` returns the same schema and a row stream.
 
-The MCP tools are `inspect_merge_sources` and `merge_data`. The contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md).
+The MCP tools that call this package are in a separate change. The contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md).
 
 ## Tests
 

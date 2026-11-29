@@ -146,7 +146,7 @@ const outputColumnSchema = z.strictObject({
   nullable: z.boolean(),
 });
 
-/** JSON shape for a merge spec. MCP publishes this schema on `merge_data`. */
+/** JSON shape for a merge spec. The MCP tools import this schema. */
 export const mergeSpecSchema = z.strictObject({
   sourceA: sourceSchema,
   sourceB: sourceSchema,
@@ -165,7 +165,7 @@ export const mergeSpecSchema = z.strictObject({
   outputSchema: z.array(outputColumnSchema).max(MAX_MERGE_COLUMNS).optional(),
 });
 
-/** JSON Schema for the spec a model sends to `merge_data`. */
+/** JSON Schema for the spec a model writes. */
 export const MERGE_SPEC_JSON_SCHEMA: unknown = mergeSpecSchema.toJSONSchema();
 
 const NUMBER_TYPES = new Set([
@@ -447,17 +447,6 @@ function checkNamesOnly(provided: readonly MergeOutputColumn[], columns: readonl
 export interface PreparedMerge {
   spec: MergeSpec;
   keys: ResolvedMergeKey[];
-}
-
-/** A message when the resource is missing or ambiguous. Undefined when it matches. */
-export function explainMergeResource(
-  schema: AdapterSchema,
-  resourceName: string,
-  side: "a" | "b",
-): { code: "invalid" | "ambiguous"; message: string } | undefined {
-  const match = matchResource(schema, resourceName, side);
-  if (!("issue" in match)) return undefined;
-  return { code: match.issue.ambiguous ? "ambiguous" : "invalid", message: match.issue.message };
 }
 
 /**

@@ -43,14 +43,6 @@ export async function queryDataSource(
   return adapter.query(query);
 }
 
-export async function adapterForDataSource(dataSourceId: string): Promise<DataAdapter> {
-  const config = await getDataSourceConfig(dataSourceId);
-  if (!config) {
-    throw new Error("Data source not found");
-  }
-  return getAdapter(dataSourceId, config);
-}
-
 export async function schemaForDataSource(
   dataSourceId: string,
 ): Promise<AdapterSchema> {

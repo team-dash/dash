@@ -8,8 +8,6 @@ export const mcpTools: readonly McpTool[] = [
   { name: "list_data_sources", description: "List the data sources in the workspace." },
   { name: "get_schema", description: "Read the tables and columns of a data source." },
   { name: "query_data", description: "Run a structured query and get rows back." },
-  { name: "inspect_merge_sources", description: "Read the schemas and sample rows for two data sources." },
-  { name: "merge_data", description: "Merge two data sources with a merge spec from the model." },
   { name: "list_dashboards", description: "List the dashboards in the workspace." },
   { name: "get_dashboard", description: "Read one dashboard and its widgets." },
   { name: "create_dashboard", description: "Create a new dashboard and get its link." },

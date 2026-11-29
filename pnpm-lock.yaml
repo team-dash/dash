@@ -772,9 +772,6 @@ importers:
       '@dash/core':
         specifier: workspace:*
         version: link:../core
-      '@dash/merge':
-        specifier: workspace:*
-        version: link:../merge
       '@dash/seed':
         specifier: workspace:*
         version: link:../seed

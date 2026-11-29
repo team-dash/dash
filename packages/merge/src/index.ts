@@ -1,5 +1,5 @@
-export { formatMergeError, MergeExecutionError, MergeSpecError } from "./errors.ts";
-export type { MergeIssue, MergeSpecErrorCode } from "./errors.ts";
+export { formatMergeError, mergeToolError, MergeExecutionError, MergeSpecError } from "./errors.ts";
+export type { MergeIssue, MergeSpecErrorCode, MergeToolError } from "./errors.ts";
 
 export {
   DEFAULT_MAX_MERGE_ROWS,
@@ -38,20 +38,3 @@ export type {
   MergeTypeFamily,
   ValueCoercion,
 } from "./spec.ts";
-
-export {
-  DEFAULT_MERGE_SAMPLE_ROWS,
-  MAX_MERGE_SAMPLE_ROWS,
-  MERGE_TOOL_ROW_LIMIT,
-  previewMergeSources,
-  runMergeSpec,
-} from "./tools.ts";
-export type {
-  MergePreviewInput,
-  MergePreviewReader,
-  MergePreviewResult,
-  MergePreviewSource,
-  MergeToolFailure,
-  MergeToolResult,
-  MergeToolSuccess,
-} from "./tools.ts";

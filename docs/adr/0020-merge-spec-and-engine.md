@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-A user asks a model to merge two data sources into one dataset. The sources can be any adapters. The calling model chooses the join. Dash does not call a model. A later change saves the dataset and can export it. This ADR defines the merge contract and the MCP tools. It does not define the Datasets tab or the export.
+A user asks a model to merge two data sources into one dataset. The sources can be any adapters. The calling model chooses the join. Dash does not call a model. A later change saves the dataset and can export it. This ADR defines the merge engine. It does not define the MCP tools, the Datasets tab, or the export.
 
 ## Decision
 
@@ -39,18 +39,12 @@ A user asks a model to merge two data sources into one dataset. The sources can 
 - A left join marks each source B column nullable. A full join marks every output column nullable.
 - The output type is the coerce target, or the type family. An unknown adapter type stays as the adapter wrote it.
 - `validateMergeSpec` throws `MergeSpecError`. `code` is `invalid` or `ambiguous`. `issues` lists `path` and `message`.
+- `MERGE_SPEC_JSON_SCHEMA` is the JSON Schema for the object the model writes. `mergeSpecSchema` is the same shape for a caller that already uses Zod.
+- `mergeToolError` turns a thrown value into `{ code, message, issues }`. A spec error keeps its code. The message lists each path and says to fix the spec and try again. A driver error becomes a fixed sentence. The connection text stays out.
 
 ### Tools
 
-Dash exposes the merge on the MCP server, next to `get_schema` and `query_data`.
-
-- `inspect_merge_sources` takes `sourceA` and `sourceB`. Each value has `dataSourceId` and `resource`. An optional `sampleSize` is an integer from 1 to 20. The default is 5.
-- The tool returns both schemas, sample rows for the named resources, and `mergeSpecSchema`.
-- `merge_data` takes one merge spec. Its input schema is `MERGE_SPEC_JSON_SCHEMA`. The model writes that object.
-- `merge_data` returns at most 1000 rows. A larger result tells the model to add a filter and try again.
-- A bad spec does not throw past the tool. The tool text says the spec is `invalid` or `ambiguous`, lists each `path` and message, and says to fix the spec and try again.
-- A missing data source tells the model to call `list_data_sources`. A driver error does not include the connection text.
-- A missing resource names the resources on that source, up to 20 names.
+The MCP tools are a separate change. That change owns `describe_sources`, `propose_merge`, `run_merge`, and `export_dataset`. Those tools import this package. This package does not register a tool.
 
 ### Execution
 
@@ -71,7 +65,7 @@ Dash exposes the merge on the MCP server, next to `get_schema` and `query_data`.
 
 - The Datasets tab can call `executeMerge` or `streamMerge` and store `schema` and `rows`.
 - Export can read that schema and those rows.
-- A model calls `inspect_merge_sources`, writes a spec, and calls `merge_data`.
+- The MCP tools call `validateMergeSpec`, `executeMerge`, and `mergeToolError`. They pass `MERGE_SPEC_JSON_SCHEMA` to the model.
 - A join of two very large sources holds the right source in memory. The caps stop a read that does not end.
 
 Import the contract from `@dash/merge`:
@@ -80,8 +74,7 @@ Import the contract from `@dash/merge`:
 import {
   MERGE_SPEC_JSON_SCHEMA,
   executeMerge,
-  previewMergeSources,
-  runMergeSpec,
+  mergeToolError,
   streamMerge,
   validateMergeSpec,
 } from "@dash/merge";

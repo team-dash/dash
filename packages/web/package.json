@@ -36,7 +36,6 @@
     "@dash/adapter-oracle": "workspace:*",
     "@dash/adapter-stripe": "workspace:*",
     "@dash/core": "workspace:*",
-    "@dash/merge": "workspace:*",
     "@dash/seed": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/core": "2.4.0",

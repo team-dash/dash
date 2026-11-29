@@ -17,9 +17,7 @@ import {
   appendDashboardWidget,
 } from "./services/dashboards.ts";
 import { listDataSources } from "./services/data-sources.ts";
-import { mergeSpecSchema } from "@dash/merge";
-import { inspectMergeSources, mergeData } from "./merge-mcp.ts";
-import { adapterForDataSource, queryDataSource, schemaForDataSource } from "./services/query.ts";
+import { queryDataSource, schemaForDataSource } from "./services/query.ts";
 
 /** Combined array elements and object members allowed in one tools/call payload. */
 const MAX_TOOL_INPUT_ELEMENTS = 10_000;
@@ -126,39 +124,6 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         limit: input.limit,
       });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    "inspect_merge_sources",
-    {
-      description:
-        "Read the schemas and sample rows for two data sources. Use the result to write a spec for merge_data.",
-      inputSchema: z.object({
-        sourceA: z.object({ dataSourceId: z.string(), resource: z.string() }),
-        sourceB: z.object({ dataSourceId: z.string(), resource: z.string() }),
-        sampleSize: z.number().int().min(1).max(20).optional(),
-      }),
-    },
-    async (input) => {
-      const result = await inspectMergeSources(input, {
-        schema: schemaForDataSource,
-        sample: (dataSourceId, resource, limit) => queryDataSource(dataSourceId, { resource, limit }),
-      });
-      return result.isError ? errorResult(result.text) : textResult(result.value);
-    },
-  );
-
-  server.registerTool(
-    "merge_data",
-    {
-      description:
-        "Merge two data sources. Send a merge spec. When the spec is not valid, fix each listed item and call the tool again.",
-      inputSchema: mergeSpecSchema,
-    },
-    async (input) => {
-      const result = await mergeData(input, adapterForDataSource);
-      return result.isError ? errorResult(result.text) : textResult(result.value);
     },
   );
 
