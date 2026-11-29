@@ -106,9 +106,6 @@ services:
   mongodb:
     image: mongo:8.2.12@sha256:e0ce8c35124d4a9f9785532d1f268f39e9728ffa1cb38f46fa482436424c4bd3
     container_name: dash-test-mongodb
-    # The init server can still hold port 27017 when the real server starts.
-    # The wrapper retries that exit. See docker/mongodb/entrypoint.sh.
-    entrypoint: ["/bin/sh", "/opt/dash/mongo-entrypoint.sh"]
     # Each isolated test database opens its own collection and index files.
     ulimits:
       nofile:
@@ -123,7 +120,6 @@ services:
     volumes:
       - dash-test-mongodb:/data/db
       - ./docker/mongodb/init:/docker-entrypoint-initdb.d:ro
-      - ./docker/mongodb/entrypoint.sh:/opt/dash/mongo-entrypoint.sh:ro
     # Require the fixture view so --wait means init scripts have finished
     # and the authenticated server is queryable. mongosh --eval is a classic
     # script, so a top-level await is a SyntaxError and the probe can never
