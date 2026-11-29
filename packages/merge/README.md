@@ -3,11 +3,12 @@
 This package merges two Dash data sources.
 
 - `validateMergeSpec` checks a `MergeSpec`.
-- `generateMergeSpec` builds a spec from a prompt and two schemas.
-- `executeMerge` runs the spec and returns rows and a schema.
+- `previewMergeSources` reads both schemas and sample rows.
+- `runMergeSpec` runs a spec that a model wrote.
+- `executeMerge` returns rows and a schema.
 - `streamMerge` returns the same schema and a row stream.
 
-The contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md).
+The MCP tools are `inspect_merge_sources` and `merge_data`. The contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md).
 
 ## Tests
 
@@ -15,4 +16,4 @@ The contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md).
 pnpm --filter @dash/merge test
 ```
 
-Tests use a fake model client. They read in-memory postgres and mongodb adapters.
+Tests use in-memory postgres and mongodb adapters. They do not call a model.

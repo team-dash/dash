@@ -427,7 +427,9 @@ The agent finds the OAuth settings itself, and it registers itself as an OAuth c
 
 To connect with a token, issue an agent token on the Agents page. The token has the `read` and `mcp` scopes. Select **Create dashboards and add charts** to add `write`. New tokens use the selected workspace and expire after 90 days. Set the client authorization header to `Authorization: Bearer <token>`.
 
-The Agents page lists OAuth agents and API tokens with the `mcp` scope. Revoke an agent on the Agents page. The old `/agent-tokens` path opens the Agents page. Tools include `list_data_sources`, `get_schema`, `query_data`, `list_dashboards`, `get_dashboard`, `create_dashboard`, and `add_chart_widget`.
+The Agents page lists OAuth agents and API tokens with the `mcp` scope. Revoke an agent on the Agents page. The old `/agent-tokens` path opens the Agents page. The read tools are `list_data_sources`, `get_schema`, `query_data`, `inspect_merge_sources`, and `merge_data`. The dashboard tools are `list_dashboards`, `get_dashboard`, `create_dashboard`, and `add_chart_widget`.
+
+`inspect_merge_sources` returns both schemas and sample rows. `merge_data` runs a merge spec. When the spec is not valid, the tool lists each fix. See [ADR 0020](docs/adr/0020-merge-spec-and-engine.md).
 
 `add_chart_widget` adds a live chart or a snapshot chart:
 

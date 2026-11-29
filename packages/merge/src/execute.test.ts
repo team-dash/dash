@@ -2,7 +2,6 @@ import type { AdapterQueryResult, AdapterSchema, DataAdapter } from "@dash/core"
 import { describe, expect, it } from "vitest";
 import { MergeExecutionError, MergeSpecError } from "./errors.ts";
 import { executeMerge, streamMerge } from "./execute.ts";
-import { generateMergeSpec } from "./generate.ts";
 import { memoryAdapter } from "./memory-adapter.ts";
 import type { MergeSpecInput } from "./spec.ts";
 
@@ -415,35 +414,5 @@ describe("executeMerge", () => {
     const { postgres, adapters } = pair();
     await expect(executeMerge(spec("inner"), adapters, { batchSize: 0 })).rejects.toThrow(/batchSize/);
     expect(postgres.introspections).toBe(0);
-  });
-
-  it("runs a spec that the model returned", async () => {
-    const { postgres, mongodb, adapters } = pair();
-    const draft = {
-      joinType: "inner",
-      keys: [{ left: "id", right: "customer_id" }],
-      columns: [
-        { output: "customer_id", source: "a", column: "id" },
-        { output: "region", source: "b", column: "region" },
-      ],
-      keyCoercion: "string",
-    };
-    const mergeSpec = await generateMergeSpec({
-      prompt: "Keep the customer id and the account region.",
-      sourceA: { dataSourceId: "src_pg", resource: "public.customers" },
-      sourceB: { dataSourceId: "src_mongo", resource: "accounts" },
-      schemaA: await postgres.introspectSchema(),
-      schemaB: await mongodb.introspectSchema(),
-      llm: {
-        async complete() {
-          return { text: JSON.stringify(draft) };
-        },
-      },
-    });
-    const result = await executeMerge(mergeSpec, adapters);
-    expect(result.rows).toEqual([
-      { customer_id: 1, region: "us" },
-      { customer_id: 2, region: "eu" },
-    ]);
   });
 });

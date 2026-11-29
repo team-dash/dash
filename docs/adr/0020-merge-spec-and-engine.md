@@ -6,14 +6,13 @@ Accepted
 
 ## Context
 
-A user asks Dash to merge two data sources into one dataset. The sources can be any adapters. The model chooses the join. A later change saves the dataset and can export it. This ADR defines the merge contract only. It does not define the Datasets tab, the export, or the prompt screen.
+A user asks a model to merge two data sources into one dataset. The sources can be any adapters. The calling model chooses the join. Dash does not call a model. A later change saves the dataset and can export it. This ADR defines the merge contract and the MCP tools. It does not define the Datasets tab or the export.
 
 ## Decision
 
 - The package is `@dash/merge` in `packages/merge`.
 - A `MergeSpec` names two sources, a join, the join keys, the output columns, the filters, a dedupe rule, a key coercion, and the output schema.
 - `validateMergeSpec` checks the spec. Pass the two `AdapterSchema` values when you have them. The function returns a spec with defaults and the output schema.
-- `generateMergeSpec` sends the prompt and both schemas to an `LlmClient`. It parses one JSON object. It returns a valid `MergeSpec`. It throws `MergeSpecError` when the reply is invalid, malformed, or ambiguous.
 - `executeMerge` reads both adapters and returns rows plus the output schema.
 - `streamMerge` returns the same schema and an async row stream.
 - The caller passes the adapter for source A and the adapter for source B. The engine does not open connections and does not read stored secrets.
@@ -41,16 +40,17 @@ A user asks Dash to merge two data sources into one dataset. The sources can be 
 - The output type is the coerce target, or the type family. An unknown adapter type stays as the adapter wrote it.
 - `validateMergeSpec` throws `MergeSpecError`. `code` is `invalid` or `ambiguous`. `issues` lists `path` and `message`.
 
-### Model reply
+### Tools
 
-- `LlmClient.complete` receives `system`, `user`, and `jsonSchema`. The client returns `{ text }`.
-- Tests pass a fake client. This package does not call a network model.
-- The reply must be one JSON object. A list, extra text, or the fields `alternatives`, `options`, or `candidates` are ambiguous.
-- Text that is not JSON is malformed. `code` is `malformed`.
-- A JSON object that fails the spec is invalid.
-- The engine sets `sourceA`, `sourceB`, and `outputSchema`. The model does not set them.
-- The prompt can have at most 8000 characters.
-- `MERGE_DRAFT_JSON_SCHEMA` is the JSON Schema for the model object.
+Dash exposes the merge on the MCP server, next to `get_schema` and `query_data`.
+
+- `inspect_merge_sources` takes `sourceA` and `sourceB`. Each value has `dataSourceId` and `resource`. An optional `sampleSize` is an integer from 1 to 20. The default is 5.
+- The tool returns both schemas, sample rows for the named resources, and `mergeSpecSchema`.
+- `merge_data` takes one merge spec. Its input schema is `MERGE_SPEC_JSON_SCHEMA`. The model writes that object.
+- `merge_data` returns at most 1000 rows. A larger result tells the model to add a filter and try again.
+- A bad spec does not throw past the tool. The tool text says the spec is `invalid` or `ambiguous`, lists each `path` and message, and says to fix the spec and try again.
+- A missing data source tells the model to call `list_data_sources`. A driver error does not include the connection text.
+- A missing resource names the resources on that source, up to 20 names.
 
 ### Execution
 
@@ -71,15 +71,17 @@ A user asks Dash to merge two data sources into one dataset. The sources can be 
 
 - The Datasets tab can call `executeMerge` or `streamMerge` and store `schema` and `rows`.
 - Export can read that schema and those rows.
-- The prompt screen can call `generateMergeSpec` with an `LlmClient`, then pass the spec to the engine.
+- A model calls `inspect_merge_sources`, writes a spec, and calls `merge_data`.
 - A join of two very large sources holds the right source in memory. The caps stop a read that does not end.
 
 Import the contract from `@dash/merge`:
 
 ```ts
 import {
+  MERGE_SPEC_JSON_SCHEMA,
   executeMerge,
-  generateMergeSpec,
+  previewMergeSources,
+  runMergeSpec,
   streamMerge,
   validateMergeSpec,
 } from "@dash/merge";

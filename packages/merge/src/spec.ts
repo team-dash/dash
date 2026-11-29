@@ -19,9 +19,6 @@ export const MAX_MERGE_COLUMNS = 64;
 /** The most filters in one spec. */
 export const MAX_MERGE_FILTERS = 32;
 
-/** The most characters in a merge prompt. */
-export const MAX_MERGE_PROMPT_CHARS = 8_000;
-
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 export const JOIN_TYPES = ["inner", "left", "full"] as const;
@@ -149,23 +146,8 @@ const outputColumnSchema = z.strictObject({
   nullable: z.boolean(),
 });
 
-/** Shape the model must return. The model does not set sources or the output schema. */
-export const mergeDraftSchema = z.strictObject({
-  joinType: z.enum(JOIN_TYPES, "joinType must be inner, left, or full."),
-  keys: z
-    .array(keySchema)
-    .min(1, "Add at least one join key.")
-    .max(MAX_MERGE_KEYS, `Use at most ${MAX_MERGE_KEYS} join keys.`),
-  columns: z
-    .array(columnSchema)
-    .min(1, "Add at least one output column.")
-    .max(MAX_MERGE_COLUMNS, `Use at most ${MAX_MERGE_COLUMNS} output columns.`),
-  filters: z.array(filterSchema).max(MAX_MERGE_FILTERS, `Use at most ${MAX_MERGE_FILTERS} filters.`).optional(),
-  dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional(),
-  keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional(),
-});
-
-const mergeSpecSchema = z.strictObject({
+/** JSON shape for a merge spec. MCP publishes this schema on `merge_data`. */
+export const mergeSpecSchema = z.strictObject({
   sourceA: sourceSchema,
   sourceB: sourceSchema,
   joinType: z.enum(JOIN_TYPES, "joinType must be inner, left, or full."),
@@ -183,7 +165,8 @@ const mergeSpecSchema = z.strictObject({
   outputSchema: z.array(outputColumnSchema).max(MAX_MERGE_COLUMNS).optional(),
 });
 
-export type MergeDraft = z.infer<typeof mergeDraftSchema>;
+/** JSON Schema for the spec a model sends to `merge_data`. */
+export const MERGE_SPEC_JSON_SCHEMA: unknown = mergeSpecSchema.toJSONSchema();
 
 const NUMBER_TYPES = new Set([
   "number",
@@ -296,7 +279,11 @@ function matchResource(
     };
   }
 
-  return { issue: { path, message: `Resource \`${resourceName}\` is not in ${label}.` } };
+  const names = schema.resources.map(resourceKey);
+  const shown = names.slice(0, 20).join(", ");
+  const suffix = names.length > 20 ? " More resources exist." : "";
+  const available = shown ? ` The resources are ${shown}.${suffix}` : " This source has no resources.";
+  return { issue: { path, message: `Resource \`${resourceName}\` is not in ${label}.${available}` } };
 }
 
 function matchColumn(
@@ -462,20 +449,15 @@ export interface PreparedMerge {
   keys: ResolvedMergeKey[];
 }
 
-/** Fail when a resource is missing or ambiguous. Call this before the model. */
-export function assertMergeResources(
-  sourceA: MergeSourceRef,
-  sourceB: MergeSourceRef,
-  schemas: MergeSchemaPair,
-): void {
-  const issues: DraftIssue[] = [];
-  const left = sourceSchema.safeParse(sourceA);
-  const right = sourceSchema.safeParse(sourceB);
-  if (!left.success) issues.push(...zodIssues(left.error));
-  if (!right.success) issues.push(...zodIssues(right.error));
-  if (left.success) bindSide(schemas.a, sourceA.resource, "a", issues);
-  if (right.success) bindSide(schemas.b, sourceB.resource, "b", issues);
-  if (issues.length > 0) throwIssues(issues);
+/** A message when the resource is missing or ambiguous. Undefined when it matches. */
+export function explainMergeResource(
+  schema: AdapterSchema,
+  resourceName: string,
+  side: "a" | "b",
+): { code: "invalid" | "ambiguous"; message: string } | undefined {
+  const match = matchResource(schema, resourceName, side);
+  if (!("issue" in match)) return undefined;
+  return { code: match.issue.ambiguous ? "ambiguous" : "invalid", message: match.issue.message };
 }
 
 /**

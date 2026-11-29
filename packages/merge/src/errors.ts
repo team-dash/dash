@@ -24,3 +24,15 @@ export class MergeExecutionError extends Error {
     this.name = "MergeExecutionError";
   }
 }
+
+/** Text a model can read. Each issue has a path, and the text says to try again. */
+export function formatMergeError(error: MergeSpecError | MergeExecutionError): string {
+  if (error instanceof MergeExecutionError || error.issues.length === 0) {
+    return error.message;
+  }
+  const lines = [`The merge spec is ${error.code}.`, "Fix the spec and try again."];
+  for (const issue of error.issues) {
+    lines.push(issue.path ? `${issue.path}: ${issue.message}` : issue.message);
+  }
+  return lines.join("\n");
+}
