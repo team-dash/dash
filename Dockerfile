@@ -29,6 +29,12 @@ ENV NODE_ENV=production \
     NITRO_PORT=3000 \
     DEMO_ENVIRONMENT=false
 
+# The IBM Db2 CLI driver needs system libraries at runtime.
+# This base image does not include libxml2 or the Kerberos libraries.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libxml2 libkrb5-3 libgssapi-krb5-2 \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build --chown=node:node /opt/db2-runtime/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/packages/web/.output ./.output
 
