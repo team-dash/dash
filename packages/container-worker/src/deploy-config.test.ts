@@ -88,6 +88,21 @@ describe("demo.dash.io deploy config", () => {
     expect(dockerfile).toContain("@sha256:");
   });
 
+  it("installs the Db2 CLI libraries in the runtime image", () => {
+    const dockerfile = readRepo("Dockerfile");
+    const runtime = dockerfile.slice(dockerfile.indexOf("AS runtime"));
+    expect(runtime.startsWith("AS runtime")).toBe(true);
+    const install = runtime
+      .split("\n")
+      .filter((line) => line.includes("apt-get install"))
+      .join("\n");
+    expect(install).toContain("--no-install-recommends");
+    expect(install).toContain("libxml2");
+    expect(install).toContain("libkrb5-3");
+    expect(install).toContain("libgssapi-krb5-2");
+    expect(runtime).toContain("rm -rf /var/lib/apt/lists/*");
+  });
+
   it("deploys with the repo's wrangler on pushes to main", () => {
     const workflow = readRepo(".github/workflows/deploy-demo.yml");
     expect(workflow).toContain("name: deploy-demo");

@@ -23,3 +23,5 @@ Cloudflare Workers cannot run this Node server directly. Workers Containers can:
 ## Consequences
 
 Container disk is ephemeral, which is why app state moved to MongoDB ([ADR 0007](0007-mongodb-app-state.md)). Outbound network stays enabled so warehouses can be queried. Cloudflare Access on the hostname is still the control for who can reach the dev host. The Durable Object keeps Cloudflare's `sqlite` storage backend; that storage is not the application database.
+
+The runtime image installs `libxml2`, `libkrb5-3`, and `libgssapi-krb5-2`. The IBM Db2 CLI driver needs these libraries. The bookworm-slim base image does not include them.
