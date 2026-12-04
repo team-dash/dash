@@ -84,6 +84,27 @@ describe("validateMergeSpec", () => {
     expect(() => validateMergeSpec({ ...validInput(), keys: tooManyKeys }, schemas())).toThrow(/join keys/);
   });
 
+  it("rejects a prototype key as a column name", () => {
+    expect(() =>
+      validateMergeSpec(
+        {
+          ...validInput(),
+          columns: [{ output: "__proto__", source: "a", column: "id" }],
+        },
+        schemas(),
+      ),
+    ).toThrow(/reserved/);
+    expect(() =>
+      validateMergeSpec(
+        {
+          ...validInput(),
+          keys: [{ left: "constructor", right: "customer_id" }],
+        },
+        schemas(),
+      ),
+    ).toThrow(/reserved/);
+  });
+
   it("rejects a repeated output name and a repeated join key", () => {
     const collision = validateError({
       ...validInput(),

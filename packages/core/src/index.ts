@@ -33,6 +33,7 @@ export {
   QueryValidationError,
   assertIdentifier,
   isFilterOperator,
+  isReservedIdentifier,
   normalizeAdapterQuery,
   splitResourceName,
 } from "./query.ts";

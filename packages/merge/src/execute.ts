@@ -161,7 +161,8 @@ function project(spec: MergeSpec, left: Record<string, unknown> | null, right: R
   const out: Record<string, unknown> = {};
   for (const column of spec.columns) {
     const sourceRow = column.source === "a" ? left : right;
-    const raw = sourceRow ? sourceRow[column.column] : null;
+    const raw =
+      sourceRow && Object.hasOwn(sourceRow, column.column) ? sourceRow[column.column] : null;
     const value = raw === undefined ? null : raw;
     out[column.output] = column.coerce
       ? coerceMergeValue(value, column.coerce, `Output column \`${column.output}\``)
