@@ -23,7 +23,7 @@ function quoteIdent(name: string): string {
   return `"${name}"`;
 }
 
-function isSystemKeyspace(name: string): boolean {
+export function isSystemKeyspace(name: string): boolean {
   const keyspace = name.toLowerCase();
   return keyspace === "system" || keyspace.startsWith("system_");
 }
