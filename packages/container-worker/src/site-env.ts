@@ -1,3 +1,4 @@
+import { mongoUriDisablesTlsVerification } from "@dash/core";
 import { CONTAINER_PORT } from "./container-env.ts";
 import { type ContainerStop, type LogLine, containerStopLog } from "./logs.ts";
 
@@ -8,6 +9,9 @@ import { type ContainerStop, type LogLine, containerStopLog } from "./logs.ts";
  */
 export function siteContainerEnv(env: { DASH_CLOUD_MONGODB_URI?: string }): Record<string, string> {
   const mongoUri = env.DASH_CLOUD_MONGODB_URI?.trim();
+  if (mongoUri && mongoUriDisablesTlsVerification(mongoUri)) {
+    throw new Error("DASH_CLOUD_MONGODB_URI cannot disable TLS verification");
+  }
   return {
     NODE_ENV: "production",
     HOSTNAME: "0.0.0.0",

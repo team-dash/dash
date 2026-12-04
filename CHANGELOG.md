@@ -6,6 +6,11 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- An export type name must be one of the known types. `constructor` and `__proto__` do not match.
+- A column name cannot be `__proto__`, `constructor`, or `prototype`. A join key reads an own field.
+- The site rejects a MongoDB URI that turns off TLS verification.
+- Login password checks use async scrypt. A stored hash must use the fixed cost.
+- JSON API responses send `Cache-Control: no-store` and `Vary: Cookie`.
 - The Cassandra query compiler rejects a `system` or `system_*` keyspace.
 - Databricks and BigQuery reject a private or link-local API host. A loopback host stays valid for the local test double.
 - Stripe `LIKE` matches `*` as a literal character.

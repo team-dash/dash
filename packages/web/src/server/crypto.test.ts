@@ -1,3 +1,4 @@
+import { scryptSync } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   decryptJson,
@@ -16,6 +17,13 @@ describe("passwords", () => {
     expect(stored.startsWith("scrypt$")).toBe(true);
     expect(await verifyPassword("dashadmin", stored)).toBe(true);
     expect(await verifyPassword("wrong", stored)).toBe(false);
+  });
+
+  it("rejects a hash that uses a different scrypt cost", async () => {
+    const salt = Buffer.from("salt-for-cost-check");
+    const derived = scryptSync("dashadmin", salt, 32, { N: 1024, r: 8, p: 1 });
+    const stored = `scrypt$1024$8$1$${salt.toString("base64url")}$${derived.toString("base64url")}`;
+    expect(await verifyPassword("dashadmin", stored)).toBe(false);
   });
 });
 

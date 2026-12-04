@@ -1,3 +1,5 @@
+import { mongoUriDisablesTlsVerification } from "@dash/core";
+
 /** The Dash Cloud database is not set. Sign-up and sign-in cannot work without it. */
 export class CloudNotConfiguredError extends Error {
   constructor() {
@@ -13,6 +15,9 @@ export class CloudNotConfiguredError extends Error {
 export function cloudMongoUri(): string {
   const uri = process.env.DASH_CLOUD_MONGODB_URI?.trim();
   if (!uri) throw new CloudNotConfiguredError();
+  if (mongoUriDisablesTlsVerification(uri)) {
+    throw new Error("DASH_CLOUD_MONGODB_URI cannot disable TLS verification");
+  }
   return uri;
 }
 

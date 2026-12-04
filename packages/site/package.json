@@ -13,6 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@dash/core": "workspace:*",
     "lucide-react": "1.64.0",
     "mongodb": "7.8.0",
     "next": "16.4.5",

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mongoUriDisablesTlsVerification } from "@dash/core";
 import { ConnectionString } from "mongodb-connection-string-url";
 
 const PLACEHOLDER_SECRET = "change-me-in-production";
@@ -88,8 +89,6 @@ function loadDotEnv(): void {
 }
 
 loadDotEnv();
-const INSECURE_TLS =
-  /^(?:tls|ssl)(?:insecure|allowinvalidcertificates|allowinvalidhostnames)$/i;
 
 function requiredSecret(): string {
   const value = process.env.DASH_SECRET?.trim();
@@ -114,10 +113,8 @@ export function databaseNameFromUri(uri: string): string {
   } catch {
     throw new Error("MONGODB_URI is not a valid MongoDB connection string");
   }
-  for (const key of parsed.searchParams.keys()) {
-    if (INSECURE_TLS.test(key)) {
-      throw new Error("MONGODB_URI cannot disable TLS verification");
-    }
+  if (mongoUriDisablesTlsVerification(value)) {
+    throw new Error("MONGODB_URI cannot disable TLS verification");
   }
   assertProductionTransport(parsed);
   const pathname = parsed.pathname.replace(/^\//, "");

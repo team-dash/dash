@@ -5,6 +5,7 @@ import {
   type AdapterSchema,
   type FilterOperator,
   QueryValidationError,
+  isReservedIdentifier,
   splitResourceName,
 } from "@dash/core";
 import { z } from "zod";
@@ -110,7 +111,8 @@ interface DraftIssue extends MergeIssue {
 
 const identifierSchema = z
   .string()
-  .regex(IDENTIFIER, "Use a letter or underscore, then letters, digits, _, or -.");
+  .regex(IDENTIFIER, "Use a letter or underscore, then letters, digits, _, or -.")
+  .refine((name) => !isReservedIdentifier(name), "The name is reserved.");
 
 const jsonScalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 

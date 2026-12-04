@@ -17,8 +17,22 @@ export interface WorkspaceAuthContext extends AuthContext {
   workspace: Workspace;
 }
 
+function privateResponse(response: Response): Response {
+  response.headers.set("cache-control", "no-store");
+  const vary = response.headers.get("vary");
+  if (!vary) {
+    response.headers.set("vary", "Cookie");
+    return response;
+  }
+  const listed = vary.split(",").some((part) => part.trim().toLowerCase() === "cookie");
+  if (!listed) {
+    response.headers.set("vary", `${vary}, Cookie`);
+  }
+  return response;
+}
+
 export function json(data: unknown, init: ResponseInit = {}): Response {
-  return Response.json(data, init);
+  return privateResponse(Response.json(data, init));
 }
 
 export function error(
@@ -26,7 +40,7 @@ export function error(
   message: string,
   code = "error",
 ): Response {
-  return Response.json({ error: { message, code } }, { status });
+  return privateResponse(Response.json({ error: { message, code } }, { status }));
 }
 
 export function parseCookies(header: string | null): Record<string, string> {

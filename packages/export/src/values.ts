@@ -68,14 +68,21 @@ export interface DestinationColumn {
 }
 
 /** Map a source type name to a canonical export type. */
+function exportType(name: string): ExportValueType | undefined {
+  if (!Object.hasOwn(TYPE_ALIASES, name)) {
+    return undefined;
+  }
+  return TYPE_ALIASES[name];
+}
+
 export function canonicalType(type: string): ExportValueType {
   const normalized = type.trim().toLowerCase().replace(/\s+/g, " ");
-  const direct = TYPE_ALIASES[normalized];
+  const direct = exportType(normalized);
   if (direct) {
     return direct;
   }
   const bare = normalized.replace(/\([^)]*\)$/, "").trim();
-  const aliased = TYPE_ALIASES[bare];
+  const aliased = exportType(bare);
   if (aliased) {
     return aliased;
   }
