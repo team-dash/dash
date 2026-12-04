@@ -30,10 +30,9 @@ function isInternalIpv6(host: string): boolean {
   if (host === "::") {
     return true;
   }
-  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
-  if (mappedHex?.[1] && mappedHex[2]) {
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(host);
+  if (mappedHex?.[1]) {
     const hi = Number.parseInt(mappedHex[1], 16);
-    const lo = Number.parseInt(mappedHex[2], 16);
     return isInternalIpv4(hi >> 8, hi & 0xff);
   }
   const mappedDotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(host);
