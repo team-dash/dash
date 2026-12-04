@@ -40,6 +40,7 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
+- The Datasets tab shows each dataset as a square tile with the name only. A click, Enter, or Space opens a dialog. The dialog shows the merged label, the sources, the row count, the provenance, and the preview. Escape, the close button, or a click outside the dialog closes it. The focus then returns to the tile. The preferred provider section stays the same.
 - The merge tools use the dataset import service and the dataset export service.
 - `run_merge` stores the prompt and the spec when the caller sends them.
 - `export_dataset` writes to the preferred provider. Pass `providerId` to choose another provider.
