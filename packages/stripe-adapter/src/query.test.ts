@@ -97,6 +97,19 @@ describe("Stripe rows", () => {
     ).toBe("cus_ada");
   });
 
+  it("matches a star as a literal character", () => {
+    const row = projectStripeObject("customers", {
+      id: "cus_ada",
+      email: "ab*c",
+      name: "ac",
+      created: 1,
+    });
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "ab*c" }])).toBe(true);
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "*" }])).toBe(false);
+    expect(matchesFilters(row, [{ column: "name", op: "like", value: "ab*c" }])).toBe(false);
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "%a".repeat(12) }])).toBe(false);
+  });
+
   it("matches ilike and null equality locally", () => {
     const row = projectStripeObject("customers", {
       id: "cus_ada",
