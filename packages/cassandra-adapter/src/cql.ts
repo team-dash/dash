@@ -23,10 +23,18 @@ function quoteIdent(name: string): string {
   return `"${name}"`;
 }
 
+function isSystemKeyspace(name: string): boolean {
+  const keyspace = name.toLowerCase();
+  return keyspace === "system" || keyspace.startsWith("system_");
+}
+
 function qualifyResource(resource: string): string {
   const parts = splitResourceName(resource);
   if (parts.catalog) {
     throw new QueryValidationError("Cassandra resource must be keyspace.table");
+  }
+  if (parts.namespace && isSystemKeyspace(parts.namespace)) {
+    throw new QueryValidationError("Cassandra queries cannot read system keyspaces");
   }
   return parts.namespace
     ? `${quoteIdent(parts.namespace)}.${quoteIdent(parts.name)}`
