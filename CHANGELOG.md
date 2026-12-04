@@ -6,6 +6,10 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The Cassandra query compiler rejects a `system` or `system_*` keyspace.
+- Databricks and BigQuery reject a private or link-local API host. A loopback host stays valid for the local test double.
+- Stripe `LIKE` matches `*` as a literal character.
+- A login redirect rejects a path that starts with `//` after the URL parser resolves dot segments.
 - The production container loads the IBM Db2 CLI driver. The runtime image installs `libxml2`, `libkrb5-3`, and `libgssapi-krb5-2`.
 - The website lists DynamoDB with the shipped adapters.
 - Dash returns 10,000 DynamoDB rows when one more row exists. Dash marks that page truncated.

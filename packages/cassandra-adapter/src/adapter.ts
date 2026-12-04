@@ -7,7 +7,7 @@ import {
   type DataAdapter,
 } from "@dash/core";
 import { Client, type ClientOptions, types } from "cassandra-driver";
-import { compileSelect } from "./cql.ts";
+import { compileSelect, isSystemKeyspace } from "./cql.ts";
 import { cassandraSession } from "./connection.ts";
 import { columnPosition, normalizeValue } from "./values.ts";
 
@@ -54,11 +54,6 @@ function clientOptions(config: CassandraConnectionConfig): ClientOptions {
     options.sslOptions = { rejectUnauthorized: true };
   }
   return options;
-}
-
-function isSystemKeyspace(name: string): boolean {
-  const keyspace = name.toLowerCase();
-  return keyspace === "system" || keyspace.startsWith("system_");
 }
 
 function cell(row: types.Row, name: string): unknown {

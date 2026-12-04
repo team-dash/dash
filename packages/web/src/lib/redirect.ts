@@ -11,5 +11,12 @@ export function safeRedirectPath(value: string | undefined, origin: string): str
     return undefined;
   }
   const url = new URL(value, origin);
-  return url.origin === origin ? `${url.pathname}${url.search}${url.hash}` : undefined;
+  if (url.origin !== origin) {
+    return undefined;
+  }
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
+    return undefined;
+  }
+  return path;
 }

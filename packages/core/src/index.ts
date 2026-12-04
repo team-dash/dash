@@ -149,4 +149,5 @@ export {
 export type { AllowedEmailDomainParse, AllowedEmailDomainReason } from "./email-domain.ts";
 
 export { isApiTokenFormat, publicTokenPrefix } from "./tokens.ts";
+export { isInternalQueryHost } from "./hosts.ts";
 export * from "./workspace.ts";

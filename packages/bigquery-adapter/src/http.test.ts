@@ -1,6 +1,12 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BigQueryHttpError, BigQueryUploadUnsupportedError, createBigQueryClient, signServiceAccountJwt } from "./http.ts";
+import {
+  BigQueryHttpError,
+  BigQueryUploadUnsupportedError,
+  bigQueryEndpoint,
+  createBigQueryClient,
+  signServiceAccountJwt,
+} from "./http.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -165,6 +171,28 @@ describe("BigQuery HTTP client", () => {
     });
     const body = JSON.parse(String(requestInit(fetchImpl, 0).body)) as { timeoutMs: number };
     expect(body.timeoutMs).toBe(10_000);
+  });
+
+  it("rejects a private or link-local API endpoint", () => {
+    for (const endpoint of [
+      "http://169.254.169.254",
+      "http://10.0.0.5:9000",
+      "http://192.168.0.1",
+      "http://172.16.0.1",
+      "http://0.0.0.0",
+      "http://metadata.google.internal",
+      "http://metadata.google.internal.",
+      "http://[::ffff:169.254.169.254]",
+      "http://[::]",
+      "http://[fe80::1]",
+      "http://[fc00::1]",
+      "http://[fd00:ec2::254]",
+    ]) {
+      expect(() => bigQueryEndpoint(endpoint)).toThrow(/private or link-local/);
+    }
+    expect(bigQueryEndpoint("http://127.0.0.1:9059").origin).toBe("http://127.0.0.1:9059");
+    expect(bigQueryEndpoint("http://[::1]:9059").hostname).toBe("[::1]");
+    expect(bigQueryEndpoint("http://[::ffff:127.0.0.1]:9059").hostname).toBe("[::ffff:7f00:1]");
   });
 
   it("rejects plaintext Google endpoints and explains a missing credential", async () => {

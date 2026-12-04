@@ -46,6 +46,17 @@ describe("compileSelect", () => {
     expect(compiled.values).toEqual([1000]);
 
     expect(() => compileSelect({ resource: "orders; DROP TABLE users" })).toThrow(QueryValidationError);
+    expect(() =>
+      compileSelect({
+        resource: "system_auth.roles",
+        columns: ["role", "is_superuser", "salted_hash"],
+        limit: 10,
+      }),
+    ).toThrow(/system keyspaces/);
+    expect(() => compileSelect({ resource: "system.local", limit: 1 })).toThrow(/system keyspaces/);
+    expect(() => compileSelect({ resource: "SYSTEM.local", limit: 1 })).toThrow(/system keyspaces/);
+    expect(() => compileSelect({ resource: "system_schema.tables", limit: 10 })).toThrow(/system keyspaces/);
+    expect(compileSelect({ resource: "systemfoo.events", limit: 1 }).text).toContain('"systemfoo"');
     expect(() => compileSelect({ resource: "catalog.dash.orders" })).toThrow(
       /keyspace\.table/,
     );

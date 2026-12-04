@@ -1,4 +1,5 @@
 import { createSign, randomBytes } from "node:crypto";
+import { isInternalQueryHost } from "@dash/core";
 import { readFileSync } from "node:fs";
 import type { BigQueryParam, BigQueryParamType } from "./sql.ts";
 
@@ -140,6 +141,9 @@ export function bigQueryEndpoint(value: string | undefined): URL {
   url.hash = "";
   if (isGoogleApiHost(url) && url.protocol !== "https:") {
     throw new Error("BigQuery Google endpoints must use https");
+  }
+  if (isInternalQueryHost(url.hostname)) {
+    throw new Error("BigQuery API endpoint cannot use a private or link-local address");
   }
   return url;
 }
