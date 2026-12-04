@@ -97,16 +97,21 @@ describe("Stripe rows", () => {
     ).toBe("cus_ada");
   });
 
-  it("matches a star as a literal character", () => {
+  it("matches LIKE text", () => {
     const row = projectStripeObject("customers", {
       id: "cus_ada",
       email: "ab*c",
-      name: "ac",
+      name: "abc",
       created: 1,
     });
     expect(matchesFilters(row, [{ column: "email", op: "like", value: "ab*c" }])).toBe(true);
     expect(matchesFilters(row, [{ column: "email", op: "like", value: "*" }])).toBe(false);
     expect(matchesFilters(row, [{ column: "name", op: "like", value: "ab*c" }])).toBe(false);
+    expect(matchesFilters(row, [{ column: "name", op: "like", value: "a_c" }])).toBe(true);
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "a_c" }])).toBe(false);
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "%c" }])).toBe(true);
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "%b%c" }])).toBe(true);
+    expect(matchesFilters(row, [{ column: "email", op: "like", value: "AB*C" }])).toBe(false);
   });
 
   it("matches ilike and null equality locally", () => {
