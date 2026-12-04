@@ -87,9 +87,40 @@ export function formatHost(host: string): string {
   return host.includes(":") ? `[${host}]` : host;
 }
 
+function isInternalAddress(host: string): boolean {
+  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  if (bare === "metadata.google.internal") {
+    return true;
+  }
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(bare);
+  const ipv4 = mapped?.[1] ?? bare;
+  if (!IPV4.test(ipv4)) {
+    return false;
+  }
+  const octets = ipv4.split(".").map(Number);
+  if (octets.some((octet) => octet > 255)) {
+    return false;
+  }
+  const a = octets[0] ?? 0;
+  const b = octets[1] ?? 0;
+  if (a === 127) {
+    return false;
+  }
+  if (a === 10 || a === 0) {
+    return true;
+  }
+  if (a === 169 && b === 254) {
+    return true;
+  }
+  if (a === 172 && b >= 16 && b <= 31) {
+    return true;
+  }
+  return a === 192 && b === 168;
+}
+
 export function assertWorkspaceHost(host: string): string {
   const normalized = host.trim().toLowerCase().replace(/\.$/, "");
-  if (!normalized || normalized.length > 253 || !isHost(normalized)) {
+  if (!normalized || normalized.length > 253 || !isHost(normalized) || isInternalAddress(normalized)) {
     throw new QueryValidationError("Invalid Databricks SQL host");
   }
   return normalized;
@@ -132,6 +163,9 @@ export function databricksOrigin(value: string | undefined, host: string): URL {
   url.pathname = "/";
   url.search = "";
   url.hash = "";
+  if (isInternalAddress(url.hostname)) {
+    throw new QueryValidationError("Invalid Databricks SQL host");
+  }
   if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
     throw new QueryValidationError("Databricks SQL API endpoint must use https");
   }
@@ -247,6 +281,10 @@ function externalLinks(result: StatementResult | undefined): boolean {
 }
 
 export function createDatabricksClient(config: DatabricksClientConfig): DatabricksClient {
+  assertWorkspaceHost(config.host);
+  if (isInternalAddress(config.origin.hostname)) {
+    throw new QueryValidationError("Invalid Databricks SQL host");
+  }
   const fetchImpl = config.fetchImpl ?? fetch;
   let closed = false;
   let activeController: AbortController | null = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDatabricksClient, databricksOrigin } from "./http.ts";
+import { assertWorkspaceHost, createDatabricksClient, databricksOrigin } from "./http.ts";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -113,6 +113,21 @@ describe("Databricks SQL HTTP client", () => {
     expect(() => databricksOrigin("https://evil.test", "adb-1.12.azuredatabricks.net")).toThrow(/match/);
     expect(() => databricksOrigin("http://evil.test", "evil.test")).toThrow(/https/);
     expect(databricksOrigin("http://127.0.0.1:14439", "127.0.0.1").origin).toBe("http://127.0.0.1:14439");
+  });
+
+  it("rejects a private or link-local workspace host", () => {
+    expect(assertWorkspaceHost("127.0.0.1")).toBe("127.0.0.1");
+    for (const host of ["169.254.169.254", "10.0.0.1", "192.168.0.1", "172.16.0.1"]) {
+      expect(() => assertWorkspaceHost(host)).toThrow(/Invalid Databricks SQL host/);
+      expect(() => databricksOrigin(`https://${host}`, host)).toThrow(/Invalid Databricks SQL host/);
+      expect(() =>
+        createDatabricksClient({
+          ...clientConfig,
+          host,
+          origin: new URL(`https://${host}`),
+        }),
+      ).toThrow(/Invalid Databricks SQL host/);
+    }
   });
 
   it("keeps exact decimals and integers that do not round-trip", async () => {
