@@ -35,7 +35,15 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const [n, r, p] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
   const salt = Buffer.from(parts[4] ?? "", "base64url");
   const expected = Buffer.from(parts[5] ?? "", "base64url");
-  if (!n || !r || !p || salt.length === 0 || expected.length === 0) return false;
+  if (
+    n !== SCRYPT_N ||
+    r !== SCRYPT_R ||
+    p !== SCRYPT_P ||
+    salt.length === 0 ||
+    expected.length === 0
+  ) {
+    return false;
+  }
   const actual = await scryptAsync(password, salt, expected.length, { N: n, r, p });
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
