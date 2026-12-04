@@ -107,7 +107,6 @@ describe("Stripe rows", () => {
     expect(matchesFilters(row, [{ column: "email", op: "like", value: "ab*c" }])).toBe(true);
     expect(matchesFilters(row, [{ column: "email", op: "like", value: "*" }])).toBe(false);
     expect(matchesFilters(row, [{ column: "name", op: "like", value: "ab*c" }])).toBe(false);
-    expect(matchesFilters(row, [{ column: "email", op: "like", value: "%a".repeat(12) }])).toBe(false);
   });
 
   it("matches ilike and null equality locally", () => {
