@@ -19,6 +19,12 @@ describe("siteContainerEnv", () => {
     expect(siteContainerEnv({ DASH_CLOUD_MONGODB_URI: "  " })).not.toHaveProperty(
       "DASH_CLOUD_MONGODB_URI",
     );
+    expect(() =>
+      siteContainerEnv({
+        DASH_CLOUD_MONGODB_URI:
+          "mongodb+srv://user:pass@cluster.example.net/dash_cloud?tlsInsecure=true",
+      }),
+    ).toThrow(/TLS verification/);
   });
 });
 
