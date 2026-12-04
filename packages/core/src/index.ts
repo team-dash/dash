@@ -151,4 +151,5 @@ export type { AllowedEmailDomainParse, AllowedEmailDomainReason } from "./email-
 
 export { isApiTokenFormat, publicTokenPrefix } from "./tokens.ts";
 export { isInternalQueryHost } from "./hosts.ts";
+export { mongoUriDisablesTlsVerification } from "./mongo-uri.ts";
 export * from "./workspace.ts";
