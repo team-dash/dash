@@ -1,4 +1,5 @@
 import { createSign, randomBytes } from "node:crypto";
+import { isInternalQueryHost } from "@dash/core";
 import { readFileSync } from "node:fs";
 import type { BigQueryParam, BigQueryParamType } from "./sql.ts";
 
@@ -141,41 +142,10 @@ export function bigQueryEndpoint(value: string | undefined): URL {
   if (isGoogleApiHost(url) && url.protocol !== "https:") {
     throw new Error("BigQuery Google endpoints must use https");
   }
-  if (isInternalAddress(url.hostname)) {
+  if (isInternalQueryHost(url.hostname)) {
     throw new Error("BigQuery API endpoint cannot use a private or link-local address");
   }
   return url;
-}
-
-function isInternalAddress(host: string): boolean {
-  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
-  if (bare === "metadata.google.internal") {
-    return true;
-  }
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(bare);
-  const ipv4 = mapped?.[1] ?? bare;
-  if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ipv4)) {
-    return false;
-  }
-  const octets = ipv4.split(".").map(Number);
-  if (octets.some((octet) => octet > 255)) {
-    return false;
-  }
-  const a = octets[0] ?? 0;
-  const b = octets[1] ?? 0;
-  if (a === 127) {
-    return false;
-  }
-  if (a === 10 || a === 0) {
-    return true;
-  }
-  if (a === 169 && b === 254) {
-    return true;
-  }
-  if (a === 172 && b >= 16 && b <= 31) {
-    return true;
-  }
-  return a === 192 && b === 168;
 }
 
 export function isGoogleApiHost(url: URL): boolean {
