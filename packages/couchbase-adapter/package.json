@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@dash/core": "workspace:*",
-    "couchbase": "4.7.2"
+    "couchbase": "4.8.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

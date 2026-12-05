@@ -9,6 +9,9 @@ allowBuilds:
   "@sap/hana-client": true
   # The couchbase install script copies the native addon for this platform.
   couchbase: true
+  # The protobufjs postinstall only checks the version prefix.
+  # It does not build code. The published files are complete.
+  protobufjs: false
   oracledb: true
   # workerd's postinstall copies the platform binary and executes it. Wrangler
   # resolves the binary from @cloudflare/workerd-linux-64 directly, so the
