@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/credential-provider-node": "3.972.97",
+    "@aws-sdk/credential-provider-node": "3.972.99",
     "@dash/core": "workspace:*",
     "@opensearch-project/opensearch": "3.10.0"
   },
