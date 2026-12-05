@@ -36,7 +36,7 @@
     "@dash/core": "workspace:*",
     "@dash/merge": "workspace:*",
     "mariadb": "^3.5.5",
-    "mongodb": "7.8.0",
+    "mongodb": "7.9.1",
     "mysql2": "^3.24.6",
     "pg": "8.23.1"
   },
