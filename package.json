@@ -20,6 +20,6 @@
     "lint": "pnpm -r --if-present lint"
   },
   "devDependencies": {
-    "wrangler": "4.152.0"
+    "wrangler": "4.169.1"
   }
 }
