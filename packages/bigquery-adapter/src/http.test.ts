@@ -266,6 +266,49 @@ describe("BigQuery HTTP client", () => {
     expect(result.rows).toEqual([{ id: 1 }, { id: 2 }]);
   });
 
+  it("sends a dropped table delete one more time", async () => {
+    const cases: unknown[] = [];
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    cases.push(timeout);
+    const closed = new TypeError("fetch failed");
+    closed.cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+    cases.push(closed);
+    for (const dropped of cases) {
+      let calls = 0;
+      const fetchImpl = vi.fn<typeof fetch>(async () => {
+        calls += 1;
+        if (calls === 1) throw dropped;
+        return new Response(null, { status: 204 });
+      });
+      const client = createBigQueryClient({
+        projectId: "dash",
+        apiEndpoint: "http://127.0.0.1:9059",
+        fetchImpl,
+        env: {},
+      });
+      await client.deleteTable("analytics", "orders");
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(requestInit(fetchImpl, 0).method).toBe("DELETE");
+    }
+  });
+
+  it("fails a table delete after a second drop", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      const timeout = new Error("The operation was aborted due to timeout");
+      timeout.name = "TimeoutError";
+      throw timeout;
+    });
+    const client = createBigQueryClient({
+      projectId: "dash",
+      apiEndpoint: "http://127.0.0.1:9059",
+      fetchImpl,
+      env: {},
+    });
+    await expect(client.deleteTable("analytics", "orders")).rejects.toThrow(/timed out after 15000 ms/);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("surfaces API errors and refuses a closed client", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () =>
       jsonResponse({ error: { message: "Unrecognized name: nope" } }, 400),
