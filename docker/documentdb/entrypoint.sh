@@ -51,6 +51,10 @@ mongod_common=(
   --tlsCAFile /certs/ca.pem
   --tlsAllowConnectionsWithoutCertificates
   --wiredTigerCacheSizeGB 0.25
+  # MongoDB 8.3 adds a spill cache. The default can use 1 GB.
+  # Cap the cache so this test container can start with the other clusters.
+  --setParameter spillWiredTigerCacheSizeMinMB=50
+  --setParameter spillWiredTigerCacheSizeMaxMB=50
 )
 
 if [[ ! -f /data/db/.dash-init-complete ]]; then
