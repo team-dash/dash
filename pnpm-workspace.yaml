@@ -59,6 +59,13 @@ trustPolicy: no-downgrade # fail if a later version has weaker trust evidence
 # Wrangler 4.152.0 depends on that miniflare release.
 # undici 7.30.1 fixes CVE-2026-109829, CVE-2026-87018, CVE-2026-109869, and CVE-2026-109383.
 # 7.30.2 is the newest release outside the 7-day cooldown.
+# miniflare 5.20261019.2-beta requires ws 8.21.0.
+# ws 8.23.1 fixes CVE-2026-140009. npm published 8.23.1 on 2026-11-27.
+# cmake-js 8.0.0 requires tar ^7.5.6. couchbase 4.8.0 depends on cmake-js.
+# tar 8.0.2 fixes CVE-2026-140240. npm published 8.0.2 on 2026-11-28.
+# These two releases are outside the 7-day cooldown. This change adds no exclude.
 overrides:
   semver@6.3.1: 7.8.5
   undici@7.29.1: 7.30.2
+  ws@8.21.0: 8.23.1
+  tar@7.5.23: 8.0.2

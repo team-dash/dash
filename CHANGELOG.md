@@ -6,6 +6,9 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- Security: the lockfile resolves `cross-spawn` 7.1.2 in place of 7.0.6. `@modelcontextprotocol/client` 2.4.0 accepts `^7.0.5`, so no override is required. Release 7.1.2 fixes CVE-2026-137199, CVE-2026-137197, and CVE-2026-137198. The flaw is command injection on Windows, and Dash runs on Linux. npm published 7.1.2 on 2026-11-29, and the 7-day cooldown applies. This change adds no exclude.
+- Security: the lockfile resolves `ws` 8.23.1 in place of 8.21.0. `miniflare` 5.20261019.2-beta requires `ws` 8.21.0, so the override replaces only that version. Release 8.23.1 fixes CVE-2026-140009. `wrangler` pulls this copy through `miniflare`, and the app does not run `ws` in production. npm published 8.23.1 on 2026-11-27, and the 7-day cooldown applies. This change adds no exclude.
+- Security: the lockfile resolves `tar` 8.0.2 in place of 7.5.23. `cmake-js` 8.0.0 requires `tar` `^7.5.6`, so the override replaces only 7.5.23. `couchbase` 4.8.0 depends on `cmake-js`, and release 8.0.2 fixes CVE-2026-140240. `tar` runs when the install builds the native addon from source. npm published 8.0.2 on 2026-11-28, so the 7-day cooldown applies and this change adds no exclude.
 - An export type name must be one of the known types. `constructor` and `__proto__` do not match.
 - A column name cannot be `__proto__`, `constructor`, or `prototype`. A join key reads an own field.
 - The site rejects a MongoDB URI that turns off TLS verification.
