@@ -66,7 +66,7 @@ services:
       start_period: 40s
 
   mariadb:
-    image: mariadb:11.8.9@sha256:6e562000e74ce36a9c7cc1302e462c271e3e3a5e0e7ae0ec2ab5f71f0f586f02
+    image: mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
     container_name: dash-test-mariadb
     # The wrapper creates a self-signed certificate, then runs the image entrypoint.
     entrypoint: ["bash", "/opt/dash/tls-entrypoint.sh"]
