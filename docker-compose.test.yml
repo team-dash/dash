@@ -306,9 +306,9 @@ services:
       start_period: 90s
 
   cassandra:
-    image: cassandra:5.0@sha256:7ec032283c56c9ea7c022007b2fecdf5ca69c7a9871e0634f41ae05833dc1638
+    image: cassandra:5.0.8@sha256:259578bbeac315a7326c2a99e60eab86f3415e9e895207bf2a032af4de8c16b5
     container_name: dash-test-cassandra
-    # Cassandra 5.0.9. The wrapper enables password auth and loads the fixture.
+    # Cassandra 5.0.8. The wrapper enables password auth and loads the fixture.
     # The native port matches the published host port so the driver can reconnect.
     user: "0:0"
     entrypoint: ["bash", "/opt/dash/entrypoint.sh"]
