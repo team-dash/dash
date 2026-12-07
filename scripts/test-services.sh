@@ -34,14 +34,11 @@ case "$action" in
     attempt=0
     until "${compose[@]}" up -d --wait --remove-orphans; do
       attempt=$((attempt + 1))
-      echo "A test cluster stopped during startup." >&2
-      "${compose[@]}" ps -a >&2 || true
-      "${compose[@]}" logs --no-color --tail 200 documentdb >&2 || true
       if [[ "$attempt" -ge 3 ]]; then
         echo "The test clusters did not stay up." >&2
         exit 1
       fi
-      echo "Start the clusters again." >&2
+      echo "A test cluster stopped during startup. Start the clusters again." >&2
       sleep 2
     done
     pnpm --filter @dash/adapter-dynamodb exec node --experimental-strip-types src/seed-cluster.ts
