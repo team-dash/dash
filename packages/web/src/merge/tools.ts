@@ -228,7 +228,8 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           truncated: result.rowCount >= 1000,
           ...(proposal.prompt ? { prompt: proposal.prompt } : {}),
           provenance: {
-            spec,
+            // The result schema can mark more columns nullable than the spec. The import needs both to agree.
+            spec: { ...spec, outputSchema: result.schema },
             leftDataSourceId: spec.sourceA.dataSourceId,
             rightDataSourceId: spec.sourceB.dataSourceId,
             leftDataSourceName: nameA,
