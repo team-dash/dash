@@ -58,6 +58,7 @@ The MCP tools are a separate change. That change owns `describe_sources`, `propo
 - `string` compares the text form. The number `1` matches the text `1`. The text `1.0` does not match the number `1`.
 - `number` compares the numeric value. The text `1.0` matches the number `1`.
 - A date key accepts a `Date` or date text. A coerced date is a UTC ISO string.
+- `executeMerge` marks an output column nullable when a returned row holds null in it. Some adapters infer the schema from a sample, so a column can be null outside that sample. `streamMerge` returns the schema before the rows, so its schema does not change.
 - The stream can throw after it yields some rows. Discard those rows when the stream throws.
 - The engine does not write a dataset and does not export rows.
 

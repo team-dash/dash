@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- `run_merge` saves a row that holds null in a column that the source schema marks as required. Some adapters, such as MongoDB, infer the schema from a sample of rows. The merge result now marks a column nullable when a row holds null in it.
 - The PostgreSQL adapter reports each failed attempt when a host has more than one address and all attempts fail. Before this change, the error message was empty. The connection test showed no reason, and the MCP tools `get_schema` and `query_data` returned an error with no text.
 - The BigQuery client sends a dropped DELETE one more time. The seed writer can then remove a dataset when the emulator closes the socket or stalls the first request.
 - Security: the lockfile resolves `cross-spawn` 7.1.2 in place of 7.0.6. `@modelcontextprotocol/client` 2.4.0 accepts `^7.0.5`, so no override is required. Release 7.1.2 fixes CVE-2026-137199, CVE-2026-137197, and CVE-2026-137198. The flaw is command injection on Windows, and Dash runs on Linux. npm published 7.1.2 on 2026-11-29, and the 7-day cooldown applies. This change adds no exclude.

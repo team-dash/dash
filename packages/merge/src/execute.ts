@@ -233,8 +233,22 @@ async function openMerge(
 }
 
 /**
+ * Mark a column nullable when a row holds null in it.
+ * Some adapters infer the schema from a sample of rows. A column can be null outside that sample.
+ */
+function nullableFromRows(
+  schema: MergeSpec["outputSchema"],
+  rows: readonly Record<string, unknown>[],
+): MergeSpec["outputSchema"] {
+  return schema.map((column) =>
+    column.nullable || !rows.some((row) => row[column.name] === null) ? { ...column } : { ...column, nullable: true },
+  );
+}
+
+/**
  * Join two adapters and return every row.
  * The right source stays in memory. The engine reads the left source in pages.
+ * The schema marks a column nullable when a returned row holds null in it.
  */
 export async function executeMerge(
   spec: MergeSpecInput,
@@ -246,7 +260,7 @@ export async function executeMerge(
   for await (const row of joinRows(opened.prepared, adapters, opened.options, opened.index)) {
     rows.push(row);
   }
-  return { schema: opened.prepared.spec.outputSchema, rows, rowCount: rows.length };
+  return { schema: nullableFromRows(opened.prepared.spec.outputSchema, rows), rows, rowCount: rows.length };
 }
 
 /**

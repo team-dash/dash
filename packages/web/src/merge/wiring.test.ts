@@ -263,6 +263,32 @@ describe("merge service wiring", () => {
     expect(await listDatasets(workspaceId)).toHaveLength(1);
   }, 60_000);
 
+  it("imports null values from rows after the sampled schema rows", async () => {
+    // The MongoDB adapter infers the schema from the first 50 documents.
+    const people = Array.from({ length: 50 }, (_, index) => ({ email: `p${index}@x.com`, name: `P${index}` }));
+    people.push({ email: "late@x.com", name: null as unknown as string });
+    await client.db(sourceDb).collection("people").insertMany(people);
+    await client
+      .db(sourceDb)
+      .collection("visits")
+      .insertMany(people.map((person, index) => ({ email: person.email, total: index })));
+    const proposed = await callTool(admin.id, workspaceId, "propose_merge", {
+      spec: { ...spec(leftId, rightId), sourceA: { dataSourceId: leftId, resource: "people" }, sourceB: { dataSourceId: rightId, resource: "visits" } },
+      name: "Visits",
+    });
+    assertOk(proposed);
+    const ran = await callTool(admin.id, workspaceId, "run_merge", {
+      proposalId: (proposed as ToolBody & { proposalId: string }).proposalId,
+      confirmed: true,
+    });
+    assertOk(ran);
+    const saved = ran as ToolBody & { datasetId: string; rowCount: number };
+    expect(saved.rowCount).toBe(51);
+    const dataset = await getDataset(workspaceId, saved.datasetId);
+    expect(dataset?.schema.find((column) => column.name === "name")?.nullable).toBe(true);
+    expect(await readDatasetRows(workspaceId, saved.datasetId)).toContainEqual({ email: "late@x.com", name: null, total: 50 });
+  }, 60_000);
+
   it("exports the merged dataset to the preferred provider", async () => {
     const proposed = await callTool(admin.id, workspaceId, "propose_merge", {
       spec: spec(leftId, rightId),

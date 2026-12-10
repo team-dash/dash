@@ -92,6 +92,18 @@ describe("executeMerge", () => {
     expect(result.schema.find((column) => column.name === "account_email")?.nullable).toBe(true);
   });
 
+  it("marks a column nullable when a row holds null that the source schema does not allow", async () => {
+    const rows = [...postgresRows.slice(0, 3), { id: 4, email: "d@x.com", plan: null }];
+    const { adapters } = pair(rows, [...mongoRows, { customer_id: "4", email: "d@x.com", region: "us" }]);
+    const result = await executeMerge(
+      { ...spec("inner"), columns: [...spec().columns, { output: "plan", source: "a", column: "plan" }] },
+      adapters,
+    );
+    expect(result.rows.at(-1)).toMatchObject({ customer_id: 4, plan: null });
+    expect(result.schema.find((column) => column.name === "plan")?.nullable).toBe(true);
+    expect(result.schema.find((column) => column.name === "customer_email")?.nullable).toBe(false);
+  });
+
   it("keeps unmatched rows from both sources on a full join", async () => {
     const { adapters } = pair();
     const stream = await streamMerge(spec("full"), adapters);
