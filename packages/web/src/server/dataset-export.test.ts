@@ -81,7 +81,7 @@ describe("dataset export", () => {
     expect(payload.datasets).toHaveLength(2);
     expect(listedOrders.schema).toEqual([{ name: "id", type: "integer", nullable: false }]);
     expect(listedOrders.rowCount).toBe(1);
-    expect(await readDatasetRows(workspaceId, merged.id)).toEqual([{ amount: 1.5, label: "Ada" }]);
+    expect(await readDatasetRows({ userId: user.id, workspaceId, canEdit: true, canManage: true }, merged.id)).toEqual([{ amount: 1.5, label: "Ada" }]);
 
     const stored = await call(DatasetExport, "POST", session, {
       id: merged.id,

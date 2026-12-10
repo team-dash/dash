@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type {
   DashboardWidget,
   DatasetSourceRef,
+  DatasetVisibility,
   ExportPreference,
   MergeSpec,
   MergedColumn,
@@ -158,6 +159,8 @@ export interface DatasetDoc {
   sources: DatasetSourceRef[];
   createdBy: string;
   createdAt: string;
+  /** Who can see the dataset. An older document has no value. Dash reads that as `workspace`. */
+  visibility?: DatasetVisibility;
 }
 
 /** One group of rows for a dataset. `index` is the group number from zero. */
@@ -196,6 +199,8 @@ async function ensureIndexes(db: Db): Promise<void> {
     db.collection("workspaces").createIndex({ "members.userId": 1 }, { name: "workspace_members" }),
     db.collection("dashboards").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_dashboards" }),
     db.collection("datasets").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "workspace_datasets" }),
+    db.collection("datasets").createIndex({ "visibility.kind": 1, createdAt: -1 }, { name: "dataset_visibility" }),
+    db.collection("datasets").createIndex({ "visibility.userIds": 1 }, { name: "dataset_people" }),
     db.collection("dataset_rows").createIndex(
       { datasetId: 1, index: 1 },
       { unique: true, name: "dataset_row_chunks" },

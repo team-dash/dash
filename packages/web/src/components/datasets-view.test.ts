@@ -1,4 +1,4 @@
-import type { DatasetRecord } from "@dash/core";
+import type { DatasetRecord, PublicUser } from "@dash/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -44,6 +44,8 @@ function dataset(patch: Partial<DatasetRecord> = {}): DatasetRecord {
     },
     createdAt: "2026-04-01T12:00:00.000Z",
     createdBy: "ada",
+    visibility: { kind: "workspace", userIds: [] },
+    canManage: false,
     ...patch,
   };
 }
@@ -200,4 +202,58 @@ describe("Datasets tab", () => {
     expect(markup).toContain("Try again");
     expect(markup).not.toContain("<tbody>");
   });
+
+  it("tells a reader who can see a shared dataset and hides the access form", () => {
+    const shared = dataset({
+      workspaceId: "shared:finance",
+      visibility: { kind: "people", userIds: ["bea"] },
+    });
+    const markup = html(
+      createElement(DatasetsView, {
+        datasets: [shared],
+        selectedId: "ds1",
+        onSelect: () => undefined,
+        offset: 0,
+        onOffset: () => undefined,
+        onRetry: () => undefined,
+        preview: { status: "loading" },
+        workspaceId: "personal:bea",
+        access: { members, saving: false, onSave: () => undefined },
+      }),
+    );
+    expect(markup).toContain(">specific people<");
+    expect(markup).toContain(">shared with you<");
+    expect(markup).toContain("Only Ada, Bea, and the workspace managers can see this dataset.");
+    expect(markup).not.toContain("Save access");
+  });
+
+  it("shows the access form with the people list to a person who can manage the dataset", () => {
+    const own = dataset({ canManage: true, visibility: { kind: "people", userIds: ["bea"] } });
+    const markup = html(
+      createElement(DatasetsView, {
+        datasets: [own],
+        selectedId: "ds1",
+        onSelect: () => undefined,
+        offset: 0,
+        onOffset: () => undefined,
+        onRetry: () => undefined,
+        preview: { status: "loading" },
+        workspaceId: "personal:ada",
+        access: { members, saving: false, error: "Editor access required", onSave: () => undefined },
+      }),
+    );
+    expect(markup).not.toContain(">shared with you<");
+    expect(markup).toContain("Save access");
+    expect(markup).toContain("Specific people");
+    expect(markup).toMatch(/<input type="checkbox" checked=""\/><span>Bea /);
+    expect(markup).toMatch(/<input type="checkbox"\/><span>Cy /);
+    expect(markup).not.toContain("ada@example.com");
+    expect(markup).toContain("Editor access required");
+  });
 });
+
+const members: PublicUser[] = [
+  { id: "ada", name: "Ada", email: "ada@example.com", role: "admin", createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "bea", name: "Bea", email: "bea@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "cy", name: "Cy", email: "cy@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
+];

@@ -63,12 +63,30 @@ When a write fails after a partial save, the service deletes that part. The stat
 
 ## Read
 
-`GET /api/datasets` lists the datasets of the workspace. A list item has no rows.
+`GET /api/datasets` lists the datasets of the workspace and the datasets that other people share with you. A list item has no rows.
 
-`GET /api/datasets/:id` returns one dataset. A dataset from another workspace gets status 404.
+`GET /api/datasets/:id` returns one dataset. A dataset that you cannot see gets status 404.
 
 `GET /api/datasets/:id/rows?offset=0&limit=50` returns one page. `limit` is a whole number from 1 to 200. The default is 50. The page has `rows`, `offset`, `limit`, `rowCount`, `schema`, and `truncated`.
 
 A viewer can list and preview. An editor can import.
+
+## Visibility
+
+Each dataset has a `visibility` value. A new dataset has the kind `workspace`.
+
+- `workspace`: each person with access to the owner workspace can see the dataset.
+- `organization`: each person in the organization can see the dataset.
+- `people`: only the creator, the people in `userIds`, and the managers of the owner workspace can see the dataset.
+
+To change the visibility, send `PATCH /api/datasets/:id` from a browser session:
+
+```json
+{ "visibility": { "kind": "people", "userIds": ["user-id-1", "user-id-2"] } }
+```
+
+The creator or a manager of the owner workspace can send this request. That person must have editor access to the owner workspace. The reply has the changed dataset. See [ADR 0022](adr/0022-dataset-visibility.md).
+
+The service returns status 400 with the code `invalid_visibility` or `unknown_person` for a bad value. It returns status 403 for an API token or a person who cannot manage the dataset.
 
 The Datasets tab requests one page. The tab does not load the full table. The tab does not ask the model for a merge.

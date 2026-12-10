@@ -3,6 +3,7 @@ import { getDataSource, getDataSourceConfig, listDataSources } from "../server/s
 import { exportWorkspaceDataset } from "../server/services/dataset-export.ts";
 import {
   DatasetError,
+  type DatasetViewer,
   deleteDataset,
   getDataset,
   importMergedDataset,
@@ -37,6 +38,19 @@ export interface MergeCaller {
   workspaceId: string;
   userId: string;
   origin: string;
+  /** False when the user has the viewer role in the workspace. */
+  canEdit: boolean;
+  /** True when the user manages the workspace. */
+  canManage: boolean;
+}
+
+function viewerOf(caller: MergeCaller): DatasetViewer {
+  return {
+    userId: caller.userId,
+    workspaceId: caller.workspaceId,
+    canEdit: caller.canEdit,
+    canManage: caller.canManage,
+  };
 }
 
 export interface MergeServices {
@@ -86,6 +100,7 @@ export function mergeServices(caller: MergeCaller): MergeServices {
 }
 
 function createDatasetImporter(caller: MergeCaller): DatasetImporter {
+  const viewer = viewerOf(caller);
   return {
     async importDataset(input) {
       let summary;
@@ -99,22 +114,25 @@ function createDatasetImporter(caller: MergeCaller): DatasetImporter {
       } catch (cause) {
         throw serviceError(cause);
       }
-      const stored = await getDataset(caller.workspaceId, summary.id);
+      const stored = await getDataset(viewer, summary.id);
       if (!stored) {
         throw new DatasetServiceError("import_failed", "The import failed. No dataset was saved.");
       }
       return toImported(stored, input.result.rows.slice(0, 8));
     },
+    // A merge can replace a dataset of this workspace only, so the list omits datasets of other workspaces.
     async listDatasets() {
-      const records = await listDatasets(caller.workspaceId);
-      return records.map((record) => toImported(record, []));
+      const records = await listDatasets(viewer);
+      return records
+        .filter((record) => record.workspaceId === caller.workspaceId)
+        .map((record) => toImported(record, []));
     },
     async getDataset(id) {
-      const record = await getDataset(caller.workspaceId, id);
+      const record = await getDataset(viewer, id);
       return record ? toImported(record, []) : null;
     },
     async removeDataset(id) {
-      await deleteDataset(caller.workspaceId, id);
+      await deleteDataset(viewer, id);
     },
   };
 }
@@ -162,7 +180,7 @@ function createDatasetExporter(caller: MergeCaller): DatasetExporter {
     async exportDataset(input) {
       const preference = await getExportPreference(caller.userId);
       const report = await exportWorkspaceDataset({
-        workspaceId: caller.workspaceId,
+        viewer: viewerOf(caller),
         datasetId: input.datasetId,
         preference,
         dataSourceId: input.providerId,

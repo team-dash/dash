@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { DataSourceRecord, DatasetPage, DatasetRecord } from "@dash/core";
-import { DatasetsView, type DatasetPreviewState } from "~/components/DatasetsView";
+import type { DataSourceRecord, DatasetPage, DatasetRecord, DatasetVisibility, PublicUser } from "@dash/core";
+import { DatasetsView, type DatasetAccessState, type DatasetPreviewState } from "~/components/DatasetsView";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Select, type SelectOption } from "~/components/Select";
 import { useWorkspace } from "~/components/WorkspaceProvider";
@@ -40,6 +40,28 @@ function DatasetsPage() {
     enabled: Boolean(selected),
     queryFn: async () => workspaceApi<DatasetPage>(datasetRowsPath(selected!.id, offset)),
   });
+  const members = useQuery({
+    queryKey: ["members"],
+    queryFn: async () => (await api<{ members: PublicUser[] }>("/api/members")).members,
+  });
+  const share = useMutation({
+    mutationFn: async (input: { id: string; visibility: DatasetVisibility }) =>
+      workspaceApi<{ dataset: DatasetRecord }>(`/api/datasets/${encodeURIComponent(input.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ visibility: input.visibility }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["datasets", workspace.id] });
+    },
+  });
+  const access: DatasetAccessState = {
+    ...(members.data ? { members: members.data } : {}),
+    saving: share.isPending,
+    ...(share.isError
+      ? { error: share.error instanceof Error ? share.error.message : "Dash could not save the access." }
+      : {}),
+    onSave: (id, visibility) => share.mutate({ id, visibility }),
+  };
   const preview: DatasetPreviewState = previewQuery.isError
     ? { status: "error" }
     : previewQuery.data
@@ -48,7 +70,10 @@ function DatasetsPage() {
 
   return (
     <>
-      <PageHeader title="Datasets" description={`The merged datasets of the workspace ${workspace.name}.`} />
+      <PageHeader
+        title="Datasets"
+        description={`The merged datasets of the workspace ${workspace.name}, and the datasets that other people share with you.`}
+      />
       <PageBody column="wide" className="space-y-8">
         {canEdit ? (
           <Panel title="Preferred provider" note="Export uses this data source unless you name another one.">
@@ -80,11 +105,14 @@ function DatasetsPage() {
             onSelect={(id) => {
               setSelectedId(id);
               setOffset(0);
+              share.reset();
             }}
             offset={offset}
             onOffset={setOffset}
             onRetry={() => void previewQuery.refetch()}
             preview={preview}
+            workspaceId={workspace.id}
+            access={access}
           />
         ) : null}
       </PageBody>
