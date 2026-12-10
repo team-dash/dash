@@ -67,8 +67,10 @@ When a write fails after a partial save, the service deletes that part. The stat
 
 `GET /api/datasets/:id` returns one dataset. A dataset from another workspace gets status 404.
 
-`GET /api/datasets/:id/rows?offset=0&limit=50` returns one page. `limit` is a whole number from 1 to 200. The default is 50. The page has `rows`, `offset`, `limit`, `rowCount`, `schema`, and `truncated`.
+`GET /api/datasets/:id/rows?offset=0&limit=100` returns one page. `limit` is a whole number from 1 to 200. The default is 100. The page has `rows`, `offset`, `limit`, `rowCount`, `schema`, and `truncated`.
 
 A viewer can list and preview. An editor can import.
 
-The Datasets tab requests one page. The tab does not load the full table. The tab does not ask the model for a merge.
+The Datasets tab lists all the datasets of the workspace. Select a dataset to open its details. The `dataset` search value holds the id of the open dataset.
+
+The details page shows the provenance and the rows. The schema stays hidden until you click **Show schema**. The tab requests one page of 100 rows. The tab does not load the full table. The tab does not ask the model for a merge.

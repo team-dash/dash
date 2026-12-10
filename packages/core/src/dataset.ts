@@ -22,7 +22,7 @@ export const MAX_MERGE_KEYS = 8;
 export const MAX_MERGE_FILTERS = 32;
 
 /** The default number of rows in one preview page. */
-export const DATASET_PAGE_SIZE = 50;
+export const DATASET_PAGE_SIZE = 100;
 
 /** The most rows that one preview page returns. */
 export const DATASET_PAGE_MAX = 200;

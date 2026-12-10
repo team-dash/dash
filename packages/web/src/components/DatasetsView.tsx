@@ -1,5 +1,7 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3 } from "lucide-react";
 import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord } from "@dash/core";
-import { Badge, Button, EmptyState } from "~/components/ui";
+import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
 import { cn } from "~/lib/cn";
 
 export interface DatasetPreviewState {
@@ -19,22 +21,188 @@ function formatCell(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function formatCount(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
 function numericType(type: string): boolean {
   return /(int|float|double|decimal|numeric|number|real|money)/i.test(type) && !/interval/i.test(type);
 }
 
-function PreviewTable({ page }: { page: DatasetPage }) {
+function sourceNames(dataset: DatasetRecord): string | undefined {
+  const [sourceA, sourceB] = dataset.provenance.sources;
+  return sourceA && sourceB ? `${sourceA.name} and ${sourceB.name}` : undefined;
+}
+
+function DatasetBadges({ dataset }: { dataset: DatasetRecord }) {
   return (
-    <div className="overflow-auto rounded-md border border-border">
+    <>
+      <Badge>merged</Badge>
+      {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
+    </>
+  );
+}
+
+/** The table of all the datasets in the workspace. A row opens the details of one dataset. */
+export function DatasetList({
+  datasets,
+  renderLink,
+}: {
+  datasets: readonly DatasetRecord[];
+  /** Makes the link that opens one dataset. The route supplies the router link. */
+  renderLink: (dataset: DatasetRecord, children: ReactNode) => ReactNode;
+}) {
+  if (datasets.length === 0) {
+    return <EmptyState title="No datasets yet.">An import adds a merged dataset to this list.</EmptyState>;
+  }
+  return (
+    <div className="card table-scroll">
+      <table className="table" aria-label="Datasets">
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Sources</th>
+            <th scope="col" className="text-right">
+              Rows
+            </th>
+            <th scope="col" className="text-right">
+              Columns
+            </th>
+            <th scope="col">Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          {datasets.map((dataset) => (
+            <tr key={dataset.id}>
+              <td>
+                <span className="flex flex-wrap items-center gap-2">
+                  {renderLink(dataset, <span className="font-medium">{dataset.name}</span>)}
+                  <DatasetBadges dataset={dataset} />
+                </span>
+                {dataset.provenance.prompt ? (
+                  <span className="mt-0.5 line-clamp-1 block max-w-xl text-[13px] text-muted-foreground">
+                    {dataset.provenance.prompt}
+                  </span>
+                ) : null}
+              </td>
+              <td className="text-[13px] text-muted-foreground">{sourceNames(dataset) ?? "—"}</td>
+              <td className="tabular text-right">{formatCount(dataset.rowCount)}</td>
+              <td className="tabular text-right">{formatCount(dataset.schema.length)}</td>
+              <td className="whitespace-nowrap text-[13px] text-muted-foreground">
+                <time dateTime={dataset.createdAt}>{formatTime(dataset.createdAt)}</time>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Fact({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className={cn("min-w-0", wide && "col-span-2 lg:col-span-4")}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words">{children}</dd>
+    </div>
+  );
+}
+
+function Provenance({ dataset }: { dataset: DatasetRecord }) {
+  const { provenance } = dataset;
+  const spec = provenance.spec;
+  const [sourceA, sourceB] = provenance.sources;
+  return (
+    <section aria-label="Provenance" className="card p-4">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[13px] lg:grid-cols-4">
+        <Fact label="Prompt" wide>
+          {provenance.prompt ?? "No prompt."}
+        </Fact>
+        {sourceA && sourceB ? (
+          <>
+            <Fact label="Source A">
+              {sourceA.name} ({sourceA.kind}) · {sourceA.resource}
+            </Fact>
+            <Fact label="Source B">
+              {sourceB.name} ({sourceB.kind}) · {sourceB.resource}
+            </Fact>
+          </>
+        ) : null}
+        {spec ? (
+          <>
+            <Fact label="Join">{spec.joinType}</Fact>
+            <Fact label="Keys">{spec.keys.map((key) => `${key.left} = ${key.right}`).join(", ")}</Fact>
+            <Fact label="Dedupe">{spec.dedupe}</Fact>
+            <Fact label="Key coercion">{spec.keyCoercion}</Fact>
+          </>
+        ) : (
+          <Fact label="Spec">No spec.</Fact>
+        )}
+        <Fact label="Created">
+          <time dateTime={provenance.createdAt}>{formatTime(provenance.createdAt)}</time>
+        </Fact>
+        <Fact label="Rows">
+          <span className="tabular">{formatCount(dataset.rowCount)}</span>
+        </Fact>
+      </dl>
+      {dataset.truncated ? (
+        <p className="mt-3 text-[13px] text-muted-foreground">The merge stopped before the last row.</p>
+      ) : null}
+    </section>
+  );
+}
+
+function SchemaList({ dataset, id }: { dataset: DatasetRecord; id: string }) {
+  return (
+    <section id={id} aria-label="Schema" className="card p-4">
+      <ul className="grid gap-2 text-[13px] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {dataset.schema.map((column) => (
+          <li
+            key={column.name}
+            className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2"
+          >
+            <span className="min-w-0 truncate font-mono" title={column.name}>
+              {column.name}
+            </span>
+            <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-mono">{column.type}</span>
+              {column.nullable ? <span>optional</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RowsTable({ page, busy }: { page: DatasetPage; busy: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  // A new page starts at its first row.
+  useEffect(() => {
+    box.current?.scrollTo({ top: 0 });
+  }, [page.offset]);
+  return (
+    // The table fills the height of the window. The rows scroll in the box, and the header stays in view.
+    <div
+      ref={box}
+      aria-busy={busy}
+      className={cn("card max-h-[calc(100dvh-13rem)] min-h-80 overflow-auto transition-opacity", busy && "opacity-60")}
+    >
       <table className="min-w-full border-separate border-spacing-0 text-left text-[13px]">
         <thead>
           <tr>
+            <th
+              scope="col"
+              className="sticky top-0 left-0 z-20 border-b border-r border-border bg-surface px-3 py-2 text-right text-xs font-medium text-muted-foreground"
+            >
+              #
+            </th>
             {page.schema.map((column) => (
               <th
                 key={column.name}
                 scope="col"
                 className={cn(
-                  "sticky top-0 border-b border-border bg-background px-3 py-2 font-medium",
+                  "sticky top-0 z-10 whitespace-nowrap border-b border-border bg-surface px-3 py-2 text-xs font-medium",
                   numericType(column.type) && "text-right",
                 )}
               >
@@ -45,11 +213,19 @@ function PreviewTable({ page }: { page: DatasetPage }) {
         </thead>
         <tbody>
           {page.rows.map((row, index) => (
-            <tr key={index} className="border-b border-border">
+            <tr key={page.offset + index} className="group">
+              <td className="tabular sticky left-0 border-b border-r border-border bg-card px-3 py-1.5 text-right text-xs text-muted-foreground group-hover:bg-row-hover">
+                {page.offset + index + 1}
+              </td>
               {page.schema.map((column) => (
                 <td
                   key={column.name}
-                  className={cn("px-3 py-2 align-top", numericType(column.type) && "tabular text-right")}
+                  className={cn(
+                    "max-w-md truncate border-b border-border px-3 py-1.5 group-hover:bg-row-hover",
+                    numericType(column.type) && "tabular text-right",
+                    row[column.name] == null && "text-muted-foreground",
+                  )}
+                  title={formatCell(row[column.name])}
                 >
                   {formatCell(row[column.name])}
                 </td>
@@ -62,203 +238,135 @@ function PreviewTable({ page }: { page: DatasetPage }) {
   );
 }
 
-function Provenance({ dataset }: { dataset: DatasetRecord }) {
-  const { provenance } = dataset;
-  const spec = provenance.spec;
-  const [sourceA, sourceB] = provenance.sources;
+function Pager({
+  offset,
+  limit,
+  rowCount,
+  shown,
+  busy,
+  onOffset,
+}: {
+  offset: number;
+  limit: number;
+  rowCount: number;
+  shown: number;
+  busy: boolean;
+  onOffset: (offset: number) => void;
+}) {
+  const atStart = offset <= 0;
+  const atEnd = offset + shown >= rowCount;
+  const pages = Math.max(1, Math.ceil(rowCount / limit));
+  const current = Math.min(pages, Math.floor(offset / limit) + 1);
+  const last = (pages - 1) * limit;
   return (
-    <section aria-label="Provenance">
-      <h3 className="panel-title">Provenance</h3>
-      <dl className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <dt className="text-muted-foreground">Prompt</dt>
-          <dd>{provenance.prompt ?? "No prompt."}</dd>
-        </div>
-        {spec ? (
-          <>
-            <div>
-              <dt className="text-muted-foreground">Join</dt>
-              <dd>{spec.joinType}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Keys</dt>
-              <dd>{spec.keys.map((key) => `${key.left} = ${key.right}`).join(", ")}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Dedupe</dt>
-              <dd>{spec.dedupe}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Key coercion</dt>
-              <dd>{spec.keyCoercion}</dd>
-            </div>
-          </>
-        ) : (
-          <div className="sm:col-span-2">
-            <dt className="text-muted-foreground">Spec</dt>
-            <dd>No spec.</dd>
-          </div>
-        )}
-        {sourceA && sourceB ? (
-          <>
-            <div>
-              <dt className="text-muted-foreground">Source A</dt>
-              <dd>
-                {sourceA.name} ({sourceA.kind}) · {sourceA.resource}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Source B</dt>
-              <dd>
-                {sourceB.name} ({sourceB.kind}) · {sourceB.resource}
-              </dd>
-            </div>
-          </>
-        ) : null}
-        <div>
-          <dt className="text-muted-foreground">Created</dt>
-          <dd>
-            <time dateTime={provenance.createdAt}>{formatTime(provenance.createdAt)}</time>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Rows</dt>
-          <dd className="tabular">{dataset.rowCount}</dd>
-        </div>
-      </dl>
-      {dataset.truncated ? (
-        <p className="mt-3 text-[13px] text-muted-foreground">The merge stopped before the last row.</p>
-      ) : null}
-      <p className="mt-4 text-[13px] font-medium">Schema</p>
-      <ul className="mt-2 space-y-1 text-[13px] text-muted-foreground">
-        {dataset.schema.map((column) => (
-          <li key={column.name}>
-            {column.name} · {column.type}
-            {column.nullable ? " · optional" : ""}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <nav aria-label="Pages" className="flex items-center gap-1">
+      <span className="tabular mr-2 text-[13px] text-muted-foreground">
+        Page {formatCount(current)} of {formatCount(pages)}
+      </span>
+      <IconButton label="First page" disabled={busy || atStart} onClick={() => onOffset(0)}>
+        <ChevronsLeft size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+      <IconButton
+        label="Previous page"
+        disabled={busy || atStart}
+        onClick={() => onOffset(Math.max(0, offset - limit))}
+      >
+        <ChevronLeft size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+      <IconButton label="Next page" disabled={busy || atEnd} onClick={() => onOffset(offset + limit)}>
+        <ChevronRight size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+      <IconButton label="Last page" disabled={busy || atEnd} onClick={() => onOffset(last)}>
+        <ChevronsRight size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+    </nav>
   );
 }
 
-export function DatasetsView({
-  datasets,
-  selectedId,
-  onSelect,
+/** The details of one dataset: the provenance, the schema on request, and the rows one page at a time. */
+export function DatasetDetail({
+  dataset,
+  backLink,
   offset,
   onOffset,
   onRetry,
   preview,
 }: {
-  datasets: readonly DatasetRecord[];
-  selectedId: string | undefined;
-  onSelect: (id: string) => void;
+  dataset: DatasetRecord;
+  /** The link back to the list of datasets. */
+  backLink: ReactNode;
   offset: number;
   onOffset: (offset: number) => void;
   onRetry: () => void;
   preview: DatasetPreviewState;
 }) {
-  if (datasets.length === 0) {
-    return (
-      <EmptyState title="No datasets yet.">An import adds a merged dataset to this list.</EmptyState>
-    );
-  }
-  const selected = datasets.find((dataset) => dataset.id === selectedId);
-  const page = preview.status === "ready" ? preview.page : undefined;
+  const [schemaOpen, setSchemaOpen] = useState(false);
+  const schemaId = useId();
+  // While the next page loads, the table keeps the last page, so that the layout does not jump.
+  const page = preview.status === "error" ? undefined : preview.page;
+  const start = page?.offset ?? offset;
   const shown = page?.rows.length ?? 0;
-  const rowCount = page?.rowCount ?? selected?.rowCount ?? 0;
+  const rowCount = page?.rowCount ?? dataset.rowCount;
+  const limit = page?.limit ?? DATASET_PAGE_SIZE;
   const busy = preview.status === "loading";
-  const atStart = offset <= 0;
-  const atEnd = !page || offset + shown >= rowCount;
   const range =
     page == null
       ? ""
       : rowCount === 0 || shown === 0
         ? "No rows."
-        : `Rows ${offset + 1}–${offset + shown} of ${rowCount}`;
+        : `Rows ${formatCount(start + 1)}–${formatCount(start + shown)} of ${formatCount(rowCount)}`;
+  const pager = (
+    <Pager offset={start} limit={limit} rowCount={rowCount} shown={shown} busy={busy} onOffset={onOffset} />
+  );
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <div role="tablist" aria-label="Datasets" className="space-y-2">
-        {datasets.map((dataset) => {
-          const active = dataset.id === selected?.id;
-          return (
-            <button
-              key={dataset.id}
-              type="button"
-              role="tab"
-              id={`dataset-tab-${dataset.id}`}
-              aria-selected={active}
-              aria-controls="dataset-panel"
-              onClick={() => onSelect(dataset.id)}
-              className={cn("card w-full p-3 text-left", active && "bg-row-hover")}
-            >
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">{dataset.name}</span>
-                <Badge>merged</Badge>
-                {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
-              </span>
-              {dataset.provenance.sources.length === 2 ? (
-                <span className="mt-1 block text-[13px] text-muted-foreground">
-                  {dataset.provenance.sources[0]?.name} and {dataset.provenance.sources[1]?.name}
-                </span>
-              ) : null}
-              <span className="tabular mt-2 block text-xs text-muted-foreground">{dataset.rowCount} rows</span>
-            </button>
-          );
-        })}
-      </div>
-      {selected ? (
-        <div role="tabpanel" id="dataset-panel" aria-labelledby={`dataset-tab-${selected.id}`} className="space-y-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">{selected.name}</h2>
-            <Badge>merged</Badge>
-            {selected.truncated ? <Badge tone="warning">partial</Badge> : null}
+    <div className="space-y-4">
+      <div className="space-y-2">
+        {backLink}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold">{dataset.name}</h2>
+            <DatasetBadges dataset={dataset} />
+            {sourceNames(dataset) ? (
+              <span className="text-[13px] text-muted-foreground">{sourceNames(dataset)}</span>
+            ) : null}
           </div>
-          <Provenance dataset={selected} />
-          <section aria-label="Preview" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="panel-title">Preview</h3>
-              {range ? <p className="tabular text-[13px] text-muted-foreground">{range}</p> : null}
-            </div>
-            {preview.status === "loading" ? (
-              <p className="text-[13px] text-muted-foreground">The preview is not ready.</p>
-            ) : null}
-            {preview.status === "error" ? (
-              <div className="space-y-2">
-                <p role="alert" className="text-negative">
-                  The preview failed. Try the page again.
-                </p>
-                <Button type="button" size="sm" onClick={onRetry}>
-                  Try again
-                </Button>
-              </div>
-            ) : null}
-            {page && page.rows.length > 0 ? <PreviewTable page={page} /> : null}
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy || atStart}
-                onClick={() => onOffset(Math.max(0, offset - DATASET_PAGE_SIZE))}
-              >
-                Previous page
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy || atEnd}
-                onClick={() => onOffset(offset + (page?.limit ?? DATASET_PAGE_SIZE))}
-              >
-                Next page
-              </Button>
-            </div>
-          </section>
+          <Button
+            type="button"
+            size="sm"
+            aria-expanded={schemaOpen}
+            aria-controls={schemaId}
+            onClick={() => setSchemaOpen((open) => !open)}
+          >
+            <Columns3 size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            {schemaOpen ? "Hide schema" : "Show schema"}
+            <span className="tabular text-muted-foreground">{dataset.schema.length}</span>
+          </Button>
         </div>
-      ) : (
-        <p className="text-[13px] text-muted-foreground">Select a dataset.</p>
-      )}
+      </div>
+      <Provenance dataset={dataset} />
+      {schemaOpen ? <SchemaList dataset={dataset} id={schemaId} /> : null}
+      <section aria-label="Rows" className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="tabular text-[13px] text-muted-foreground">{range}</p>
+          {page ? pager : null}
+        </div>
+        {preview.status === "loading" && !page ? (
+          <p className="text-[13px] text-muted-foreground">The rows are not ready.</p>
+        ) : null}
+        {preview.status === "error" ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-negative">
+              The rows did not load. Try again.
+            </p>
+            <Button type="button" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {page && page.rows.length > 0 ? <RowsTable page={page} busy={busy} /> : null}
+        {page && page.rows.length > 0 ? <div className="flex justify-end">{pager}</div> : null}
+      </section>
     </div>
   );
 }
