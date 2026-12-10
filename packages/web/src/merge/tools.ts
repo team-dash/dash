@@ -260,7 +260,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
       if (!providerId || !providerLabel) {
         return fail(
           "provider_required",
-          "The user has no preferred provider. Ask the user which provider to use, then pass providerId.",
+          "The workspace has no preferred provider. Ask the user which provider to use, then pass providerId.",
         );
       }
       try {

@@ -6,7 +6,7 @@ import { importMergedDataset, readDatasetRows } from "./services/datasets.ts";
 import { ensurePersonalWorkspace, createWorkspace, setWorkspaceMember } from "./services/workspaces.ts";
 import { Route as DatasetIndex } from "../routes/api/datasets.index.ts";
 import { Route as DatasetExport } from "../routes/api/datasets.$id.export.ts";
-import { Route as Preference } from "../routes/api/users/export-preference.ts";
+import { Route as Preference } from "../routes/api/workspaces.$id.export-preference.ts";
 
 type Handler = (input: { request: Request; params: { id?: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -144,19 +144,27 @@ describe("dataset export", () => {
       expiresAt: null,
     });
     expect(
-      (await call(Preference, "PATCH", undefined, { token: token.token, body: null })).status,
+      (await call(Preference, "PUT", undefined, { id: workspaceId, token: token.token, body: null })).status,
     ).toBe(403);
 
-    const mismatch = await call(Preference, "PATCH", session, {
+    const mismatch = await call(Preference, "PUT", session, {
+      id: workspaceId,
       body: { dataSourceId: stripe.id, provider: "postgres", targetName: "{name}" },
     });
     expect(mismatch.status).toBe(400);
 
-    const saved = await call(Preference, "PATCH", session, {
+    const badTarget = await call(Preference, "PUT", session, {
+      id: workspaceId,
+      body: { dataSourceId: stripe.id, provider: "stripe", targetName: "{name}.{name}" },
+    });
+    expect(badTarget.status).toBe(400);
+
+    const saved = await call(Preference, "PUT", session, {
+      id: workspaceId,
       body: { dataSourceId: stripe.id, provider: "stripe", targetName: "exports.{name}" },
     });
     expect(saved.status).toBe(200);
-    expect((await (await call(Preference, "GET", session)).json()).preference).toMatchObject({
+    expect((await (await call(Preference, "GET", session, { id: workspaceId })).json()).preference).toMatchObject({
       dataSourceId: stripe.id,
       provider: "stripe",
       targetName: "exports.{name}",
@@ -197,7 +205,7 @@ describe("dataset export", () => {
     });
     expect(override.status).toBe(404);
 
-    const cleared = await call(Preference, "PATCH", session, { body: null });
+    const cleared = await call(Preference, "PUT", session, { id: workspaceId, body: null });
     expect((await cleared.json()).preference).toBeNull();
   });
 
@@ -233,5 +241,69 @@ describe("dataset export", () => {
       body: { mode: "create", confirmReplace: false },
     });
     expect(response.status).toBe(403);
+  });
+
+  it("shares the workspace destination with each member of the workspace", async () => {
+    const admin = await createUser({
+      email: "admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const editor = await createUser({
+      email: "edit@example.com",
+      name: "Editor",
+      password: "password123",
+      role: "member",
+    });
+    const outsider = await createUser({
+      email: "out@example.com",
+      name: "Outsider",
+      password: "password123",
+      role: "member",
+    });
+    const workspace = await createWorkspace(admin, "Shared");
+    await setWorkspaceMember(admin, workspace.id, editor.id, "editor");
+    const stripe = await createDataSource({
+      name: "Billing",
+      description: "",
+      config: { kind: "stripe", apiKey: "sk_test_example" },
+      createdBy: admin.id,
+    });
+    const shared = await importMergedDataset({
+      workspaceId: workspace.id,
+      createdBy: admin.id,
+      origin: "http://localhost",
+      payload: {
+        name: "Orders",
+        schema: [{ name: "id", type: "integer", nullable: false }],
+        rows: [{ id: 1 }],
+      },
+    });
+    const adminSession = await createSession(admin.id);
+    const editorSession = await createSession(editor.id);
+    const outsiderSession = await createSession(outsider.id);
+    const destination = { dataSourceId: stripe.id, provider: "stripe", targetName: "exports.{name}" };
+
+    const saved = await call(Preference, "PUT", adminSession, { id: workspace.id, body: destination });
+    expect(saved.status).toBe(200);
+
+    const read = await call(Preference, "GET", editorSession, { id: workspace.id });
+    expect((await read.json()).preference).toMatchObject(destination);
+    expect((await call(Preference, "PUT", editorSession, { id: workspace.id, body: null })).status).toBe(403);
+    expect((await call(Preference, "GET", outsiderSession, { id: workspace.id })).status).toBe(404);
+    const personal = await ensurePersonalWorkspace(editor.id);
+    expect((await (await call(Preference, "GET", editorSession, { id: personal })).json()).preference).toBeNull();
+
+    // The editor saved no destination. The export uses the destination of the workspace.
+    const exported = await call(DatasetExport, "POST", editorSession, {
+      id: shared.id,
+      workspaceId: workspace.id,
+      body: {},
+    });
+    expect(exported.status).toBe(422);
+    const report = await exported.json();
+    expect(report.destination).toMatchObject({ provider: "stripe", name: "Billing" });
+    expect(report.table).toBe("exports.orders");
   });
 });

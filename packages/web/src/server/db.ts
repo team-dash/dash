@@ -26,8 +26,6 @@ export interface UserDoc {
   accountState?: "active" | "pending";
   /** True after this account starts the first-admin claim. */
   bootstrapClaim?: boolean;
-  /** The default destination for a dataset export. Older documents omit it. */
-  exportPreference?: ExportPreference | null;
 }
 
 export interface SessionDoc {
@@ -439,6 +437,8 @@ export interface WorkspaceDoc {
   ownerId: string | null;
   members: Array<{ userId: string; role: WorkspaceMemberRole }>;
   createdAt: string;
+  /** The export destination for each member of the workspace. Older documents omit it. */
+  exportPreference?: ExportPreference | null;
 }
 
 export async function workspaces(): Promise<Collection<WorkspaceDoc>> {

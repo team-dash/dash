@@ -1,8 +1,9 @@
-import type { DatasetRecord, PublicUser } from "@dash/core";
-import { createElement } from "react";
+import type { DatasetPage, DatasetRecord, PublicUser } from "@dash/core";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DatasetsView, type DatasetPreviewState } from "./DatasetsView.tsx";
+import { AccessForm } from "./dataset-access.tsx";
+import { DatasetDetail, DatasetList, type DatasetAccessState, type DatasetPreviewState } from "./DatasetsView.tsx";
 
 function dataset(patch: Partial<DatasetRecord> = {}): DatasetRecord {
   return {
@@ -54,48 +55,100 @@ function html(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(node);
 }
 
-function buttonDisabled(markup: string, label: string): boolean {
-  const match = markup.match(new RegExp(`<button[^>]*>${label}</button>`));
-  return Boolean(match?.[0].includes("disabled"));
+/** The disabled state of each button with this label. The pager shows above and below the table. */
+function buttonsDisabled(markup: string, label: string): boolean[] {
+  const buttons = markup.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`, "g")) ?? [];
+  return buttons.map((button) => button.includes("disabled"));
 }
 
-describe("Datasets tab", () => {
+function link(dataset: DatasetRecord, children: ReactNode) {
+  return createElement("a", { href: `/datasets?dataset=${dataset.id}` }, children);
+}
+
+function detail(patch: {
+  dataset?: DatasetRecord;
+  offset?: number;
+  preview: DatasetPreviewState;
+  workspaceId?: string;
+  access?: DatasetAccessState;
+}): string {
+  return html(
+    createElement(DatasetDetail, {
+      dataset: patch.dataset ?? dataset(),
+      backLink: createElement("a", { href: "/datasets" }, "All datasets"),
+      offset: patch.offset ?? 0,
+      onOffset: () => undefined,
+      onRetry: () => undefined,
+      preview: patch.preview,
+      ...(patch.workspaceId ? { workspaceId: patch.workspaceId } : {}),
+      ...(patch.access ? { access: patch.access } : {}),
+    }),
+  );
+}
+
+const members: PublicUser[] = [
+  { id: "ada", name: "Ada", email: "ada@example.com", role: "admin", createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "bea", name: "Bea", email: "bea@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "cy", name: "Cy", email: "cy@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
+];
+
+function page(patch: Partial<DatasetPage> = {}): DatasetPage {
+  return {
+    schema: dataset().schema,
+    rows: [
+      { account_id: "a1", revenue: 10 },
+      { account_id: "a2", revenue: null },
+    ],
+    offset: 0,
+    limit: 100,
+    rowCount: 400,
+    truncated: false,
+    ...patch,
+  };
+}
+
+describe("Datasets list", () => {
   it("shows an empty list", () => {
-    const markup = html(
-      createElement(DatasetsView, {
-        datasets: [],
-        selectedId: undefined,
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview: { status: "loading" },
-      }),
-    );
+    const markup = html(createElement(DatasetList, { datasets: [], renderLink: link }));
     expect(markup).toContain("No datasets yet.");
-    expect(markup).not.toContain('role="tab"');
+    expect(markup).not.toContain("<table");
   });
 
-  it("shows a merged label and a partial label for a partial merge", () => {
-    const full = dataset();
+  it("lists each dataset with a link, its labels, its sources, and its size", () => {
+    const full = dataset({ rowCount: 1200 });
     const partial = dataset({
       id: "ds2",
       name: "Partial tickets",
       truncated: true,
       rowCount: 3,
-      provenance: { ...full.provenance, prompt: null },
+      workspaceId: "shared:finance",
+      visibility: { kind: "organization", userIds: [] },
     });
     const markup = html(
-      createElement(DatasetsView, {
-        datasets: [full, partial],
-        selectedId: "ds2",
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview: { status: "loading" },
-      }),
+      createElement(DatasetList, { datasets: [full, partial], workspaceId: "personal:ada", renderLink: link }),
     );
+    const body = markup.split("<tbody>")[1]?.split("</tbody>")[0] ?? "";
+    expect(body.match(/<tr/g)).toHaveLength(2);
+    expect(markup).toContain('href="/datasets?dataset=ds1"');
+    expect(markup).toContain('href="/datasets?dataset=ds2"');
+    expect(markup.match(/>merged</g)).toHaveLength(2);
+    expect(markup.match(/>partial</g)).toHaveLength(1);
+    expect(markup.match(/>organization</g)).toHaveLength(1);
+    expect(markup.match(/>shared with you</g)).toHaveLength(1);
+    expect(markup).toContain("Finance warehouse and Support store");
+    expect(markup).toContain(">1,200<");
+    expect(markup).toContain('dateTime="2026-04-01T12:00:00.000Z"');
+  });
+});
+
+describe("Dataset details", () => {
+  it("shows the provenance and a partial label for a partial merge", () => {
+    const partial = dataset({
+      truncated: true,
+      provenance: { ...dataset().provenance, prompt: null },
+    });
+    const markup = detail({ dataset: partial, preview: { status: "loading" } });
+    expect(markup).toContain("All datasets");
     expect(markup).toContain(">merged<");
     expect(markup).toContain(">partial<");
     expect(markup).toContain("Finance warehouse");
@@ -107,142 +160,108 @@ describe("Datasets tab", () => {
     expect(markup).toContain("account_id = account_id");
     expect(markup).toContain("Source A");
     expect(markup).toContain("Source B");
-    const fullOnly = html(
-      createElement(DatasetsView, {
-        datasets: [full],
-        selectedId: "ds1",
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview: { status: "loading" },
-      }),
-    );
-    expect(fullOnly).not.toContain(">partial<");
+    expect(detail({ preview: { status: "loading" } })).not.toContain(">partial<");
   });
 
-  it("renders one preview page and the row range", () => {
-    const preview: DatasetPreviewState = {
-      status: "ready",
-      page: {
-        schema: dataset().schema,
-        rows: [
-          { account_id: "a1", revenue: 10 },
-          { account_id: "a2", revenue: null },
-        ],
-        offset: 0,
-        limit: 50,
-        rowCount: 400,
-        truncated: false,
-      },
-    };
-    const markup = html(
-      createElement(DatasetsView, {
-        datasets: [dataset()],
-        selectedId: "ds1",
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview,
-      }),
-    );
+  it("hides the schema until the person opens it", () => {
+    const markup = detail({ preview: { status: "ready", page: page() } });
+    expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*Show schema/);
+    expect(markup).not.toContain('aria-label="Schema"');
+    expect(markup).not.toContain(">numeric<");
+  });
+
+  it("renders one page of rows, the row numbers, and the row range", () => {
+    const markup = detail({ preview: { status: "ready", page: page() } });
     const body = markup.split("<tbody>")[1]?.split("</tbody>")[0] ?? "";
     expect(body.match(/<tr/g)).toHaveLength(2);
     expect(markup).toContain("Rows 1–2 of 400");
+    expect(markup).toContain("Page 1 of 4");
+    expect(body).toContain(">1<");
+    expect(body).toContain(">2<");
     expect(markup).toContain(">a1<");
     expect(markup).toContain(">—<");
-    expect(markup).not.toContain(">a3<");
     expect(markup).toContain("text-right");
-    expect(buttonDisabled(markup, "Previous page")).toBe(true);
-    expect(buttonDisabled(markup, "Next page")).toBe(false);
+    expect(buttonsDisabled(markup, "First page")).toEqual([true, true]);
+    expect(buttonsDisabled(markup, "Previous page")).toEqual([true, true]);
+    expect(buttonsDisabled(markup, "Next page")).toEqual([false, false]);
+    expect(buttonsDisabled(markup, "Last page")).toEqual([false, false]);
   });
 
   it("disables the next page on the last page", () => {
-    const preview: DatasetPreviewState = {
-      status: "ready",
-      page: {
-        schema: dataset().schema,
-        rows: [{ account_id: "a9", revenue: 9 }],
-        offset: 50,
-        limit: 50,
-        rowCount: 51,
-        truncated: false,
+    const markup = detail({
+      dataset: dataset({ rowCount: 101 }),
+      offset: 100,
+      preview: {
+        status: "ready",
+        page: page({ rows: [{ account_id: "a9", revenue: 9 }], offset: 100, rowCount: 101 }),
       },
-    };
-    const markup = html(
-      createElement(DatasetsView, {
-        datasets: [dataset({ rowCount: 51 })],
-        selectedId: "ds1",
-        onSelect: () => undefined,
-        offset: 50,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview,
-      }),
-    );
-    expect(markup).toContain("Rows 51–51 of 51");
-    expect(buttonDisabled(markup, "Previous page")).toBe(false);
-    expect(buttonDisabled(markup, "Next page")).toBe(true);
+    });
+    expect(markup).toContain("Rows 101–101 of 101");
+    expect(markup).toContain("Page 2 of 2");
+    expect(markup).toContain(">101<");
+    expect(buttonsDisabled(markup, "Previous page")).toEqual([false, false]);
+    expect(buttonsDisabled(markup, "Next page")).toEqual([true, true]);
+    expect(buttonsDisabled(markup, "Last page")).toEqual([true, true]);
   });
 
-  it("reports a preview failure", () => {
-    const markup = html(
-      createElement(DatasetsView, {
-        datasets: [dataset()],
-        selectedId: "ds1",
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview: { status: "error" },
-      }),
-    );
-    expect(markup).toContain("The preview failed. Try the page again.");
+  it("keeps the last page while the next page loads", () => {
+    const markup = detail({ offset: 100, preview: { status: "loading", page: page() } });
+    expect(markup).toContain(">a1<");
+    expect(markup).toContain("Rows 1–2 of 400");
+    expect(markup).toContain('aria-busy="true"');
+    expect(markup).not.toContain("The rows are not ready.");
+    expect(buttonsDisabled(markup, "Next page")).toEqual([true, true]);
+  });
+
+  it("reports a failure to load the rows", () => {
+    const markup = detail({ preview: { status: "error" } });
+    expect(markup).toContain("The rows did not load. Try again.");
     expect(markup).toContain("Try again");
     expect(markup).not.toContain("<tbody>");
   });
 
-  it("tells a reader who can see a shared dataset and hides the access form", () => {
+  it("tells a reader who can see a shared dataset and hides the access controls", () => {
     const shared = dataset({
       workspaceId: "shared:finance",
       visibility: { kind: "people", userIds: ["bea"] },
     });
-    const markup = html(
-      createElement(DatasetsView, {
-        datasets: [shared],
-        selectedId: "ds1",
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview: { status: "loading" },
-        workspaceId: "personal:bea",
-        access: { members, saving: false, onSave: () => undefined },
-      }),
-    );
+    const markup = detail({
+      dataset: shared,
+      preview: { status: "loading" },
+      workspaceId: "personal:bea",
+      access: { members, saving: false, onSave: () => undefined },
+    });
     expect(markup).toContain(">specific people<");
     expect(markup).toContain(">shared with you<");
     expect(markup).toContain("Only Ada, Bea, and the workspace managers can see this dataset.");
+    expect(markup).not.toContain("Change access");
     expect(markup).not.toContain("Save access");
   });
 
-  it("shows the access form with the people list to a person who can manage the dataset", () => {
+  it("offers a closed access form to a person who can manage the dataset", () => {
+    const own = dataset({ canManage: true });
+    const markup = detail({
+      dataset: own,
+      preview: { status: "loading" },
+      workspaceId: "personal:ada",
+      access: { members, saving: false, onSave: () => undefined },
+    });
+    expect(markup).not.toContain(">shared with you<");
+    expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*Change access/);
+    expect(markup).not.toContain("Save access");
+  });
+});
+
+describe("Dataset access form", () => {
+  it("lists the people other than the creator and shows a failed save", () => {
     const own = dataset({ canManage: true, visibility: { kind: "people", userIds: ["bea"] } });
     const markup = html(
-      createElement(DatasetsView, {
-        datasets: [own],
-        selectedId: "ds1",
-        onSelect: () => undefined,
-        offset: 0,
-        onOffset: () => undefined,
-        onRetry: () => undefined,
-        preview: { status: "loading" },
-        workspaceId: "personal:ada",
+      createElement(AccessForm, {
+        id: "access",
+        dataset: own,
         access: { members, saving: false, error: "Editor access required", onSave: () => undefined },
       }),
     );
-    expect(markup).not.toContain(">shared with you<");
     expect(markup).toContain("Save access");
     expect(markup).toContain("Specific people");
     expect(markup).toMatch(/<input type="checkbox" checked=""\/><span>Bea /);
@@ -251,9 +270,3 @@ describe("Datasets tab", () => {
     expect(markup).toContain("Editor access required");
   });
 });
-
-const members: PublicUser[] = [
-  { id: "ada", name: "Ada", email: "ada@example.com", role: "admin", createdAt: "2026-01-01T00:00:00.000Z" },
-  { id: "bea", name: "Bea", email: "bea@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
-  { id: "cy", name: "Cy", email: "cy@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
-];

@@ -1,6 +1,6 @@
 import { isDataSourceKind, type ExportPreference } from "@dash/core";
 import { assertTargetPattern } from "@dash/export/names";
-import { users } from "../db.ts";
+import { workspaces } from "../db.ts";
 import { getDataSource } from "./data-sources.ts";
 
 export class ExportPreferenceError extends Error {
@@ -10,8 +10,9 @@ export class ExportPreferenceError extends Error {
   }
 }
 
-export async function getExportPreference(userId: string): Promise<ExportPreference | null> {
-  const row = await (await users()).findOne({ _id: userId });
+/** The export destination of a workspace. Each member of the workspace uses it. */
+export async function getExportPreference(workspaceId: string): Promise<ExportPreference | null> {
+  const row = await (await workspaces()).findOne({ _id: workspaceId });
   const value = row?.exportPreference;
   if (!value || typeof value !== "object") {
     return null;
@@ -31,13 +32,14 @@ export async function getExportPreference(userId: string): Promise<ExportPrefere
   };
 }
 
+/** Set the export destination of a workspace. The caller checks that the user can manage the workspace. */
 export async function setExportPreference(
-  userId: string,
+  workspaceId: string,
   preference: ExportPreference | null,
 ): Promise<ExportPreference | null> {
-  const collection = await users();
+  const collection = await workspaces();
   if (preference === null) {
-    await collection.updateOne({ _id: userId }, { $unset: { exportPreference: "" } });
+    await collection.updateOne({ _id: workspaceId }, { $unset: { exportPreference: "" } });
     return null;
   }
   const source = await getDataSource(preference.dataSourceId);
@@ -47,12 +49,17 @@ export async function setExportPreference(
   if (source.kind !== preference.provider) {
     throw new ExportPreferenceError("The provider does not match the data source.");
   }
-  const targetName = assertTargetPattern(preference.targetName);
+  let targetName: string;
+  try {
+    targetName = assertTargetPattern(preference.targetName);
+  } catch (cause) {
+    throw new ExportPreferenceError(cause instanceof Error ? cause.message : "The target name is not valid.");
+  }
   const stored: ExportPreference = {
     dataSourceId: preference.dataSourceId,
     provider: preference.provider,
     targetName,
   };
-  await collection.updateOne({ _id: userId }, { $set: { exportPreference: stored } });
+  await collection.updateOne({ _id: workspaceId }, { $set: { exportPreference: stored } });
   return stored;
 }

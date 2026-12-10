@@ -95,7 +95,7 @@ export async function createWorkspace(user: PublicUser, name: string): Promise<W
   return toWorkspace(row, user)!;
 }
 
-async function managedWorkspace(user: PublicUser, id: string): Promise<Workspace> {
+export async function managedWorkspace(user: PublicUser, id: string): Promise<Workspace> {
   const workspace = await getWorkspace(user, id);
   if (!workspace.canManage) throw new WorkspaceError(403, "You cannot manage this workspace");
   return workspace;

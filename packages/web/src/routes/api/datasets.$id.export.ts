@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/datasets/$id/export")({
         if (!parsed.success) {
           return error(400, "Invalid export payload", "invalid_body");
         }
-        const preference = await getExportPreference(auth.user.id);
+        const preference = await getExportPreference(auth.workspace.id);
         const report = await exportWorkspaceDataset({
           viewer: datasetViewer(auth),
           datasetId: params.id,

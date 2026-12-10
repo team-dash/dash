@@ -67,7 +67,7 @@ When a write fails after a partial save, the service deletes that part. The stat
 
 `GET /api/datasets/:id` returns one dataset. A dataset that you cannot see gets status 404.
 
-`GET /api/datasets/:id/rows?offset=0&limit=50` returns one page. `limit` is a whole number from 1 to 200. The default is 50. The page has `rows`, `offset`, `limit`, `rowCount`, `schema`, and `truncated`.
+`GET /api/datasets/:id/rows?offset=0&limit=100` returns one page. `limit` is a whole number from 1 to 200. The default is 100. The page has `rows`, `offset`, `limit`, `rowCount`, `schema`, and `truncated`.
 
 A viewer can list and preview. An editor can import.
 
@@ -89,4 +89,6 @@ The creator or a manager of the owner workspace can send this request. That pers
 
 The service returns status 400 with the code `invalid_visibility` or `unknown_person` for a bad value. It returns status 403 for an API token or a person who cannot manage the dataset.
 
-The Datasets tab requests one page. The tab does not load the full table. The tab does not ask the model for a merge.
+The Datasets tab lists all the datasets of the workspace. Select a dataset to open its details. The `dataset` search value holds the id of the open dataset.
+
+The details page shows the provenance, who can see the dataset, and the rows. The schema stays hidden until you click **Show schema**. A person who can manage the dataset clicks **Change access** to change the visibility. The tab requests one page of 100 rows. The tab does not load the full table. The tab does not ask the model for a merge.
