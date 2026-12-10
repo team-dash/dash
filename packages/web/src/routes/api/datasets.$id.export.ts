@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
 import { exportWorkspaceDataset } from "~/server/services/dataset-export";
+import { datasetViewer } from "~/server/services/datasets";
 import { getExportPreference } from "~/server/services/export-preference";
 
 const bodySchema = z.object({
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/api/datasets/$id/export")({
         }
         const preference = await getExportPreference(auth.user.id);
         const report = await exportWorkspaceDataset({
-          workspaceId: auth.workspace.id,
+          viewer: datasetViewer(auth),
           datasetId: params.id,
           preference,
           ...(parsed.data.dataSourceId ? { dataSourceId: parsed.data.dataSourceId } : {}),

@@ -1,5 +1,14 @@
-import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord } from "@dash/core";
-import { Badge, Button, EmptyState } from "~/components/ui";
+import { useState } from "react";
+import {
+  DATASET_PAGE_SIZE,
+  type DatasetPage,
+  type DatasetRecord,
+  type DatasetVisibility,
+  type DatasetVisibilityKind,
+  type PublicUser,
+} from "@dash/core";
+import { Select, type SelectOption } from "~/components/Select";
+import { Badge, Button, CheckRow, EmptyState } from "~/components/ui";
 import { cn } from "~/lib/cn";
 
 export interface DatasetPreviewState {
@@ -142,6 +151,112 @@ function Provenance({ dataset }: { dataset: DatasetRecord }) {
   );
 }
 
+/** The state of one visibility save. */
+export interface DatasetAccessState {
+  /** The organization members. The list is undefined until it loads. */
+  members?: readonly PublicUser[];
+  saving: boolean;
+  error?: string;
+  onSave: (id: string, visibility: DatasetVisibility) => void;
+}
+
+const VISIBILITY_OPTIONS: SelectOption<DatasetVisibilityKind>[] = [
+  { value: "workspace", label: "Workspace", description: "Each person with access to the owner workspace." },
+  { value: "organization", label: "Entire organization", description: "Each person in the organization." },
+  { value: "people", label: "Specific people", description: "Only you and the people that you select." },
+];
+
+function personName(members: readonly PublicUser[] | undefined, id: string): string {
+  return members?.find((member) => member.id === id)?.name ?? "A removed person";
+}
+
+/** One line that tells who can see the dataset. */
+export function visibilitySummary(dataset: DatasetRecord, members?: readonly PublicUser[]): string {
+  const { visibility } = dataset;
+  if (visibility.kind === "organization") return "Each person in the organization can see this dataset.";
+  if (visibility.kind === "workspace") return "Each person with access to the owner workspace can see this dataset.";
+  const creator = personName(members, dataset.createdBy);
+  if (visibility.userIds.length === 0) return `Only ${creator} and the workspace managers can see this dataset.`;
+  const names = visibility.userIds.map((id) => personName(members, id)).join(", ");
+  return `Only ${creator}, ${names}, and the workspace managers can see this dataset.`;
+}
+
+function VisibilityBadge({ dataset, workspaceId }: { dataset: DatasetRecord; workspaceId: string | undefined }) {
+  return (
+    <>
+      {dataset.visibility.kind === "organization" ? <Badge>organization</Badge> : null}
+      {dataset.visibility.kind === "people" ? <Badge>specific people</Badge> : null}
+      {workspaceId && dataset.workspaceId !== workspaceId ? <Badge tone="positive">shared with you</Badge> : null}
+    </>
+  );
+}
+
+function AccessForm({ dataset, access }: { dataset: DatasetRecord; access: DatasetAccessState }) {
+  const [kind, setKind] = useState<DatasetVisibilityKind>(dataset.visibility.kind);
+  const [userIds, setUserIds] = useState<string[]>(dataset.visibility.userIds);
+  const people = (access.members ?? []).filter((member) => member.id !== dataset.createdBy);
+  const toggle = (id: string, checked: boolean) =>
+    setUserIds((current) => (checked ? [...current, id] : current.filter((item) => item !== id)));
+  return (
+    <div className="mt-3 space-y-3">
+      <label className="block">
+        <span className="field-label">Who can see this dataset</span>
+        <Select value={kind} options={VISIBILITY_OPTIONS} onValueChange={setKind} aria-label="Dataset visibility" />
+      </label>
+      {kind === "people" ? (
+        <fieldset className="space-y-2">
+          <legend className="field-label">People</legend>
+          {access.members === undefined ? (
+            <p className="text-[13px] text-muted-foreground">The list of people is not ready.</p>
+          ) : people.length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">The organization has no other people.</p>
+          ) : (
+            people.map((member) => (
+              <CheckRow
+                key={member.id}
+                checked={userIds.includes(member.id)}
+                onChange={(event) => toggle(member.id, event.currentTarget.checked)}
+              >
+                {member.name} <span className="text-muted-foreground">· {member.email}</span>
+              </CheckRow>
+            ))
+          )}
+        </fieldset>
+      ) : null}
+      {access.error ? (
+        <p role="alert" className="text-negative">
+          {access.error}
+        </p>
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        variant="primary"
+        disabled={access.saving}
+        onClick={() => access.onSave(dataset.id, { kind, userIds: kind === "people" ? userIds : [] })}
+      >
+        {access.saving ? "Please wait…" : "Save access"}
+      </Button>
+    </div>
+  );
+}
+
+function Access({ dataset, access }: { dataset: DatasetRecord; access: DatasetAccessState | undefined }) {
+  return (
+    <section aria-label="Access">
+      <h3 className="panel-title">Access</h3>
+      <p className="mt-2 text-[13px] text-muted-foreground">{visibilitySummary(dataset, access?.members)}</p>
+      {dataset.canManage && access ? (
+        <AccessForm
+          key={`${dataset.id}:${dataset.visibility.kind}:${dataset.visibility.userIds.join(",")}`}
+          dataset={dataset}
+          access={access}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function DatasetsView({
   datasets,
   selectedId,
@@ -150,6 +265,8 @@ export function DatasetsView({
   onOffset,
   onRetry,
   preview,
+  workspaceId,
+  access,
 }: {
   datasets: readonly DatasetRecord[];
   selectedId: string | undefined;
@@ -158,6 +275,9 @@ export function DatasetsView({
   onOffset: (offset: number) => void;
   onRetry: () => void;
   preview: DatasetPreviewState;
+  /** The selected workspace. A dataset of a different workspace shows a shared label. */
+  workspaceId?: string;
+  access?: DatasetAccessState;
 }) {
   if (datasets.length === 0) {
     return (
@@ -198,6 +318,7 @@ export function DatasetsView({
                 <span className="font-semibold">{dataset.name}</span>
                 <Badge>merged</Badge>
                 {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
+                <VisibilityBadge dataset={dataset} workspaceId={workspaceId} />
               </span>
               {dataset.provenance.sources.length === 2 ? (
                 <span className="mt-1 block text-[13px] text-muted-foreground">
@@ -215,7 +336,9 @@ export function DatasetsView({
             <h2 className="text-base font-semibold">{selected.name}</h2>
             <Badge>merged</Badge>
             {selected.truncated ? <Badge tone="warning">partial</Badge> : null}
+            <VisibilityBadge dataset={selected} workspaceId={workspaceId} />
           </div>
+          <Access dataset={selected} access={access} />
           <Provenance dataset={selected} />
           <section aria-label="Preview" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -284,6 +284,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     origin,
     workspaceId: auth.workspace.id,
     userId: auth.user.id,
+    canManage: auth.workspace.canManage,
   });
   registerDashboardApps(server, auth, origin);
   return server;

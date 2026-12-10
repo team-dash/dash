@@ -40,6 +40,9 @@ async function servicesFor(request: Request, auth: AuthContext) {
   return mergeServices({
     workspaceId,
     userId: auth.user.id,
+    // The preference store does not read datasets.
+    canEdit: false,
+    canManage: false,
     origin: publicOrigin(request),
   });
 }
