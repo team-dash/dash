@@ -95,7 +95,7 @@ function harness(options?: {
   const proposals = new Map<string, { id: string; name: string; spec: MergeSpec; summary: string[]; createdAt: string }>();
   const datasets = new Map<string, { id: string; name: string }>();
   let datasetSeq = 0;
-  const preferences = options?.preferences ?? { providerId: "wh", providerLabel: "Warehouse", autoExport: false };
+  const preferences = options?.preferences ?? { providerId: "wh", providerLabel: "Warehouse" };
   const deps: MergeToolDeps = {
     catalog: {
       async listSources() {
@@ -214,9 +214,6 @@ function harness(options?: {
     preferences: {
       async read() {
         return preferences;
-      },
-      async write(next) {
-        return next;
       },
     },
     async sourceName(id) {
@@ -390,7 +387,7 @@ describe("merge tools", () => {
   });
 
   it("asks for a provider when the user has no preference and no override", async () => {
-    const { tools } = harness({ preferences: { providerId: null, providerLabel: null, autoExport: false } });
+    const { tools } = harness({ preferences: { providerId: null, providerLabel: null } });
     const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
     if (!proposed.ok) throw new Error("expected a proposal");
     const ran = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });

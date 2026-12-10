@@ -8,6 +8,7 @@ All notable changes to Dash are documented here.
 
 - The Datasets tab lists all the datasets in a table. Each row shows the name, the sources, the row count, the column count, and the date. Select a dataset to open its details page. The `dataset` search value opens the details page, so a dataset link stays valid.
 - The details page shows the rows in a full-width table. The table fills the height of the window, and the header stays in view. The page shows 100 rows and has first, previous, next, and last page controls. The schema stays hidden until you click **Show schema**.
+- The export destination is a workspace setting. Each member of the workspace uses the same destination. The Settings page shows it. The owner of a personal workspace or an organization admin changes it. The Profile page and the Datasets tab no longer show it. `GET` and `PUT /api/workspaces/:id/export-preference` replace `/api/export-preference` and `/api/users/export-preference`. A destination saved for one user before this change is not used.
 - `DATASET_PAGE_SIZE` is now 100. `GET /api/datasets/:id/rows` returns 100 rows when the request has no `limit`.
 
 ### Fixed

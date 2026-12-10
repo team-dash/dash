@@ -12,6 +12,7 @@ import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Button, Card, CheckRow, Field, Panel, TextArea, TextInput } from "~/components/ui";
 import { McpConnectionBanner } from "~/components/mcp-connection-banner";
 import { DevSeedPanel } from "~/components/dev-seed-panel";
+import { ExportDestinationPanel } from "~/components/export-destination-panel";
 
 export const Route = createFileRoute("/_authed/settings")({
   component: SettingsPage,
@@ -62,7 +63,7 @@ function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Set your organization preferences here. Use the API tokens page to manage tokens. Use the Agents page to manage agents."
+        description="Set the preferences of your organization and of the current workspace. Use the API tokens page to manage tokens. Use the Agents page to manage agents."
       />
       <PageBody column="narrow">
         <Panel
@@ -122,6 +123,7 @@ function SettingsPage() {
             <p className="text-muted-foreground">Loading settings…</p>
           )}
         </Panel>
+        <ExportDestinationPanel />
         {isAdmin ? <DevSeedPanel /> : null}
         <McpConnectionBanner />
       </PageBody>

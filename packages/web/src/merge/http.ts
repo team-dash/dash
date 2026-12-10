@@ -8,12 +8,6 @@ export const exportBodySchema = z.object({
   providerLabel: z.string().min(1).max(120),
 });
 
-export const preferenceBodySchema = z.object({
-  providerId: z.string().min(1).max(80).nullable(),
-  providerLabel: z.string().max(120).nullable(),
-  autoExport: z.boolean(),
-});
-
 export function invalidMergeBody(): Response {
   return error(400, "The merge request is not valid.", "invalid_body");
 }

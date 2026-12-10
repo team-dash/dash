@@ -156,7 +156,7 @@ export function registerMergeTools(
     "export_dataset",
     {
       description: [
-        "Export a dataset to the user's preferred provider.",
+        "Export a dataset to the preferred provider of the workspace.",
         "Omit providerId to use that provider.",
         "Pass providerId only when the user asks for a different provider.",
         "Pass the datasetId from run_merge.",

@@ -13,7 +13,7 @@ import { ensurePersonalWorkspace } from "../server/services/workspaces.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../server/test-db.ts";
 import { Route as DatasetExport } from "../routes/api/datasets.export.ts";
 import { Route as DatasetIndex } from "../routes/api/datasets.index.ts";
-import { Route as Preference } from "../routes/api/export-preference.ts";
+import { Route as Preference } from "../routes/api/workspaces.$id.export-preference.ts";
 
 type Handler = (input: { request: Request; params: { id?: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -100,7 +100,7 @@ async function callRoute(
   route: RouteHandlers,
   method: string,
   session: string,
-  options: { workspaceId?: string; body?: unknown } = {},
+  options: { workspaceId?: string; body?: unknown; params?: Record<string, string> } = {},
 ) {
   const headers = new Headers({ "content-type": "application/json" });
   headers.set("cookie", `dash_session=${session}`);
@@ -111,7 +111,7 @@ async function callRoute(
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
   const handlers = route.options.server!.handlers as Record<string, Handler>;
-  return handlers[method]!({ request, params: {} });
+  return handlers[method]!({ request, params: options.params ?? {} });
 }
 
 describe("merge service wiring", () => {
@@ -305,16 +305,11 @@ describe("merge service wiring", () => {
     const saved = ran as ToolBody & { datasetId: string };
 
     const savedPreference = await callRoute(Preference, "PUT", session, {
-      body: { providerId: stripeId, providerLabel: "Billing", autoExport: false },
+      params: { id: workspaceId },
+      body: { dataSourceId: stripeId, provider: "stripe", targetName: "{name}" },
     });
     expect(savedPreference.status).toBe(200);
-    const readPreference = await callRoute(Preference, "GET", session);
-    expect((await readPreference.json()).preferences).toMatchObject({
-      providerId: stripeId,
-      providerLabel: "Billing",
-      autoExport: false,
-    });
-    expect(await getExportPreference(admin.id)).toMatchObject({
+    expect(await getExportPreference(workspaceId)).toMatchObject({
       dataSourceId: stripeId,
       provider: "stripe",
       targetName: "{name}",

@@ -130,21 +130,17 @@ export interface DatasetExporter {
   }): Promise<ExportResult>;
 }
 
-/** The preferred export provider. `providerId` is the data source id. */
+/**
+ * The preferred export provider of the workspace. `providerId` is the data source id.
+ * The Settings page sets it. `export_dataset` does not run on its own.
+ */
 export interface ExportPreferences {
   providerId: string | null;
   providerLabel: string | null;
-  /**
-   * The Datasets tab sends this flag.
-   * The saved preference does not store it.
-   * `export_dataset` does not run on its own.
-   */
-  autoExport: boolean;
 }
 
 export interface ExportPreferenceStore {
   read(): Promise<ExportPreferences>;
-  write(next: ExportPreferences): Promise<ExportPreferences>;
 }
 
 export interface MergeProposal {
