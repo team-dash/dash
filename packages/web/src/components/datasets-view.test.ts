@@ -1,8 +1,9 @@
-import type { DatasetPage, DatasetRecord } from "@dash/core";
+import type { DatasetPage, DatasetRecord, PublicUser } from "@dash/core";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DatasetDetail, DatasetList, type DatasetPreviewState } from "./DatasetsView.tsx";
+import { AccessForm } from "./dataset-access.tsx";
+import { DatasetDetail, DatasetList, type DatasetAccessState, type DatasetPreviewState } from "./DatasetsView.tsx";
 
 function dataset(patch: Partial<DatasetRecord> = {}): DatasetRecord {
   return {
@@ -44,6 +45,8 @@ function dataset(patch: Partial<DatasetRecord> = {}): DatasetRecord {
     },
     createdAt: "2026-04-01T12:00:00.000Z",
     createdBy: "ada",
+    visibility: { kind: "workspace", userIds: [] },
+    canManage: false,
     ...patch,
   };
 }
@@ -62,7 +65,13 @@ function link(dataset: DatasetRecord, children: ReactNode) {
   return createElement("a", { href: `/datasets?dataset=${dataset.id}` }, children);
 }
 
-function detail(patch: { dataset?: DatasetRecord; offset?: number; preview: DatasetPreviewState }): string {
+function detail(patch: {
+  dataset?: DatasetRecord;
+  offset?: number;
+  preview: DatasetPreviewState;
+  workspaceId?: string;
+  access?: DatasetAccessState;
+}): string {
   return html(
     createElement(DatasetDetail, {
       dataset: patch.dataset ?? dataset(),
@@ -71,9 +80,17 @@ function detail(patch: { dataset?: DatasetRecord; offset?: number; preview: Data
       onOffset: () => undefined,
       onRetry: () => undefined,
       preview: patch.preview,
+      ...(patch.workspaceId ? { workspaceId: patch.workspaceId } : {}),
+      ...(patch.access ? { access: patch.access } : {}),
     }),
   );
 }
+
+const members: PublicUser[] = [
+  { id: "ada", name: "Ada", email: "ada@example.com", role: "admin", createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "bea", name: "Bea", email: "bea@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
+  { id: "cy", name: "Cy", email: "cy@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
+];
 
 function page(patch: Partial<DatasetPage> = {}): DatasetPage {
   return {
@@ -99,14 +116,25 @@ describe("Datasets list", () => {
 
   it("lists each dataset with a link, its labels, its sources, and its size", () => {
     const full = dataset({ rowCount: 1200 });
-    const partial = dataset({ id: "ds2", name: "Partial tickets", truncated: true, rowCount: 3 });
-    const markup = html(createElement(DatasetList, { datasets: [full, partial], renderLink: link }));
+    const partial = dataset({
+      id: "ds2",
+      name: "Partial tickets",
+      truncated: true,
+      rowCount: 3,
+      workspaceId: "shared:finance",
+      visibility: { kind: "organization", userIds: [] },
+    });
+    const markup = html(
+      createElement(DatasetList, { datasets: [full, partial], workspaceId: "personal:ada", renderLink: link }),
+    );
     const body = markup.split("<tbody>")[1]?.split("</tbody>")[0] ?? "";
     expect(body.match(/<tr/g)).toHaveLength(2);
     expect(markup).toContain('href="/datasets?dataset=ds1"');
     expect(markup).toContain('href="/datasets?dataset=ds2"');
     expect(markup.match(/>merged</g)).toHaveLength(2);
     expect(markup.match(/>partial</g)).toHaveLength(1);
+    expect(markup.match(/>organization</g)).toHaveLength(1);
+    expect(markup.match(/>shared with you</g)).toHaveLength(1);
     expect(markup).toContain("Finance warehouse and Support store");
     expect(markup).toContain(">1,200<");
     expect(markup).toContain('dateTime="2026-04-01T12:00:00.000Z"');
@@ -190,5 +218,55 @@ describe("Dataset details", () => {
     expect(markup).toContain("The rows did not load. Try again.");
     expect(markup).toContain("Try again");
     expect(markup).not.toContain("<tbody>");
+  });
+
+  it("tells a reader who can see a shared dataset and hides the access controls", () => {
+    const shared = dataset({
+      workspaceId: "shared:finance",
+      visibility: { kind: "people", userIds: ["bea"] },
+    });
+    const markup = detail({
+      dataset: shared,
+      preview: { status: "loading" },
+      workspaceId: "personal:bea",
+      access: { members, saving: false, onSave: () => undefined },
+    });
+    expect(markup).toContain(">specific people<");
+    expect(markup).toContain(">shared with you<");
+    expect(markup).toContain("Only Ada, Bea, and the workspace managers can see this dataset.");
+    expect(markup).not.toContain("Change access");
+    expect(markup).not.toContain("Save access");
+  });
+
+  it("offers a closed access form to a person who can manage the dataset", () => {
+    const own = dataset({ canManage: true });
+    const markup = detail({
+      dataset: own,
+      preview: { status: "loading" },
+      workspaceId: "personal:ada",
+      access: { members, saving: false, onSave: () => undefined },
+    });
+    expect(markup).not.toContain(">shared with you<");
+    expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*Change access/);
+    expect(markup).not.toContain("Save access");
+  });
+});
+
+describe("Dataset access form", () => {
+  it("lists the people other than the creator and shows a failed save", () => {
+    const own = dataset({ canManage: true, visibility: { kind: "people", userIds: ["bea"] } });
+    const markup = html(
+      createElement(AccessForm, {
+        id: "access",
+        dataset: own,
+        access: { members, saving: false, error: "Editor access required", onSave: () => undefined },
+      }),
+    );
+    expect(markup).toContain("Save access");
+    expect(markup).toContain("Specific people");
+    expect(markup).toMatch(/<input type="checkbox" checked=""\/><span>Bea /);
+    expect(markup).toMatch(/<input type="checkbox"\/><span>Cy /);
+    expect(markup).not.toContain("ada@example.com");
+    expect(markup).toContain("Editor access required");
   });
 });

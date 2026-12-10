@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3 } from "lucide-react";
-import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord } from "@dash/core";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Users } from "lucide-react";
+import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord, type PublicUser } from "@dash/core";
+import { AccessForm, visibilitySummary, type DatasetAccessState } from "~/components/dataset-access";
 import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
 import { cn } from "~/lib/cn";
+
+export type { DatasetAccessState } from "~/components/dataset-access";
 
 export interface DatasetPreviewState {
   status: "ready" | "loading" | "error";
@@ -34,11 +37,18 @@ function sourceNames(dataset: DatasetRecord): string | undefined {
   return sourceA && sourceB ? `${sourceA.name} and ${sourceB.name}` : undefined;
 }
 
-function DatasetBadges({ dataset }: { dataset: DatasetRecord }) {
+/**
+ * The labels of one dataset: merged, partial, and who can see it.
+ * A dataset of a different workspace than `workspaceId` shows a shared label.
+ */
+function DatasetBadges({ dataset, workspaceId }: { dataset: DatasetRecord; workspaceId: string | undefined }) {
   return (
     <>
       <Badge>merged</Badge>
       {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
+      {dataset.visibility.kind === "organization" ? <Badge>organization</Badge> : null}
+      {dataset.visibility.kind === "people" ? <Badge>specific people</Badge> : null}
+      {workspaceId && dataset.workspaceId !== workspaceId ? <Badge tone="positive">shared with you</Badge> : null}
     </>
   );
 }
@@ -46,9 +56,12 @@ function DatasetBadges({ dataset }: { dataset: DatasetRecord }) {
 /** The table of all the datasets in the workspace. A row opens the details of one dataset. */
 export function DatasetList({
   datasets,
+  workspaceId,
   renderLink,
 }: {
   datasets: readonly DatasetRecord[];
+  /** The selected workspace. A dataset of a different workspace shows a shared label. */
+  workspaceId?: string;
   /** Makes the link that opens one dataset. The route supplies the router link. */
   renderLink: (dataset: DatasetRecord, children: ReactNode) => ReactNode;
 }) {
@@ -77,7 +90,7 @@ export function DatasetList({
               <td>
                 <span className="flex flex-wrap items-center gap-2">
                   {renderLink(dataset, <span className="font-medium">{dataset.name}</span>)}
-                  <DatasetBadges dataset={dataset} />
+                  <DatasetBadges dataset={dataset} workspaceId={workspaceId} />
                 </span>
                 {dataset.provenance.prompt ? (
                   <span className="mt-0.5 line-clamp-1 block max-w-xl text-[13px] text-muted-foreground">
@@ -108,7 +121,7 @@ function Fact({ label, children, wide }: { label: string; children: ReactNode; w
   );
 }
 
-function Provenance({ dataset }: { dataset: DatasetRecord }) {
+function Provenance({ dataset, members }: { dataset: DatasetRecord; members: readonly PublicUser[] | undefined }) {
   const { provenance } = dataset;
   const spec = provenance.spec;
   const [sourceA, sourceB] = provenance.sources;
@@ -143,6 +156,9 @@ function Provenance({ dataset }: { dataset: DatasetRecord }) {
         </Fact>
         <Fact label="Rows">
           <span className="tabular">{formatCount(dataset.rowCount)}</span>
+        </Fact>
+        <Fact label="Access" wide>
+          {visibilitySummary(dataset, members)}
         </Fact>
       </dl>
       {dataset.truncated ? (
@@ -291,8 +307,13 @@ export function DatasetDetail({
   onOffset,
   onRetry,
   preview,
+  workspaceId,
+  access,
 }: {
   dataset: DatasetRecord;
+  /** The selected workspace. A dataset of a different workspace shows a shared label. */
+  workspaceId?: string;
+  access?: DatasetAccessState;
   /** The link back to the list of datasets. */
   backLink: ReactNode;
   offset: number;
@@ -301,7 +322,10 @@ export function DatasetDetail({
   preview: DatasetPreviewState;
 }) {
   const [schemaOpen, setSchemaOpen] = useState(false);
+  const [accessOpen, setAccessOpen] = useState(false);
   const schemaId = useId();
+  const accessId = useId();
+  const canChangeAccess = dataset.canManage && access !== undefined;
   // While the next page loads, the table keeps the last page, so that the layout does not jump.
   const page = preview.status === "error" ? undefined : preview.page;
   const start = page?.offset ?? offset;
@@ -326,25 +350,48 @@ export function DatasetDetail({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold">{dataset.name}</h2>
-            <DatasetBadges dataset={dataset} />
+            <DatasetBadges dataset={dataset} workspaceId={workspaceId} />
             {sourceNames(dataset) ? (
               <span className="text-[13px] text-muted-foreground">{sourceNames(dataset)}</span>
             ) : null}
           </div>
-          <Button
-            type="button"
-            size="sm"
-            aria-expanded={schemaOpen}
-            aria-controls={schemaId}
-            onClick={() => setSchemaOpen((open) => !open)}
-          >
-            <Columns3 size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            {schemaOpen ? "Hide schema" : "Show schema"}
-            <span className="tabular text-muted-foreground">{dataset.schema.length}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canChangeAccess ? (
+              <Button
+                type="button"
+                size="sm"
+                aria-expanded={accessOpen}
+                aria-controls={accessId}
+                onClick={() => setAccessOpen((open) => !open)}
+              >
+                <Users size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                {accessOpen ? "Hide access" : "Change access"}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              aria-expanded={schemaOpen}
+              aria-controls={schemaId}
+              onClick={() => setSchemaOpen((open) => !open)}
+            >
+              <Columns3 size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              {schemaOpen ? "Hide schema" : "Show schema"}
+              <span className="tabular text-muted-foreground">{dataset.schema.length}</span>
+            </Button>
+          </div>
         </div>
       </div>
-      <Provenance dataset={dataset} />
+      <Provenance dataset={dataset} members={access?.members} />
+      {canChangeAccess && accessOpen ? (
+        <AccessForm
+          // A saved change gives the form the new values.
+          key={`${dataset.visibility.kind}:${dataset.visibility.userIds.join(",")}`}
+          id={accessId}
+          dataset={dataset}
+          access={access}
+        />
+      ) : null}
       {schemaOpen ? <SchemaList dataset={dataset} id={schemaId} /> : null}
       <section aria-label="Rows" className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">

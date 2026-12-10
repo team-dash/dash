@@ -1,12 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import type { DatasetPage, DatasetRecord } from "@dash/core";
-import { DatasetDetail, DatasetList, type DatasetPreviewState } from "~/components/DatasetsView";
+import type { DatasetPage, DatasetRecord, DatasetVisibility, PublicUser } from "@dash/core";
+import {
+  DatasetDetail,
+  DatasetList,
+  type DatasetAccessState,
+  type DatasetPreviewState,
+} from "~/components/DatasetsView";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { useWorkspace } from "~/components/WorkspaceProvider";
 import { EmptyState, ICON_STROKE, Panel } from "~/components/ui";
+import { api } from "~/lib/api";
 import { datasetRowsPath } from "~/lib/dataset-rows";
 
 export const Route = createFileRoute("/_authed/datasets")({
@@ -36,7 +42,10 @@ function DatasetsPage() {
     const dataset = list.data?.find((item) => item.id === datasetId);
     return (
       <>
-        <PageHeader title="Datasets" description={`The merged datasets of the workspace ${workspace.name}.`} />
+        <PageHeader
+          title="Datasets"
+          description={`The merged datasets of the workspace ${workspace.name}, and the datasets that other people share with you.`}
+        />
         <PageBody>
           {list.isError ? (
             <p role="alert" className="text-negative">
@@ -65,7 +74,30 @@ function DatasetsPage() {
 
 function DatasetRows({ dataset, backLink }: { dataset: DatasetRecord; backLink: ReactNode }) {
   const { workspace, workspaceApi } = useWorkspace();
+  const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
+  const members = useQuery({
+    queryKey: ["members"],
+    queryFn: async () => (await api<{ members: PublicUser[] }>("/api/members")).members,
+  });
+  const share = useMutation({
+    mutationFn: async (input: { id: string; visibility: DatasetVisibility }) =>
+      workspaceApi<{ dataset: DatasetRecord }>(`/api/datasets/${encodeURIComponent(input.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ visibility: input.visibility }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["datasets", workspace.id] });
+    },
+  });
+  const access: DatasetAccessState = {
+    ...(members.data ? { members: members.data } : {}),
+    saving: share.isPending,
+    ...(share.isError
+      ? { error: share.error instanceof Error ? share.error.message : "Dash could not save the access." }
+      : {}),
+    onSave: (id, visibility) => share.mutate({ id, visibility }),
+  };
   const previewQuery = useQuery({
     queryKey: ["dataset-rows", workspace.id, dataset.id, offset],
     queryFn: async () => workspaceApi<DatasetPage>(datasetRowsPath(dataset.id, offset)),
@@ -84,6 +116,8 @@ function DatasetRows({ dataset, backLink }: { dataset: DatasetRecord; backLink: 
       onOffset={setOffset}
       onRetry={() => void previewQuery.refetch()}
       preview={preview}
+      workspaceId={workspace.id}
+      access={access}
     />
   );
 }
@@ -92,7 +126,10 @@ function DatasetIndex({ list }: { list: UseQueryResult<DatasetRecord[]> }) {
   const { workspace } = useWorkspace();
   return (
     <>
-      <PageHeader title="Datasets" description={`The merged datasets of the workspace ${workspace.name}.`} />
+      <PageHeader
+        title="Datasets"
+        description={`The merged datasets of the workspace ${workspace.name}, and the datasets that other people share with you.`}
+      />
       <PageBody>
         <Panel title="All datasets" note="Select a dataset to see its details and its rows.">
           {list.isError ? (
@@ -102,6 +139,7 @@ function DatasetIndex({ list }: { list: UseQueryResult<DatasetRecord[]> }) {
           ) : list.data ? (
             <DatasetList
               datasets={list.data}
+              workspaceId={workspace.id}
               renderLink={(dataset, children) => (
                 <Link
                   to="/datasets"

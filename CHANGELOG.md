@@ -7,7 +7,7 @@ All notable changes to Dash are documented here.
 ### Changed
 
 - The Datasets tab lists all the datasets in a table. Each row shows the name, the sources, the row count, the column count, and the date. Select a dataset to open its details page. The `dataset` search value opens the details page, so a dataset link stays valid.
-- The details page shows the rows in a full-width table. The table fills the height of the window, and the header stays in view. The page shows 100 rows and has first, previous, next, and last page controls. The schema stays hidden until you click **Show schema**.
+- The details page shows the rows in a full-width table. The table fills the height of the window, and the header stays in view. The page shows 100 rows and has first, previous, next, and last page controls. The schema stays hidden until you click **Show schema**. The details card tells who can see the dataset. A person who can manage the dataset clicks **Change access** to open the access form.
 - The export destination is a workspace setting. Each member of the workspace uses the same destination. The Settings page shows it. The owner of a personal workspace or an organization admin changes it. The Profile page and the Datasets tab no longer show it. `GET` and `PUT /api/workspaces/:id/export-preference` replace `/api/export-preference` and `/api/users/export-preference`. A destination saved for one user before this change is not used.
 - `DATASET_PAGE_SIZE` is now 100. `GET /api/datasets/:id/rows` returns 100 rows when the request has no `limit`.
 
@@ -35,6 +35,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Dataset visibility. The creator or a workspace manager can share a dataset with the entire organization or with specific people. The Datasets tab has an **Access** section. A dataset from a different workspace shows a **shared with you** label. `PATCH /api/datasets/:id` changes the visibility from a browser session. See [ADR 0022](docs/adr/0022-dataset-visibility.md).
 - Dataset export to PostgreSQL, MySQL, MariaDB, BigQuery, Redshift, CockroachDB, MongoDB, or DocumentDB. Other adapters return an explicit reason. The default mode is create. Replace deletes rows only when `confirmReplace` is true. `exportTabularDataset` returns an `ExportReport` for a model tool. A merge result with `schema` and `rows` is valid input. See [ADR 0021](docs/adr/0021-dataset-export.md).
 - The Datasets tab imports a merged dataset. `POST /api/datasets/import` stores the rows, the schema, and the provenance. The reply has the dataset id, the name, the row count, the schema, and a link to the Datasets tab. The prompt and the spec are stored when the caller sends them. The tab shows a merged label, one page of rows, and the provenance. A failed import leaves no rows. See [Import a merged dataset](docs/dataset-import.md).
 - MCP tools `describe_sources`, `propose_merge`, `run_merge`, and `export_dataset`. `describe_sources` returns `mergeSpecSchema` so the model can write a valid spec. Dash validates the spec, shows a preview, and imports the dataset only after the user confirms. See [ADR 0021](docs/adr/0021-merge-tools.md).

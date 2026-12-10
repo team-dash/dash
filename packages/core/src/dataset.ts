@@ -27,11 +27,24 @@ export const DATASET_PAGE_SIZE = 100;
 /** The most rows that one preview page returns. */
 export const DATASET_PAGE_MAX = 200;
 
+/** The most people in the list of one dataset that has `people` visibility. */
+export const MAX_DATASET_PEOPLE = 100;
+
+/**
+ * Who can see a dataset.
+ * - `workspace`: each person with access to the workspace that owns the dataset.
+ * - `organization`: each account in the organization, from each workspace.
+ * - `people`: the creator and the people in `userIds`, from each workspace.
+ *   The managers of the owner workspace also see the dataset in that workspace.
+ */
+export const DATASET_VISIBILITIES = ["workspace", "organization", "people"] as const;
+
 export const JOIN_TYPES = ["inner", "left", "full"] as const;
 export const KEY_COERCIONS = ["strict", "string", "number"] as const;
 export const DEDUPE_RULES = ["all", "first", "last"] as const;
 export const VALUE_COERCIONS = ["string", "number", "boolean", "date"] as const;
 
+export type DatasetVisibilityKind = (typeof DATASET_VISIBILITIES)[number];
 export type JoinType = (typeof JOIN_TYPES)[number];
 export type KeyCoercion = (typeof KEY_COERCIONS)[number];
 export type DedupeRule = (typeof DEDUPE_RULES)[number];
@@ -135,6 +148,12 @@ export interface DatasetProvenance {
   createdAt: string;
 }
 
+/** The access rule of one dataset. `userIds` is empty unless `kind` is `people`. */
+export interface DatasetVisibility {
+  kind: DatasetVisibilityKind;
+  userIds: string[];
+}
+
 /** A stored dataset. The record has no rows. */
 export interface DatasetRecord {
   id: string;
@@ -148,6 +167,9 @@ export interface DatasetRecord {
   provenance: DatasetProvenance;
   createdAt: string;
   createdBy: string;
+  visibility: DatasetVisibility;
+  /** True when the person who reads this record can change its visibility. */
+  canManage: boolean;
 }
 
 /** One page of stored rows. */
