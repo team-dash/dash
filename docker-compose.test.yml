@@ -281,6 +281,7 @@ services:
     container_name: dash-test-neo4j
     # Community edition. The fixture script loads labels after Bolt accepts
     # connections. The cap leaves room for Neo4j and one cypher-shell JVM.
+    # The demo seed also writes to this database. A start deletes every node.
     entrypoint: ["bash", "/opt/dash/entrypoint.sh"]
     environment:
       NEO4J_AUTH: neo4j/dash

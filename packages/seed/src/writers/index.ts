@@ -1,6 +1,7 @@
 import type { ConnectionConfig } from "@dash/core";
 import { BigQuerySeedWriter } from "./bigquery.ts";
 import { MongoSeedWriter } from "./mongodb.ts";
+import { Neo4jSeedWriter } from "./neo4j.ts";
 import { PostgresSeedWriter } from "./postgres.ts";
 import type { SeedWriter } from "./types.ts";
 
@@ -13,11 +14,13 @@ export function createSeedWriter(config: ConnectionConfig): SeedWriter | null {
       return new MongoSeedWriter(config);
     case "bigquery":
       return new BigQuerySeedWriter(config);
+    case "neo4j":
+      return new Neo4jSeedWriter(config);
     default:
       return null;
   }
 }
 
-export { BigQuerySeedWriter, MongoSeedWriter, PostgresSeedWriter };
+export { BigQuerySeedWriter, MongoSeedWriter, Neo4jSeedWriter, PostgresSeedWriter };
 export { seedTarget } from "./target.ts";
 export * from "./types.ts";

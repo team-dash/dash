@@ -678,6 +678,9 @@ importers:
       '@dash/adapter-mongodb':
         specifier: workspace:*
         version: link:../mongodb-adapter
+      '@dash/adapter-neo4j':
+        specifier: workspace:*
+        version: link:../neo4j-adapter
       '@dash/adapter-postgres':
         specifier: workspace:*
         version: link:../postgres-adapter
@@ -690,6 +693,9 @@ importers:
       mongodb:
         specifier: 7.9.1
         version: 7.9.1
+      neo4j-driver:
+        specifier: 6.3.2
+        version: 6.3.2
       pg:
         specifier: 8.23.1
         version: 8.23.1
