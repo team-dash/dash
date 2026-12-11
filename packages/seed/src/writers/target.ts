@@ -1,6 +1,7 @@
 import type { ConnectionConfig } from "@dash/core";
 import { bigQueryEndpoint } from "@dash/adapter-bigquery";
 import { resolveMongoTarget } from "@dash/adapter-mongodb";
+import { resolveNeo4jTarget } from "@dash/adapter-neo4j";
 import { postgresPoolConfig } from "@dash/adapter-postgres";
 
 function hostPart(uri: string): string {
@@ -34,6 +35,10 @@ export function seedTarget(config: ConnectionConfig): string | null {
     }
     case "bigquery":
       return `bigquery://${bigQueryEndpoint(config.apiEndpoint).host}/${config.projectId}`;
+    case "neo4j": {
+      const neo = resolveNeo4jTarget(config);
+      return `${neo.uri}/${neo.database}`;
+    }
     default:
       return null;
   }

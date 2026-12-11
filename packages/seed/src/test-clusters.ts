@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { BigQueryConnectionConfig, MongoConnectionConfig, PostgresConnectionConfig } from "@dash/core";
+import type { BigQueryConnectionConfig, MongoConnectionConfig, Neo4jConnectionConfig, PostgresConnectionConfig } from "@dash/core";
 
 /** Cluster settings for writer tests. The defaults match docker-compose.test.yml. */
 
@@ -35,6 +35,17 @@ export function mongoConfig(database: string): MongoConnectionConfig {
     user: process.env.DASH_TEST_MONGODB_USER ?? "dash",
     password: process.env.DASH_TEST_MONGODB_PASSWORD ?? "dash",
     authSource: process.env.DASH_TEST_MONGODB_AUTH_SOURCE ?? "admin",
+  };
+}
+
+export function neo4jConfig(): Neo4jConnectionConfig {
+  return {
+    kind: "neo4j",
+    host: process.env.DASH_TEST_NEO4J_HOST ?? "127.0.0.1",
+    port: port("DASH_TEST_NEO4J_PORT", 17687),
+    database: process.env.DASH_TEST_NEO4J_DATABASE ?? "neo4j",
+    user: process.env.DASH_TEST_NEO4J_USER ?? "neo4j",
+    password: process.env.DASH_TEST_NEO4J_PASSWORD ?? "dash",
   };
 }
 

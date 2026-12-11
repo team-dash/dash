@@ -7,7 +7,7 @@ Demo seed data for Dash. This package generates Fernway, Inc., a fictional B2B S
 - `generateDataset({ asOf, size, seed })` returns seven domains: product database, billing, sales CRM, finance warehouse, product analytics, marketing analytics, and customer support. The output is a pure function of its options.
 - `planSeed(sources, size)` gives each domain a target source by kind preference.
 - `buildDashboards(asOf, resolve)` turns the dashboard specs into Dash widgets for the targets.
-- `createSeedWriter(config)` returns a writer for Postgres, MongoDB, or BigQuery. Each writer refuses a target that it did not create.
+- `createSeedWriter(config)` returns a writer for Postgres, MongoDB, BigQuery, or Neo4j. Each writer refuses a target that it did not create. The Neo4j writer also stores a commerce graph. The other engines do not store that graph. The questions are in [Neo4j seed questions](../../docs/neo4j-seed-questions.md).
 
 ## Tests
 

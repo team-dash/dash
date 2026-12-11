@@ -59,6 +59,13 @@ describe("planSeed", () => {
     expect(planSeed([...sources, source("mongo", "mongodb", "2026-01-02T00:00:00Z")], "standard").planId).not.toBe(base);
   });
 
+  it("gives every domain to Neo4j when Neo4j is the only writer", () => {
+    const plan = planSeed([source("graph", "neo4j", "2026-01-04T00:00:00Z")], "small");
+    expect(plan.assignments).toHaveLength(7);
+    expect(new Set(plan.assignments.map((item) => item.kind))).toEqual(new Set(["neo4j"]));
+    expect(plan.assignments.find((item) => item.domain === "app")?.namespace).toBe("app_* nodes");
+  });
+
   it("has no assignments when no source has a writer", () => {
     const plan = planSeed([source("mysql", "mysql", "2026-01-01T00:00:00Z")], "standard");
     expect(plan.assignments).toEqual([]);
