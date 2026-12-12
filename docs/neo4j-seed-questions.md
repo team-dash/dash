@@ -8,6 +8,8 @@ A question marked `any-store` uses Fernway tables. Postgres and MongoDB store th
 
 The default page size in `@dash/core` is 1000. Question `q07` reads the first invoice after that page. The small seed has 1261 invoices.
 
+Run these statements with `query_data`. Set `statement` to the Cypher text. Set `parameters` when the statement has parameters. The adapter rejects a write. A live chart stores the same statement and runs it again. See the Neo4j adapter README.
+
 Start the clusters with `pnpm test:services:start`. Open **Settings → Sample company data** and seed the sources. Add a Neo4j source at `bolt://neo4j:dash@127.0.0.1:17687/neo4j`. Set the user with `DASH_TEST_NEO4J_USER` and the password with `DASH_TEST_NEO4J_PASSWORD`. The default user is `neo4j`. The default password is `dash`.
 
 ## q01. How many plans does Fernway sell?

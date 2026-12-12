@@ -204,6 +204,7 @@ describe("mcp handler", () => {
     const cases: Array<[unknown, string]> = [
       [{ ...chart }, "Give `dataSourceId` and `resource`"],
       [{ ...chart, dataSourceId: "warehouse" }, "Give `dataSourceId` and `resource`"],
+      [{ ...chart, dataSourceId: "warehouse", parameters: { status: "open" } }, "Give `parameters` with `statement`"],
       [{ ...chart, rows: [{ hour: 0, weekday_average: 1 }], dataSourceId: "warehouse" }, "Do not give both"],
       [{ ...chart, rows: [{ hour: 0, weekend_average: 1 }] }, "weekday_average"],
       [{ ...chart, rows: [{ hour: 0, weekday_average: { total: 1 } }] }, "rows.0.weekday_average"],
@@ -214,6 +215,39 @@ describe("mcp handler", () => {
       expect(result.content[0]!.text).toContain(message);
     }
     expect((await getDashboard(workspaceId, dashboard.id))?.widgets).toEqual([]);
+  });
+
+  it("stores a Neo4j Cypher statement on a live chart", async () => {
+    const user = await createUser({ email: "mcp-cypher@example.com", name: "MCP", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(user.id);
+    const dashboard = await createDashboard({ workspaceId, name: "Commerce", description: "", widgets: [], createdBy: user.id });
+    const statement = [
+      "MATCH (s:commerce_supplier)-[:SUPPLIES]->(comp:commerce_component)-[:USED_IN]->(p:commerce_product)",
+      "MATCH (o:commerce_order {status: $status})-[:HAS_LINE]->(line:commerce_line)-[:FOR_PRODUCT]->(p)",
+      "RETURN s.name AS supplier, comp.name AS component, sum(line.amount_usd) AS open_order_value",
+      "ORDER BY supplier, component",
+    ].join("\n");
+    const result = await callTool(user.id, workspaceId, "add_chart_widget", {
+      dashboardId: dashboard.id,
+      title: "Open order value",
+      dataSourceId: "neo4j-demo",
+      statement,
+      parameters: { status: "open" },
+      chartType: "bar",
+      x: "supplier",
+      y: "open_order_value",
+    });
+    expect(result.isError).toBeUndefined();
+    const [widget] = (await getDashboard(workspaceId, dashboard.id))!.widgets;
+    expect(widget).toMatchObject({
+      dataSourceId: "neo4j-demo",
+      query: {
+        resource: "cypher",
+        statement,
+        parameters: { status: "open" },
+        columns: ["supplier", "open_order_value"],
+      },
+    });
   });
 
   it("refuses snapshot rows over the size budget of one chart or one dashboard", async () => {

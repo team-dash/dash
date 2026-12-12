@@ -175,7 +175,7 @@ The numbers agree across sources. Finance MRR equals the subscriptions in the pr
 
 Each domain goes to the oldest source of the first kind on its list. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
 
-A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Dash reads a label as `node.<label>`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
+A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Dash reads a label as `node.<label>` and a relationship as `relationship.<type>`. A relationship row includes the start node and the end node. For a path or a group, pass read-only Cypher in `statement`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
 
 To seed the local clusters:
 
@@ -454,9 +454,12 @@ To connect with a token, issue an agent token on the Agents page. The token has 
 
 The Agents page lists OAuth agents and API tokens with the `mcp` scope. Revoke an agent on the Agents page. The old `/agent-tokens` path opens the Agents page. Tools include `list_data_sources`, `get_schema`, `query_data`, `list_dashboards`, `get_dashboard`, `create_dashboard`, and `add_chart_widget`.
 
+For Neo4j, `query_data` accepts `statement` and `parameters`. Use it for a path or a group. The adapter rejects a write. Set `limit` from 1 to 10000. The default is 1000.
+
 `add_chart_widget` adds a live chart or a snapshot chart:
 
 - A live chart has `dataSourceId` and `resource`. Dash runs its query each time that the chart renders.
+- A Neo4j live chart has `dataSourceId` and `statement`. `statement` is read-only Cypher. Dash runs that statement each time the chart opens.
 - A snapshot chart has `rows` that the agent calculated, for example 24 hourly averages. Dash saves up to 1,000 rows, or 256 KiB of JSON, with the chart. The snapshots on one dashboard can use 2 MiB in total. The rows do not refresh, and the chart shows a **Snapshot** label with the save date.
 
 `create_dashboard`, `get_dashboard`, and `list_dashboards` return a `dashboardUrl`, and a `widgetUrl` for each widget. `add_chart_widget` also returns `widgetId` and `chartUrl`. The links use the public address of Dash.

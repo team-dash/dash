@@ -9,6 +9,8 @@ import { isSafeKey } from "./values.ts";
 export interface CompiledCypher {
   text: string;
   parameters: Record<string, unknown>;
+  /** True when the row also has the start node and the end node. */
+  endpoints: boolean;
 }
 
 const MAX_FILTERS = 32;
@@ -182,21 +184,30 @@ export function compileRead(input: AdapterQuery): CompiledCypher {
           .join(", ")}, `
       : "";
 
-  const match =
-    parts.namespace === "node"
-      ? "MATCH (entity)\nWHERE $name IN labels(entity)"
-      : "MATCH ()-[entity]->()\nWHERE type(entity) = $name";
+  const relationship = parts.namespace === "relationship";
+  const match = relationship
+    ? "MATCH (start)-[entity]->(end)\nWHERE type(entity) = $name"
+    : "MATCH (entity)\nWHERE $name IN labels(entity)";
+  const projection = relationship
+    ? [
+        "RETURN CASE WHEN $columns IS NULL THEN properties(entity) ELSE [key IN $columns | entity[key]] END AS row,",
+        "elementId(start) AS startElementId,",
+        "labels(start) AS startLabels,",
+        "elementId(end) AS endElementId,",
+        "labels(end) AS endLabels",
+      ].join("\n")
+    : "RETURN CASE WHEN $columns IS NULL THEN properties(entity) ELSE [key IN $columns | entity[key]] END AS row";
 
   const text = [
     match + filterText,
-    "WITH entity",
+    relationship ? "WITH entity, start, end" : "WITH entity",
     `ORDER BY ${orderText}elementId(entity) ASC`,
     "SKIP $skip",
     "LIMIT $limit",
-    "RETURN CASE WHEN $columns IS NULL THEN properties(entity) ELSE [key IN $columns | entity[key]] END AS row",
+    projection,
   ].join("\n");
 
-  return { text, parameters };
+  return { text, parameters, endpoints: relationship };
 }
 
 function plainParameters(): Record<string, unknown> {

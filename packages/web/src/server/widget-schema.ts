@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CYPHER_STATEMENT_LENGTH } from "@dash/adapter-neo4j";
 import {
   type DashboardWidget,
   FILTER_OPERATORS,
@@ -65,29 +66,39 @@ const layoutSchema = z.object({
   h: z.number(),
 });
 
-const querySchema = z.object({
-  resource: z.string(),
-  columns: z.array(z.string()).optional(),
-  filters: z
-    .array(
-      z.object({
-        column: z.string(),
-        op: z.enum(FILTER_OPERATORS),
-        value: z.unknown(),
-      }),
-    )
-    .optional(),
-  orderBy: z
-    .array(
-      z.object({
-        column: z.string(),
-        direction: z.enum(["asc", "desc"]),
-      }),
-    )
-    .optional(),
-  limit: z.number().optional(),
-  offset: z.number().optional(),
-});
+const querySchema = z
+  .object({
+    resource: z.string().min(1).optional(),
+    statement: z.string().min(1).max(MAX_CYPHER_STATEMENT_LENGTH).optional(),
+    parameters: z.record(z.string(), z.unknown()).optional(),
+    columns: z.array(z.string()).optional(),
+    filters: z
+      .array(
+        z.object({
+          column: z.string(),
+          op: z.enum(FILTER_OPERATORS),
+          value: z.unknown(),
+        }),
+      )
+      .optional(),
+    orderBy: z
+      .array(
+        z.object({
+          column: z.string(),
+          direction: z.enum(["asc", "desc"]),
+        }),
+      )
+      .optional(),
+    limit: z.number().optional(),
+    offset: z.number().optional(),
+  })
+  .refine((query) => Boolean(query.resource) || Boolean(query.statement), {
+    message: "A query needs a resource or a statement",
+  })
+  .transform((query) => ({
+    ...query,
+    resource: query.resource ?? "cypher",
+  }));
 
 type WithoutNull<T> = { [K in keyof T]: Exclude<T[K], null> };
 

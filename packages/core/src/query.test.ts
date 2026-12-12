@@ -59,5 +59,8 @@ describe("normalizeAdapterQuery", () => {
     );
     expect(() => normalizeAdapterQuery({ resource: "t", limit: 0 })).toThrow(/limit/);
     expect(() => normalizeAdapterQuery({ resource: "t", offset: -1 })).toThrow(/offset/);
+    expect(() => normalizeAdapterQuery({ resource: "orders", statement: "CREATE (n) RETURN n" })).toThrow(
+      /does not accept a statement/,
+    );
   });
 });

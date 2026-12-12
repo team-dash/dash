@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-[ADR 0010](0010-dev-seed-data-sources.md) stores the Fernway sample company in Postgres, MongoDB, and BigQuery. The Neo4j adapter can read one label or one relationship type. A graph of the same rows lets a developer browse accounts, users, plans, and billing in Neo4j.
+[ADR 0010](0010-dev-seed-data-sources.md) stores the Fernway sample company in Postgres, MongoDB, and BigQuery. The Neo4j adapter can read one label, one relationship type, or a read-only Cypher statement. A graph of the same rows lets a developer browse accounts, users, plans, and billing in Neo4j.
 
 Some questions need suppliers, components, products, and open orders. The Fernway tables do not contain that catalog. New tables in the shared generator change the Postgres and MongoDB seeds.
 

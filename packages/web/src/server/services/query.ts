@@ -1,10 +1,11 @@
-import type {
-  AdapterQuery,
-  AdapterQueryResult,
-  AdapterSchema,
-  ConnectionConfig,
-  ConnectionTestResult,
-  DataAdapter,
+import {
+  QueryValidationError,
+  type AdapterQuery,
+  type AdapterQueryResult,
+  type AdapterSchema,
+  type ConnectionConfig,
+  type ConnectionTestResult,
+  type DataAdapter,
 } from "@dash/core";
 import { getAdapter, testAdapter } from "../adapters/registry.ts";
 import { getDataSourceConfig } from "./data-sources.ts";
@@ -38,6 +39,9 @@ export async function queryDataSource(
   const config = await getDataSourceConfig(dataSourceId);
   if (!config) {
     throw new Error("Data source not found");
+  }
+  if (query.statement != null && config.kind !== "neo4j") {
+    throw new QueryValidationError("Only a Neo4j data source accepts a Cypher statement");
   }
   const adapter = getAdapter(dataSourceId, config);
   return adapter.query(query);

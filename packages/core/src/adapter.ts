@@ -90,6 +90,8 @@ export interface AdapterQuery {
   /**
    * Table, view, or collection name.
    * SQL adapters accept `schema.table`. Databricks also accepts `catalog.schema.table`.
+   * Neo4j accepts `node.Label` or `relationship.Type`.
+   * Neo4j ignores this field when `statement` is set. Use `cypher` in that case.
    */
   resource: string;
   columns?: string[];
@@ -97,6 +99,17 @@ export interface AdapterQuery {
   orderBy?: AdapterOrderBy[];
   limit?: number;
   offset?: number;
+  /**
+   * Read-only Cypher for a Neo4j source.
+   * The Neo4j adapter runs this Cypher text.
+   * A widget stores it and runs it again.
+   */
+  statement?: string;
+  /**
+   * Parameter values for `statement`.
+   * Each value is a string, a number, a boolean, null, or a list of those values.
+   */
+  parameters?: Record<string, unknown>;
 }
 
 export interface AdapterQueryResult {

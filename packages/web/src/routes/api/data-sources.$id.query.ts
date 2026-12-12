@@ -1,3 +1,4 @@
+import { MAX_CYPHER_STATEMENT_LENGTH } from "@dash/adapter-neo4j";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { isResponse, requireUser } from "~/server/guard";
@@ -5,29 +6,41 @@ import { error, json, readJson } from "~/server/http";
 import { getDataSource } from "~/server/services/data-sources";
 import { queryDataSource } from "~/server/services/query";
 
-const querySchema = z.object({
-  resource: z.string(),
-  columns: z.array(z.string()).optional(),
-  filters: z
-    .array(
-      z.object({
-        column: z.string(),
-        op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"]),
-        value: z.unknown(),
-      }),
-    )
-    .optional(),
-  orderBy: z
-    .array(
-      z.object({
-        column: z.string(),
-        direction: z.enum(["asc", "desc"]),
-      }),
-    )
-    .optional(),
-  limit: z.number().int().positive().max(10_000).optional(),
-  offset: z.number().int().nonnegative().optional(),
-});
+const querySchema = z
+  .object({
+    resource: z.string().min(1).optional(),
+    statement: z.string().min(1).max(MAX_CYPHER_STATEMENT_LENGTH).optional(),
+    parameters: z.record(z.string(), z.unknown()).optional(),
+    columns: z.array(z.string()).optional(),
+    filters: z
+      .array(
+        z.object({
+          column: z.string(),
+          op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"]),
+          value: z.unknown(),
+        }),
+      )
+      .optional(),
+    orderBy: z
+      .array(
+        z.object({
+          column: z.string(),
+          direction: z.enum(["asc", "desc"]),
+        }),
+      )
+      .optional(),
+    limit: z.number().int().positive().max(10_000).optional(),
+    offset: z.number().int().nonnegative().optional(),
+  })
+  .refine((query) => Boolean(query.resource) || Boolean(query.statement), {
+    message: "A query needs a resource or a statement",
+  })
+  .transform((query) => ({
+    ...query,
+    resource: query.resource ?? "cypher",
+  }));
+
+export { querySchema as dataSourceQuerySchema };
 
 export const Route = createFileRoute("/api/data-sources/$id/query")({
   server: {

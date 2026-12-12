@@ -55,13 +55,20 @@ describe("compileRead", () => {
 
   it("binds a relationship type and returns every property when columns are omitted", () => {
     const compiled = compileRead({ resource: "relationship.PLACED" });
-    expect(compiled.text).toContain("MATCH ()-[entity]->()");
+    expect(compiled.text).toContain("MATCH (start)-[entity]->(end)");
     expect(compiled.text).toContain("type(entity) = $name");
+    expect(compiled.text).toContain("elementId(start) AS startElementId");
+    expect(compiled.text).toContain("labels(start) AS startLabels");
+    expect(compiled.text).toContain("elementId(end) AS endElementId");
+    expect(compiled.text).toContain("labels(end) AS endLabels");
     expect(compiled.text).not.toContain("PLACED");
+    expect(compiled.endpoints).toBe(true);
     expect(compiled.parameters.name).toBe("PLACED");
     expect(compiled.parameters.columns).toBeNull();
     expect(compiled.parameters.limit).toBe(1000);
     expect(compiled.parameters.skip).toBe(0);
+    expect(compileRead({ resource: "node.orders" }).endpoints).toBe(false);
+    expect(compileRead({ resource: "node.orders" }).text).not.toContain("startElementId");
   });
 
   it("rejects names and values that must not reach the server", () => {
