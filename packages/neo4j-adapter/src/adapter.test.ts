@@ -139,17 +139,51 @@ describe("Neo4jAdapter against the test cluster", () => {
     ]);
   });
 
-  it("reads relationship properties", async () => {
+  it("returns relationship properties and the endpoint ids and labels", async () => {
     const result = await adapter.query({
       resource: "relationship.PLACED",
       columns: ["channel", "amount"],
       orderBy: [{ column: "amount", direction: "asc" }],
       limit: 10,
     });
-    expect(result.rows).toEqual([
-      { channel: "web", amount: 10 },
-      { channel: "app", amount: 25 },
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[0]).toMatchObject({
+      channel: "web",
+      amount: 10,
+      startLabels: ["customers"],
+      endLabels: ["orders"],
+    });
+    expect(result.rows[1]).toMatchObject({
+      channel: "app",
+      amount: 25,
+      startLabels: ["customers"],
+      endLabels: ["orders"],
+    });
+    expect(result.rows[0]?.startElementId).toEqual(expect.any(String));
+    expect(result.rows[0]?.endElementId).toEqual(expect.any(String));
+    expect(result.rows[0]?.startElementId).not.toBe(result.rows[0]?.endElementId);
+    expect(result.rows[1]?.startElementId).not.toBe(result.rows[0]?.startElementId);
+    expect(result.columns.map((column) => column.name)).toEqual([
+      "channel",
+      "amount",
+      "startElementId",
+      "startLabels",
+      "endElementId",
+      "endLabels",
     ]);
+
+    const full = await adapter.query({
+      resource: "relationship.PLACED",
+      orderBy: [{ column: "amount", direction: "asc" }],
+      limit: 10,
+    });
+    expect(full.rows[0]).toMatchObject({
+      channel: "web",
+      amount: 10,
+      startLabels: ["customers"],
+      endLabels: ["orders"],
+    });
+    expect(full.rows[0]?.startElementId).toBe(result.rows[0]?.startElementId);
   });
 
   it("applies each filter operator on the cluster", async () => {
@@ -230,6 +264,47 @@ describe("Neo4jAdapter against the test cluster", () => {
     expect(result.rows).toEqual([]);
     expect(result.truncated).toBe(false);
     expect(result.columns.map((column) => column.name)).toEqual(["id", "status"]);
+  });
+
+  it("runs read-only Cypher and caps the rows", async () => {
+    const result = await adapter.query({
+      resource: "cypher",
+      statement: "MATCH (n:revenue) RETURN n.month AS month, n.amount AS amount ORDER BY month ASC",
+      limit: 10,
+    });
+    expect(result.truncated).toBe(false);
+    expect(result.rows).toEqual([
+      { month: "2026-01", amount: 10 },
+      { month: "2026-02", amount: 20 },
+      { month: "2026-03", amount: 15 },
+    ]);
+
+    const filtered = await adapter.query({
+      resource: "cypher",
+      statement: "MATCH (n:revenue) WHERE n.month = $month RETURN n.amount AS amount",
+      parameters: { month: "2026-01" },
+      limit: 5,
+    });
+    expect(filtered.rows).toEqual([{ amount: 10 }]);
+
+    const page = await adapter.query({
+      resource: "cypher",
+      statement: "MATCH (n:revenue) RETURN n.month AS month",
+      limit: 2,
+    });
+    expect(page.rowCount).toBe(2);
+    expect(page.truncated).toBe(true);
+
+    await expect(
+      adapter.query({ resource: "cypher", statement: "CREATE (n:orders {id: -99}) RETURN n" }),
+    ).rejects.toBeInstanceOf(QueryValidationError);
+    const created = await adapter.query({
+      resource: "node.orders",
+      columns: ["id"],
+      filters: [{ column: "id", op: "eq", value: -99 }],
+      limit: 5,
+    });
+    expect(created.rows).toEqual([]);
   });
 
   it("returns every property when the query omits columns", async () => {

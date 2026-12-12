@@ -7,13 +7,17 @@ export type McpTool = {
 export const mcpTools: readonly McpTool[] = [
   { name: "list_data_sources", description: "List the data sources in the workspace." },
   { name: "get_schema", description: "Read the tables and columns of a data source." },
-  { name: "query_data", description: "Run a structured query and get rows back." },
+  {
+    name: "query_data",
+    description: "Run a structured query, or read-only Cypher on Neo4j, and get rows back.",
+  },
   { name: "list_dashboards", description: "List the dashboards in the workspace." },
   { name: "get_dashboard", description: "Read one dashboard and its widgets." },
   { name: "create_dashboard", description: "Create a new dashboard and get its link." },
   {
     name: "add_chart_widget",
-    description: "Add a live chart, or a chart from rows that the agent calculated. Get its link.",
+    description:
+      "Add a live chart, a Neo4j Cypher chart, or a chart from saved rows. Get its link.",
   },
 ];
 

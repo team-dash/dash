@@ -58,6 +58,13 @@ Neo4j stores the same domains as nodes and relationships. It also stores a comme
 graph that the other writers do not store. The questions are in
 [Neo4j seed questions](neo4j-seed-questions.md).
 
+A structured Neo4j query reads one label or one relationship type. A relationship
+row also has the start node id, the start labels, the end node id, and the end
+labels. For a path or a group, set `statement` to read-only Cypher. `query_data`
+accepts that statement. A live chart stores it and runs it again. The adapter
+rejects a write. It returns at most 10000 rows. See the
+[Neo4j adapter README](../packages/neo4j-adapter/README.md).
+
 ## Testing
 
 Postgres, MySQL, MariaDB, MongoDB, BigQuery, Databricks SQL, Redshift, Stripe, OpenSearch, DocumentDB, CockroachDB, Couchbase, Neo4j, Cassandra, Oracle, ClickHouse, DynamoDB, and Elasticsearch adapter tests run against the local clusters in `docker-compose.test.yml`.

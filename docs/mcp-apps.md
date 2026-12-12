@@ -9,7 +9,7 @@ Dash has two read-only tools. Both tools use one resource, `ui://dash/dashboard-
 
 Use `list_dashboards` or `get_dashboard` to find IDs. Do not guess an ID.
 A missing dashboard or widget produces an explicit error. The tools do not change saved data or access settings.
-`get_dashboard` and `query_data` remain data tools.
+`get_dashboard` and `query_data` remain data tools. On Neo4j, `query_data` accepts a read-only Cypher statement. A live chart can store that statement.
 
 The response contains a text summary, a Dash link, and structured data that matches the output schema.
 Clients without MCP Apps can use these fields. A widget link opens only that widget in Dash.

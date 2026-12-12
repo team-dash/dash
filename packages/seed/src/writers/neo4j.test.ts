@@ -202,6 +202,26 @@ describe("Neo4jSeedWriter", () => {
     }
   });
 
+  it("runs the open-order value query through the read-only Cypher path", async () => {
+    const question = SEED_QUESTIONS.find((item) => item.id === "q17");
+    if (!question) {
+      throw new Error("Missing commerce question q17");
+    }
+    const expected = commerceAnswers(accountLink()).revenueAtRisk;
+    const adapter = Neo4jAdapter.fromConfig(config);
+    try {
+      const result = await adapter.query({
+        resource: "cypher",
+        statement: question.cypher,
+        limit: 100,
+      });
+      expect(result.truncated).toBe(false);
+      expect(result.rows).toEqual(expected);
+    } finally {
+      await adapter.close();
+    }
+  });
+
   it("replaces an owned domain and the commerce graph without duplicate nodes", async () => {
     const app = dataset.domains.find((domain) => domain.key === "app")!;
     await writer.replace(app, options);

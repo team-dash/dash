@@ -1,3 +1,4 @@
+import { MAX_CYPHER_STATEMENT_LENGTH } from "@dash/adapter-neo4j";
 import { registerDashboardApps } from "./mcp-apps.ts";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -90,11 +91,29 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
   server.registerTool(
     "query_data",
     {
-      description:
-        "Run a structured query against a data source. Identifiers are validated; values are bound as parameters.",
-      inputSchema: z.object({
+      description: [
+        "Run a query on a data source.",
+        "Use `resource` for one table, one label, or one relationship type.",
+        "For Neo4j, set `statement` to read-only Cypher when you need a path or a group.",
+        "Set `parameters` for values in that statement.",
+        "The adapter rejects a write or an admin command.",
+        "Set `limit` from 1 to 10000. The default is 1000.",
+        "Example: MATCH (s:commerce_supplier)-[:SUPPLIES]->(comp:commerce_component)-[:USED_IN]->(p:commerce_product) MATCH (o:commerce_order {status: 'open'})-[:HAS_LINE]->(line:commerce_line)-[:FOR_PRODUCT]->(p) RETURN s.name AS supplier, comp.name AS component, sum(line.amount_usd) AS open_order_value ORDER BY supplier, component.",
+      ].join(" "),
+      inputSchema: z
+        .object({
         dataSourceId: z.string(),
-        resource: z.string(),
+        resource: z.string().optional(),
+        statement: z
+          .string()
+          .min(1)
+          .max(MAX_CYPHER_STATEMENT_LENGTH)
+          .optional()
+          .describe("Neo4j only. Read-only Cypher. Use it for a path or a group."),
+        parameters: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("Neo4j only. Values for parameters in `statement`."),
         columns: z.array(z.string()).optional(),
         filters: z
           .array(
@@ -114,11 +133,16 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
           )
           .optional(),
         limit: z.number().int().positive().max(10000).optional(),
-      }),
+      })
+        .refine((value) => Boolean(value.resource) || Boolean(value.statement), {
+          message: "Give resource or statement.",
+        }),
     },
     async (input) => {
       const result = await queryDataSource(input.dataSourceId, {
-        resource: input.resource,
+        resource: input.resource ?? "cypher",
+        statement: input.statement,
+        parameters: input.parameters,
         columns: input.columns,
         filters: input.filters,
         orderBy: input.orderBy,
@@ -185,14 +209,26 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         description: [
           "Add a chart widget to a dashboard.",
           "For a live chart, give `dataSourceId` and `resource`. Query the data first, so that the encode fields match the returned columns.",
+          "For a Neo4j live chart, give `dataSourceId` and `statement`.",
+          "`statement` is read-only Cypher. Dash stores it and runs it again when the chart opens.",
           "For a snapshot chart, give `rows` that you calculated. Dash saves the rows with the chart. The rows do not refresh.",
           "The response has `dashboardUrl` and `chartUrl`. `chartUrl` opens only the new chart. Give these links to the user.",
         ].join(" "),
         inputSchema: z.object({
           dashboardId: z.string(),
           title: z.string(),
-          dataSourceId: z.string().optional().describe("Live chart: the data source to query. Use with `resource`."),
+          dataSourceId: z.string().optional().describe("Live chart: the data source to query."),
           resource: z.string().optional().describe("Live chart: the table, view, or collection to query."),
+          statement: z
+            .string()
+            .min(1)
+            .max(MAX_CYPHER_STATEMENT_LENGTH)
+            .optional()
+            .describe("Neo4j live chart. Read-only Cypher for a path or a group."),
+          parameters: z
+            .record(z.string(), z.unknown())
+            .optional()
+            .describe("Neo4j live chart. Values for parameters in `statement`."),
           rows: snapshotRowsSchema
             .optional()
             .describe(
@@ -212,12 +248,17 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         if (!isChartType(input.chartType)) {
           return errorResult(`Unsupported chart type: ${input.chartType}`);
         }
-        const live = input.dataSourceId !== undefined || input.resource !== undefined;
+        const live = input.dataSourceId !== undefined || input.resource !== undefined || input.statement !== undefined;
+        if (input.parameters && !input.statement) {
+          return errorResult("Give `parameters` with `statement`.");
+        }
         if (input.rows && live) {
           return errorResult("Give `rows` for a snapshot chart, or `dataSourceId` and `resource` for a live chart. Do not give both.");
         }
-        if (!input.rows && (!input.dataSourceId || !input.resource)) {
-          return errorResult("Give `dataSourceId` and `resource` for a live chart, or `rows` for a snapshot chart.");
+        if (!input.rows && (!input.dataSourceId || (!input.resource && !input.statement))) {
+          return errorResult(
+            "Give `dataSourceId` and `resource` for a live chart, or `rows` for a snapshot chart. For Neo4j, give `dataSourceId` and `statement`.",
+          );
         }
         const columns = [input.x, input.name, input.value]
           .concat(Array.isArray(input.y) ? input.y : input.y ? [input.y] : [])
@@ -254,7 +295,18 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         };
         const widget: DashboardWidget = input.rows
           ? { ...base, snapshot: { rows: input.rows, savedAt: nowIso() } }
-          : { ...base, dataSourceId: input.dataSourceId!, query: { resource: input.resource!, columns } };
+          : {
+              ...base,
+              dataSourceId: input.dataSourceId!,
+              query: {
+                resource: input.resource ?? "cypher",
+                columns,
+                ...definedFields({
+                  statement: input.statement,
+                  parameters: input.parameters,
+                }),
+              },
+            };
         const rowBytes = input.rows ? jsonBytes(input.rows) : 0;
         const updated = await appendDashboardWidget(
           auth.workspace.id,

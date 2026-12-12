@@ -59,6 +59,10 @@ const DEFAULT_LIMIT = 1_000;
 export function normalizeAdapterQuery(
   input: import("./adapter.ts").AdapterQuery,
 ): import("./adapter.ts").AdapterQuery {
+  // A statement belongs to the Neo4j Cypher path. Other adapters must not ignore it.
+  if (input.statement != null) {
+    throw new QueryValidationError("This query does not accept a statement");
+  }
   splitResourceName(input.resource);
 
   const columns = input.columns?.map((column) => assertIdentifier(column, "column"));
