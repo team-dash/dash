@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { json } from "~/server/http";
-import { listDatasets } from "~/server/services/datasets";
+import { datasetViewer, listDatasets } from "~/server/services/datasets";
 
 export const Route = createFileRoute("/api/datasets/")({
   server: {
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/datasets/")({
       GET: async ({ request }) => {
         const auth = await requireWorkspace(request, "read");
         if (isResponse(auth)) return auth;
-        return json({ datasets: await listDatasets(auth.workspace.id) });
+        return json({ datasets: await listDatasets(datasetViewer(auth)) });
       },
     },
   },

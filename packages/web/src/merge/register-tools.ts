@@ -69,7 +69,15 @@ async function reply(result: { ok: true } | ToolFailure) {
  */
 export function registerMergeTools(
   server: McpServer,
-  options: { canWrite: boolean; origin: string; workspaceId: string; userId: string; tools?: MergeTools },
+  options: {
+    canWrite: boolean;
+    origin: string;
+    workspaceId: string;
+    userId: string;
+    /** True when the user manages the workspace. A manager sees each dataset of the workspace. */
+    canManage?: boolean;
+    tools?: MergeTools;
+  },
 ): void {
   const tools =
     options.tools ??
@@ -78,6 +86,8 @@ export function registerMergeTools(
         workspaceId: options.workspaceId,
         userId: options.userId,
         origin: options.origin,
+        canEdit: options.canWrite,
+        canManage: options.canManage === true,
       }),
       datasetUrl: (datasetId) => datasetPageUrl(options.origin, { id: datasetId, workspaceId: options.workspaceId }),
     });
@@ -156,7 +166,7 @@ export function registerMergeTools(
     "export_dataset",
     {
       description: [
-        "Export a dataset to the user's preferred provider.",
+        "Export a dataset to the preferred provider of the workspace.",
         "Omit providerId to use that provider.",
         "Pass providerId only when the user asks for a different provider.",
         "Pass the datasetId from run_merge.",

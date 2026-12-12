@@ -33,6 +33,7 @@ export {
   QueryValidationError,
   assertIdentifier,
   isFilterOperator,
+  isReservedIdentifier,
   normalizeAdapterQuery,
   splitResourceName,
 } from "./query.ts";
@@ -59,6 +60,8 @@ export type {
   DatasetProvenance,
   DatasetRecord,
   DatasetSourceRef,
+  DatasetVisibility,
+  DatasetVisibilityKind,
   DedupeRule,
   JoinType,
   KeyCoercion,
@@ -75,9 +78,11 @@ export type {
 export {
   DATASET_PAGE_MAX,
   DATASET_PAGE_SIZE,
+  DATASET_VISIBILITIES,
   DEDUPE_RULES,
   JOIN_TYPES,
   KEY_COERCIONS,
+  MAX_DATASET_PEOPLE,
   MAX_MERGE_FILTERS,
   MAX_MERGE_KEYS,
   MAX_MERGED_CELL_TEXT,
@@ -149,4 +154,6 @@ export {
 export type { AllowedEmailDomainParse, AllowedEmailDomainReason } from "./email-domain.ts";
 
 export { isApiTokenFormat, publicTokenPrefix } from "./tokens.ts";
+export { isInternalQueryHost } from "./hosts.ts";
+export { mongoUriDisablesTlsVerification } from "./mongo-uri.ts";
 export * from "./workspace.ts";

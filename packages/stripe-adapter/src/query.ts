@@ -323,18 +323,41 @@ function compareStrings(left: string, right: string): number {
   return 0;
 }
 
-function likePattern(pattern: string, insensitive: boolean): RegExp {
-  let source = "^";
-  for (const char of pattern) {
-    if (char === "%") {
-      source += ".*";
-    } else if (char === "_") {
-      source += ".";
+function likeMatch(text: string, pattern: string): boolean {
+  let textIndex = 0;
+  let patternIndex = 0;
+  let starIndex = -1;
+  let matchIndex = 0;
+  while (textIndex < text.length) {
+    const patternChar = pattern[patternIndex];
+    if (patternChar === "_" || patternChar === text[textIndex]) {
+      textIndex += 1;
+      patternIndex += 1;
+    } else if (patternChar === "%") {
+      starIndex = patternIndex;
+      matchIndex = textIndex;
+      patternIndex += 1;
+    } else if (starIndex !== -1) {
+      patternIndex = starIndex + 1;
+      matchIndex += 1;
+      textIndex = matchIndex;
     } else {
-      source += char.replace(/[\\^$+?.()|[\]{}]/g, "\\$&");
+      return false;
     }
   }
-  return new RegExp(`${source}$`, insensitive ? "i" : "");
+  while (pattern[patternIndex] === "%") {
+    patternIndex += 1;
+  }
+  return patternIndex === pattern.length;
+}
+
+function likePattern(pattern: string, insensitive: boolean): { test(value: string): boolean } {
+  const source = insensitive ? pattern.toLowerCase() : pattern;
+  return {
+    test(value: string): boolean {
+      return likeMatch(insensitive ? value.toLowerCase() : value, source);
+    },
+  };
 }
 
 function scalarField(value: unknown): string | number | boolean | null {

@@ -98,7 +98,7 @@ export function mergeJoinKey(
   for (let index = 0; index < columns.length; index += 1) {
     const column = columns[index]!;
     const label = `${sourceLabel} join key \`${column}\``;
-    const value = row[column];
+    const value = Object.hasOwn(row, column) ? row[column] : undefined;
     if (value === null || value === undefined) return null;
     parts.push(keyPart(value, coercion, families[index] ?? "unknown", label));
   }

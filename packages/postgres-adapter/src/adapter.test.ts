@@ -54,6 +54,36 @@ async function requireCluster(adapter: PostgresAdapter): Promise<void> {
   }
 }
 
+describe("PostgresAdapter when each address of the host refuses", () => {
+  // Node gives this error for a host that has two addresses, for example a pooler host.
+  function refusedAdapter(): PostgresAdapter {
+    return new PostgresAdapter({
+      async query() {
+        throw Object.assign(
+          new AggregateError(
+            [new Error("connect ECONNREFUSED 127.0.0.1:1"), new Error("connect ECONNREFUSED 127.0.0.2:1")],
+            "",
+          ),
+          { code: "ECONNREFUSED" },
+        );
+      },
+      async end() {},
+    });
+  }
+  const attempts = "connect ECONNREFUSED 127.0.0.1:1; connect ECONNREFUSED 127.0.0.2:1";
+
+  it("names each attempt in the connection test", async () => {
+    const result = await refusedAdapter().testConnection();
+    expect(result.ok).toBe(false);
+    expect(result.message).toBe(attempts);
+  });
+
+  it("names each attempt when a read fails", async () => {
+    await expect(refusedAdapter().introspectSchema()).rejects.toThrow(attempts);
+    await expect(refusedAdapter().query({ resource: "orders" })).rejects.toThrow(attempts);
+  });
+});
+
 describe("PostgresAdapter against the test cluster", () => {
   let adapter: PostgresAdapter;
 

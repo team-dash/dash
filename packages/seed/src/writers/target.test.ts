@@ -8,12 +8,16 @@ describe("seedTarget", () => {
       seedTarget({ kind: "postgres", host: "db.example.com", port: 6543, database: "fernway", user: "dash", password: "s3cret" }),
       seedTarget({ kind: "mongodb", connectionString: "mongodb://dash:s3cret@b.example.com:27017,a.example.com:27017/fernway?authSource=admin" }),
       seedTarget({ kind: "bigquery", projectId: "acme", apiEndpoint: "http://127.0.0.1:9059" }),
+      seedTarget({ kind: "neo4j", host: "DB.example.com", port: 7687, database: "analytics", user: "neo4j", password: "s3cret" }),
+      seedTarget({ kind: "neo4j", connectionString: "bolt://neo4j:s3cret@db.example.com:7687/analytics" }),
     ];
     expect(targets).toEqual([
       "postgres://db.example.com:6543/fernway",
       "postgres://db.example.com:6543/fernway",
       "mongodb://a.example.com:27017,b.example.com:27017/fernway",
       "bigquery://127.0.0.1:9059/acme",
+      "bolt://DB.example.com:7687/analytics",
+      "bolt://db.example.com:7687/analytics",
     ]);
     for (const target of targets) expect(target).not.toContain("s3cret");
   });

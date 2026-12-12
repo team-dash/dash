@@ -4,7 +4,7 @@ import type { SeedSize } from "./model/types.ts";
 import { DOMAIN_KEYS, type SeedDomainKey } from "./table.ts";
 
 /** Kinds that have a seed writer in this version. */
-export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery"] as const;
+export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j"] as const;
 export type SeedableKind = (typeof SEEDABLE_KINDS)[number];
 
 export function isSeedableKind(kind: string): kind is SeedableKind {
@@ -26,13 +26,13 @@ export const DOMAIN_LABELS: Record<SeedDomainKey, string> = {
  * a writer yet are in the lists, so a new writer needs no change here.
  */
 export const DOMAIN_PREFERENCES: Record<SeedDomainKey, readonly DataSourceKind[]> = {
-  app: ["postgres", "mysql", "bigquery", "mongodb"],
-  billing: ["stripe", "postgres", "bigquery", "mongodb"],
-  crm: ["mysql", "postgres", "bigquery", "mongodb"],
-  finance: ["redshift", "snowflake", "bigquery", "postgres", "mongodb"],
-  product: ["bigquery", "databricks", "postgres", "mongodb"],
-  marketing: ["bigquery", "postgres", "mongodb"],
-  support: ["mongodb", "postgres", "bigquery"],
+  app: ["postgres", "mysql", "bigquery", "mongodb", "neo4j"],
+  billing: ["stripe", "postgres", "bigquery", "mongodb", "neo4j"],
+  crm: ["mysql", "postgres", "bigquery", "mongodb", "neo4j"],
+  finance: ["redshift", "snowflake", "bigquery", "postgres", "mongodb", "neo4j"],
+  product: ["bigquery", "databricks", "postgres", "mongodb", "neo4j"],
+  marketing: ["bigquery", "postgres", "mongodb", "neo4j"],
+  support: ["mongodb", "postgres", "bigquery", "neo4j"],
 };
 
 /** The SQL schema or dataset of a domain. */
@@ -42,12 +42,16 @@ export function sqlNamespace(domain: SeedDomainKey): string {
 
 /** The resource name that Dash queries for a domain table. */
 export function resourceName(kind: SeedableKind, domain: SeedDomainKey, table: string): string {
-  return kind === "mongodb" ? `${domain}_${table}` : `${sqlNamespace(domain)}.${table}`;
+  if (kind === "mongodb") return `${domain}_${table}`;
+  if (kind === "neo4j") return `node.${domain}_${table}`;
+  return `${sqlNamespace(domain)}.${table}`;
 }
 
 /** A short label for where a domain lands in a source. */
 export function namespaceLabel(kind: SeedableKind, domain: SeedDomainKey): string {
-  return kind === "mongodb" ? `${domain}_* collections` : sqlNamespace(domain);
+  if (kind === "mongodb") return `${domain}_* collections`;
+  if (kind === "neo4j") return `${domain}_* nodes`;
+  return sqlNamespace(domain);
 }
 
 export interface PlanSource {

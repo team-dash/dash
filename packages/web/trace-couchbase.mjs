@@ -65,6 +65,10 @@ async function copyPackage(name, fromRequire, destRoot, seen) {
   const required = new Set(Object.keys(manifest.dependencies ?? {}));
   const names = [...required, ...Object.keys(manifest.optionalDependencies ?? {})];
   for (const dependency of names) {
+    // A type package has no runtime entry. The server image does not load it.
+    if (dependency.startsWith("@types/")) {
+      continue;
+    }
     await copyPackage(dependency, child, destRoot, seen);
     if (required.has(dependency) && !seen.has(dependency)) {
       throw new Error(`Couchbase runtime dependency was not found: ${dependency}`);

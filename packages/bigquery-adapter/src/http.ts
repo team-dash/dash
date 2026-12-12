@@ -1,4 +1,5 @@
 import { createSign, randomBytes } from "node:crypto";
+import { isInternalQueryHost } from "@dash/core";
 import { readFileSync } from "node:fs";
 import type { BigQueryParam, BigQueryParamType } from "./sql.ts";
 
@@ -140,6 +141,9 @@ export function bigQueryEndpoint(value: string | undefined): URL {
   url.hash = "";
   if (isGoogleApiHost(url) && url.protocol !== "https:") {
     throw new Error("BigQuery Google endpoints must use https");
+  }
+  if (isInternalQueryHost(url.hostname)) {
+    throw new Error("BigQuery API endpoint cannot use a private or link-local address");
   }
   return url;
 }
@@ -436,11 +440,21 @@ export function createBigQueryClient(config: BigQueryClientConfig): BigQueryAdmi
     return payload;
   }
 
+  function transportDropped(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    if (error.name === "TimeoutError") return true;
+    const cause = error.cause;
+    const code =
+      cause && typeof cause === "object" && "code" in cause ? String((cause as { code: unknown }).code) : "";
+    return error.name === "TypeError" && (error.message === "fetch failed" || code === "UND_ERR_SOCKET");
+  }
+
   async function send(
     url: URL,
     init: RequestInit,
     timeoutMs: number,
     allowNotFound = false,
+    attempt = 0,
   ): Promise<{ status: number; payload: Record<string, unknown> | null }> {
     assertOpen();
     const headers = new Headers(init.headers);
@@ -458,6 +472,11 @@ export function createBigQueryClient(config: BigQueryClientConfig): BigQueryAdmi
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
+      // A DELETE can lose the response when the emulator closes the socket.
+      // One more attempt is safe because a missing table is success.
+      if (attempt === 0 && allowNotFound && init.method === "DELETE" && transportDropped(error)) {
+        return send(url, init, timeoutMs, allowNotFound, 1);
+      }
       if (error instanceof Error && error.name === "TimeoutError") {
         throw new Error(`BigQuery request timed out after ${timeoutMs} ms`);
       }

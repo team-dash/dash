@@ -48,6 +48,15 @@ describe("normalizeAdapterQuery", () => {
         filters: [{ column: "id", op: "in", value: "1" }],
       }),
     ).toThrow(/array/);
+    expect(() => normalizeAdapterQuery({ resource: "t", columns: ["__proto__"] })).toThrow(
+      QueryValidationError,
+    );
+    expect(() => normalizeAdapterQuery({ resource: "t", columns: ["constructor"] })).toThrow(
+      QueryValidationError,
+    );
+    expect(() => normalizeAdapterQuery({ resource: "t", columns: ["prototype"] })).toThrow(
+      QueryValidationError,
+    );
     expect(() => normalizeAdapterQuery({ resource: "t", limit: 0 })).toThrow(/limit/);
     expect(() => normalizeAdapterQuery({ resource: "t", offset: -1 })).toThrow(/offset/);
   });

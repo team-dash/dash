@@ -48,4 +48,6 @@ A Dash query reads one resource. It has columns, filters, sort order, and a limi
 
 ## Consequences
 
+A later change adds a Neo4j writer. See [ADR 0023](0023-neo4j-demo-seed.md). Postgres, MongoDB, and BigQuery keep the same tables and the same row counts.
+
 A developer with Docker can get six dashboards on about 190,000 rows in three engines in less than a minute. A fresh app database has no data source until an administrator adds one. The adapter test clusters stay as they are. The Postgres cluster also creates an empty `fernway` database, so local seeding does not change the `dash` fixture database. The BigQuery emulator keeps all data in memory. Its Compose limit goes from 256 MiB to 1 GiB, because a second seed load stopped it at 256 MiB. The README recommends the small size there. Snowflake, MySQL, Redshift, Databricks, and Stripe need writers in a later change. The Databricks stand-in accepts only SELECT, and Stripe needs a test-mode key.

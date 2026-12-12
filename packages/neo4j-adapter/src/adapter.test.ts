@@ -1,6 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { QueryValidationError, type AdapterFilter, type Neo4jConnectionConfig } from "@dash/core";
 import { Neo4jAdapter, createNeo4jAdapter } from "./adapter.ts";
+import { acquireNeo4jClusterLock } from "./test-lock.ts";
+
+let releaseClusterLock: (() => Promise<void>) | undefined;
+
+beforeAll(async () => {
+  releaseClusterLock = await acquireNeo4jClusterLock();
+});
+
+afterAll(async () => {
+  await releaseClusterLock?.();
+});
 
 const NOT_READY = "Neo4j test cluster is not ready. Start it with `pnpm test:services:start`.";
 

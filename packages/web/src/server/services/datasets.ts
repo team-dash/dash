@@ -1,10 +1,12 @@
 import {
   DATASET_PAGE_MAX,
   DATASET_PAGE_SIZE,
+  DATASET_VISIBILITIES,
   DEDUPE_RULES,
   FILTER_OPERATORS,
   JOIN_TYPES,
   KEY_COERCIONS,
+  MAX_DATASET_PEOPLE,
   MAX_MERGE_FILTERS,
   MAX_MERGE_KEYS,
   MAX_MERGED_CELL_TEXT,
@@ -18,6 +20,8 @@ import {
   type DatasetPage,
   type DatasetRecord,
   type DatasetSourceRef,
+  type DatasetVisibility,
+  type DatasetVisibilityKind,
   type FilterOperator,
   type MergeColumn,
   type MergeFilter,
@@ -27,9 +31,11 @@ import {
   type MergeSpec,
   type ValueCoercion,
 } from "@dash/core";
+import type { Filter } from "mongodb";
 import { assertUserExists } from "../auth.ts";
 import { randomId } from "../crypto.ts";
-import { datasetRows, datasets, nowIso, type DatasetDoc } from "../db.ts";
+import { datasetRows, datasets, nowIso, users, type DatasetDoc } from "../db.ts";
+import type { WorkspaceAuthContext } from "../http.ts";
 import { datasetUrl } from "../../lib/dataset-links.ts";
 import { getDataSource } from "./data-sources.ts";
 
@@ -360,7 +366,58 @@ export function parseMergedDatasetInput(input: unknown): ParsedImport {
   };
 }
 
-function toRecord(row: DatasetDoc): DatasetRecord {
+/** The person who reads datasets, and the workspace that the request selected. */
+export interface DatasetViewer {
+  userId: string;
+  workspaceId: string;
+  /** False when the person has the viewer role in the workspace. */
+  canEdit: boolean;
+  /** True when the person manages the workspace. */
+  canManage: boolean;
+}
+
+export function datasetViewer(auth: WorkspaceAuthContext): DatasetViewer {
+  return {
+    userId: auth.user.id,
+    workspaceId: auth.workspace.id,
+    canEdit: auth.workspace.role !== "viewer",
+    canManage: auth.workspace.canManage,
+  };
+}
+
+function visibilityOf(row: DatasetDoc): DatasetVisibility {
+  return row.visibility ?? { kind: "workspace", userIds: [] };
+}
+
+/**
+ * Match each dataset that the viewer can see.
+ * A document without a visibility value has `workspace` visibility.
+ */
+function visibleTo(viewer: DatasetViewer): Filter<DatasetDoc> {
+  const clauses: Filter<DatasetDoc>[] = [
+    { workspaceId: viewer.workspaceId, "visibility.kind": { $in: ["workspace", null] } },
+    { "visibility.kind": "organization" },
+    {
+      "visibility.kind": "people",
+      $or: [{ createdBy: viewer.userId }, { "visibility.userIds": viewer.userId }],
+    },
+  ];
+  if (viewer.canManage) clauses.push({ workspaceId: viewer.workspaceId, "visibility.kind": "people" });
+  return { $or: clauses } as Filter<DatasetDoc>;
+}
+
+/** The creator or a workspace manager can change the visibility. They must have editor access to the owner workspace. */
+function canManageDataset(row: DatasetDoc, viewer: DatasetViewer): boolean {
+  if (row.workspaceId !== viewer.workspaceId || !viewer.canEdit) return false;
+  return row.createdBy === viewer.userId || viewer.canManage;
+}
+
+async function findVisible(viewer: DatasetViewer, id: string): Promise<DatasetDoc | null> {
+  return (await datasets()).findOne({ $and: [{ _id: id }, visibleTo(viewer)] });
+}
+
+function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
+  const visibility = visibilityOf(row);
   return {
     id: row._id,
     workspaceId: row.workspaceId,
@@ -378,6 +435,8 @@ function toRecord(row: DatasetDoc): DatasetRecord {
     },
     createdAt: row.createdAt,
     createdBy: row.createdBy,
+    visibility: { kind: visibility.kind, userIds: [...visibility.userIds] },
+    canManage: canManageDataset(row, viewer),
   };
 }
 
@@ -401,30 +460,97 @@ async function removeStoredDataset(workspaceId: string, id: string): Promise<voi
   await (await datasetRows()).deleteMany({ datasetId: id, workspaceId });
 }
 
-/** Delete one dataset and its rows. A missing id removes nothing. */
-export async function deleteDataset(workspaceId: string, id: string): Promise<void> {
-  await removeStoredDataset(workspaceId, id);
+/**
+ * Delete one dataset and its rows.
+ * The viewer must see the dataset, have editor access, and select the owner workspace.
+ * Return false when Dash removes nothing.
+ */
+export async function deleteDataset(viewer: DatasetViewer, id: string): Promise<boolean> {
+  const row = await findVisible(viewer, id);
+  if (!row || row.workspaceId !== viewer.workspaceId || !viewer.canEdit) return false;
+  await removeStoredDataset(row.workspaceId, id);
+  return true;
 }
 
-export async function listDatasets(workspaceId: string): Promise<DatasetRecord[]> {
-  const rows = await (await datasets()).find({ workspaceId }).sort({ createdAt: -1, _id: -1 }).toArray();
-  return rows.map(toRecord);
+/** Each dataset that the viewer can see, from the selected workspace and from other workspaces. */
+export async function listDatasets(viewer: DatasetViewer): Promise<DatasetRecord[]> {
+  const rows = await (await datasets()).find(visibleTo(viewer)).sort({ createdAt: -1, _id: -1 }).toArray();
+  return rows.map((row) => toRecord(row, viewer));
 }
 
-export async function getDataset(workspaceId: string, id: string): Promise<DatasetRecord | undefined> {
-  const row = await (await datasets()).findOne({ _id: id, workspaceId });
-  return row ? toRecord(row) : undefined;
+export async function getDataset(viewer: DatasetViewer, id: string): Promise<DatasetRecord | undefined> {
+  const row = await findVisible(viewer, id);
+  return row ? toRecord(row, viewer) : undefined;
 }
 
 /** Every stored row, in import order. Export reads this list. */
 export async function readDatasetRows(
-  workspaceId: string,
+  viewer: DatasetViewer,
   id: string,
 ): Promise<Record<string, unknown>[] | undefined> {
-  const dataset = await getDataset(workspaceId, id);
+  const dataset = await getDataset(viewer, id);
   if (!dataset) return undefined;
-  const chunks = await (await datasetRows()).find({ datasetId: id, workspaceId }).sort({ index: 1 }).toArray();
+  const chunks = await (await datasetRows())
+    .find({ datasetId: id, workspaceId: dataset.workspaceId })
+    .sort({ index: 1 })
+    .toArray();
   return chunks.flatMap((chunk) => chunk.rows);
+}
+
+const VISIBILITY_FIELDS = new Set(["kind", "userIds"]);
+const USER_ID = /^[A-Za-z0-9_:-]{1,128}$/;
+
+/** Parse a visibility payload. The creator always sees the dataset, so the list does not keep the creator. */
+async function parseVisibility(input: unknown, createdBy: string): Promise<DatasetVisibility> {
+  const body = asRecord(input, "The visibility is not an object.", "invalid_visibility");
+  for (const key of Object.keys(body)) {
+    if (!VISIBILITY_FIELDS.has(key)) fail("invalid_visibility", "The visibility has an unknown field.");
+  }
+  if (typeof body.kind !== "string" || !(DATASET_VISIBILITIES as readonly string[]).includes(body.kind)) {
+    fail("invalid_visibility", "The visibility kind is not valid.");
+  }
+  const kind = body.kind as DatasetVisibilityKind;
+  if (kind !== "people") {
+    if (body.userIds !== undefined && (!Array.isArray(body.userIds) || body.userIds.length > 0)) {
+      fail("invalid_visibility", "Only people visibility takes a list of people.");
+    }
+    return { kind, userIds: [] };
+  }
+  if (!Array.isArray(body.userIds)) fail("invalid_visibility", "The list of people is not a list.");
+  if (body.userIds.length > MAX_DATASET_PEOPLE) fail("invalid_visibility", "The list of people is too long.");
+  const ids: string[] = [];
+  for (const item of body.userIds) {
+    if (typeof item !== "string" || !USER_ID.test(item)) fail("invalid_visibility", "A person id is not valid.");
+    if (item !== createdBy && !ids.includes(item)) ids.push(item);
+  }
+  if (ids.length > 0) {
+    const found = await (await users()).countDocuments({ _id: { $in: ids } });
+    if (found !== ids.length) fail("unknown_person", "A person in the list is not an organization member.");
+  }
+  return { kind: "people", userIds: ids };
+}
+
+/**
+ * Change who can see one dataset.
+ * Only the creator or a manager of the owner workspace can do this, from that workspace.
+ */
+export async function setDatasetVisibility(
+  viewer: DatasetViewer,
+  id: string,
+  input: unknown,
+): Promise<DatasetRecord> {
+  const row = await findVisible(viewer, id);
+  if (!row) throw new DatasetError(404, "Dataset not found", "not_found");
+  if (!canManageDataset(row, viewer)) {
+    throw new DatasetError(
+      403,
+      "Only the creator or a workspace manager can change who can see this dataset.",
+      "forbidden",
+    );
+  }
+  const visibility = await parseVisibility(input, row.createdBy);
+  await (await datasets()).updateOne({ _id: id, workspaceId: row.workspaceId }, { $set: { visibility } });
+  return toRecord({ ...row, visibility }, viewer);
 }
 
 export async function importMergedDataset(input: {
@@ -456,6 +582,7 @@ export async function importMergedDataset(input: {
     sources,
     createdBy: input.createdBy,
     createdAt,
+    visibility: { kind: "workspace", userIds: [] },
   });
   try {
     const collection = await datasetRows();
@@ -473,14 +600,14 @@ export async function importMergedDataset(input: {
     await removeStoredDataset(input.workspaceId, id);
     throw new DatasetError(500, "The import failed. No dataset was saved.", "import_failed");
   }
-  const stored = await getDataset(input.workspaceId, id);
+  const stored = await (await datasets()).findOne({ _id: id, workspaceId: input.workspaceId });
   if (!stored) throw new DatasetError(500, "The import failed. No dataset was saved.", "import_failed");
   return {
-    id: stored.id,
+    id: stored._id,
     name: stored.name,
     rowCount: stored.rowCount,
     schema: stored.schema,
-    url: datasetUrl(input.origin, stored),
+    url: datasetUrl(input.origin, { id: stored._id, workspaceId: stored.workspaceId }),
   };
 }
 
@@ -500,12 +627,12 @@ export function parseDatasetPage(
 }
 
 export async function readDatasetPage(
-  workspaceId: string,
+  viewer: DatasetViewer,
   id: string,
   offset: number,
   limit: number,
 ): Promise<DatasetPage | undefined> {
-  const dataset = await getDataset(workspaceId, id);
+  const dataset = await getDataset(viewer, id);
   if (!dataset) return undefined;
   const empty = {
     schema: dataset.schema,
@@ -522,7 +649,7 @@ export async function readDatasetPage(
   const chunks = await (
     await datasetRows()
   )
-    .find({ datasetId: id, workspaceId, index: { $gte: start, $lte: end } })
+    .find({ datasetId: id, workspaceId: dataset.workspaceId, index: { $gte: start, $lte: end } })
     .sort({ index: 1 })
     .toArray();
   const rows: Record<string, unknown>[] = [];

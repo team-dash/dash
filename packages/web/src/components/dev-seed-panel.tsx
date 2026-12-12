@@ -172,7 +172,7 @@ export function DevSeedPanel() {
 
       {!hasTargets ? (
         <p className="text-muted-foreground">
-          Add a Postgres, MongoDB, or BigQuery data source on the{" "}
+          Add a Postgres, MongoDB, BigQuery, or Neo4j data source on the{" "}
           <Link to="/data-sources" className="link">Data sources</Link> page first.
         </p>
       ) : null}

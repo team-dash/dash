@@ -1,4 +1,4 @@
-import { QueryValidationError } from "@dash/core";
+import { QueryValidationError, isInternalQueryHost } from "@dash/core";
 import type { DatabricksParam, DatabricksParamType } from "./sql.ts";
 
 export interface DatabricksField {
@@ -87,9 +87,23 @@ export function formatHost(host: string): string {
   return host.includes(":") ? `[${host}]` : host;
 }
 
+function canonicalHost(host: string): string {
+  const hostname = new URL(`https://${formatHost(host)}`).hostname;
+  return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+}
+
 export function assertWorkspaceHost(host: string): string {
   const normalized = host.trim().toLowerCase().replace(/\.$/, "");
   if (!normalized || normalized.length > 253 || !isHost(normalized)) {
+    throw new QueryValidationError("Invalid Databricks SQL host");
+  }
+  let canonical: string;
+  try {
+    canonical = canonicalHost(normalized);
+  } catch {
+    throw new QueryValidationError("Invalid Databricks SQL host");
+  }
+  if (isInternalQueryHost(canonical)) {
     throw new QueryValidationError("Invalid Databricks SQL host");
   }
   return normalized;
@@ -132,6 +146,9 @@ export function databricksOrigin(value: string | undefined, host: string): URL {
   url.pathname = "/";
   url.search = "";
   url.hash = "";
+  if (isInternalQueryHost(url.hostname)) {
+    throw new QueryValidationError("Invalid Databricks SQL host");
+  }
   if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
     throw new QueryValidationError("Databricks SQL API endpoint must use https");
   }
@@ -247,6 +264,10 @@ function externalLinks(result: StatementResult | undefined): boolean {
 }
 
 export function createDatabricksClient(config: DatabricksClientConfig): DatabricksClient {
+  assertWorkspaceHost(config.host);
+  if (isInternalQueryHost(config.origin.hostname)) {
+    throw new QueryValidationError("Invalid Databricks SQL host");
+  }
   const fetchImpl = config.fetchImpl ?? fetch;
   let closed = false;
   let activeController: AbortController | null = null;

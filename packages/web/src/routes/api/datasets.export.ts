@@ -17,6 +17,8 @@ export const Route = createFileRoute("/api/datasets/export")({
           const result = await mergeServices({
             workspaceId: auth.workspace.id,
             userId: auth.user.id,
+            canEdit: auth.workspace.role !== "viewer",
+            canManage: auth.workspace.canManage,
             origin: publicOrigin(request),
           }).exporter.exportDataset(parsed);
           return json({ export: result });

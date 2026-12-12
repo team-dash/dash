@@ -21,7 +21,7 @@ import {
 import { exportSupport } from "@dash/export/support";
 import { QueryValidationError } from "@dash/core";
 import { getDataSource, getDataSourceConfig } from "./data-sources.ts";
-import { getDataset, readDatasetRows } from "./datasets.ts";
+import { getDataset, readDatasetRows, type DatasetViewer } from "./datasets.ts";
 
 export type { ExportReport };
 
@@ -175,12 +175,12 @@ export async function exportTabularDataset(input: ExportCall): Promise<ExportRep
   }
 }
 
-/** Load one saved dataset and export its stored rows. */
+/** Load one saved dataset that the viewer can see, and export its stored rows. */
 export async function exportWorkspaceDataset(
-  input: Omit<ExportCall, "dataset"> & { workspaceId: string; datasetId: string },
+  input: Omit<ExportCall, "dataset"> & { viewer: DatasetViewer; datasetId: string },
 ): Promise<ExportReport> {
-  const dataset = await getDataset(input.workspaceId, input.datasetId);
-  const rows = dataset ? await readDatasetRows(input.workspaceId, dataset.id) : undefined;
+  const dataset = await getDataset(input.viewer, input.datasetId);
+  const rows = dataset ? await readDatasetRows(input.viewer, dataset.id) : undefined;
   if (!dataset || !rows) {
     return report({
       ok: false,

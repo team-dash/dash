@@ -3,7 +3,8 @@ import {
   createDecipheriv,
   createHash,
   randomBytes,
-  scryptSync,
+  type ScryptOptions,
+  scrypt,
   timingSafeEqual,
 } from "node:crypto";
 import { API_TOKEN_PREFIX } from "@dash/core";
@@ -13,9 +14,20 @@ const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 const KEY_LENGTH = 32;
 
+function scryptAsync(
+  password: string,
+  salt: Buffer,
+  length: number,
+  options: ScryptOptions,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, length, options, (error, key) => (error ? reject(error) : resolve(key)));
+  });
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const derived = scryptSync(password, salt, KEY_LENGTH, {
+  const derived = await scryptAsync(password, salt, KEY_LENGTH, {
     N: SCRYPT_N,
     r: SCRYPT_R,
     p: SCRYPT_P,
@@ -36,10 +48,16 @@ export async function verifyPassword(
   const p = Number(parts[3]);
   const salt = Buffer.from(parts[4] ?? "", "base64url");
   const expected = Buffer.from(parts[5] ?? "", "base64url");
-  if (!n || !r || !p || salt.length === 0 || expected.length === 0) {
+  if (
+    n !== SCRYPT_N ||
+    r !== SCRYPT_R ||
+    p !== SCRYPT_P ||
+    salt.length === 0 ||
+    expected.length === 0
+  ) {
     return false;
   }
-  const actual = scryptSync(password, salt, expected.length, {
+  const actual = await scryptAsync(password, salt, expected.length, {
     N: n,
     r,
     p,

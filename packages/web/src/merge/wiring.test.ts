@@ -7,13 +7,20 @@ import { closeAdapters } from "../server/adapters/registry.ts";
 import { createSession, createUser } from "../server/auth.ts";
 import { mcpHandler } from "../server/mcp.ts";
 import { createDataSource } from "../server/services/data-sources.ts";
-import { getDataset, listDatasets, readDatasetRows } from "../server/services/datasets.ts";
+import {
+  getDataset,
+  importMergedDataset,
+  listDatasets,
+  readDatasetRows,
+  setDatasetVisibility,
+  type DatasetViewer,
+} from "../server/services/datasets.ts";
 import { getExportPreference } from "../server/services/export-preference.ts";
 import { ensurePersonalWorkspace } from "../server/services/workspaces.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../server/test-db.ts";
 import { Route as DatasetExport } from "../routes/api/datasets.export.ts";
 import { Route as DatasetIndex } from "../routes/api/datasets.index.ts";
-import { Route as Preference } from "../routes/api/export-preference.ts";
+import { Route as Preference } from "../routes/api/workspaces.$id.export-preference.ts";
 
 type Handler = (input: { request: Request; params: { id?: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -100,7 +107,7 @@ async function callRoute(
   route: RouteHandlers,
   method: string,
   session: string,
-  options: { workspaceId?: string; body?: unknown } = {},
+  options: { workspaceId?: string; body?: unknown; params?: Record<string, string> } = {},
 ) {
   const headers = new Headers({ "content-type": "application/json" });
   headers.set("cookie", `dash_session=${session}`);
@@ -111,12 +118,13 @@ async function callRoute(
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
   const handlers = route.options.server!.handlers as Record<string, Handler>;
-  return handlers[method]!({ request, params: {} });
+  return handlers[method]!({ request, params: options.params ?? {} });
 }
 
 describe("merge service wiring", () => {
   let admin: PublicUser;
   let workspaceId: string;
+  let owner: DatasetViewer;
   let session: string;
   let sourceDb: string;
   let destDb: string;
@@ -145,6 +153,7 @@ describe("merge service wiring", () => {
       role: "admin",
     });
     workspaceId = await ensurePersonalWorkspace(admin.id);
+    owner = { userId: admin.id, workspaceId, canEdit: true, canManage: true };
     session = await createSession(admin.id);
     const left = await createDataSource({
       name: "Fernway",
@@ -204,7 +213,7 @@ describe("merge service wiring", () => {
       confirmed: false,
     });
     expect(blocked).toMatchObject({ ok: false, code: "confirmation_required" });
-    expect(await listDatasets(workspaceId)).toEqual([]);
+    expect(await listDatasets(owner)).toEqual([]);
 
     const ran = await callTool(admin.id, workspaceId, "run_merge", {
       proposalId: proposal.proposalId,
@@ -217,7 +226,7 @@ describe("merge service wiring", () => {
       workspace: workspaceId,
       dataset: saved.datasetId,
     });
-    const dataset = await getDataset(workspaceId, saved.datasetId);
+    const dataset = await getDataset(owner, saved.datasetId);
     expect(dataset?.provenance.prompt).toBe(PROMPT);
     expect(dataset?.provenance.spec).toMatchObject({
       joinType: "inner",
@@ -229,7 +238,7 @@ describe("merge service wiring", () => {
       { role: "a", dataSourceId: leftId, name: "Fernway", kind: "mongodb", resource: "customers" },
       { role: "b", dataSourceId: rightId, name: "Marketing", kind: "mongodb", resource: "orders" },
     ]);
-    expect(await readDatasetRows(workspaceId, saved.datasetId)).toEqual([{ email: "a@x.com", name: "Ada", total: 5 }]);
+    expect(await readDatasetRows(owner, saved.datasetId)).toEqual([{ email: "a@x.com", name: "Ada", total: 5 }]);
     const page = await callRoute(DatasetIndex, "GET", session, { workspaceId });
     expect(page.status).toBe(200);
     const payload = await page.json();
@@ -246,7 +255,7 @@ describe("merge service wiring", () => {
       confirmed: true,
     });
     expect(needsOverwrite).toMatchObject({ ok: false, code: "overwrite_required", datasetId: saved.datasetId });
-    expect(await getDataset(workspaceId, saved.datasetId)).toBeTruthy();
+    expect(await getDataset(owner, saved.datasetId)).toBeTruthy();
 
     const replaced = await callTool(admin.id, workspaceId, "run_merge", {
       proposalId: second.proposalId,
@@ -256,11 +265,61 @@ describe("merge service wiring", () => {
     assertOk(replaced);
     const next = replaced as ToolBody & { datasetId: string };
     expect(next.datasetId).not.toBe(saved.datasetId);
-    expect(await getDataset(workspaceId, saved.datasetId)).toBeUndefined();
-    const stored = await getDataset(workspaceId, next.datasetId);
+    expect(await getDataset(owner, saved.datasetId)).toBeUndefined();
+    const stored = await getDataset(owner, next.datasetId);
     expect(stored?.provenance.prompt).toBeNull();
     expect(stored?.provenance.spec?.joinType).toBe("inner");
-    expect(await listDatasets(workspaceId)).toHaveLength(1);
+    expect(await listDatasets(owner)).toHaveLength(1);
+  }, 60_000);
+
+  it("does not ask to replace a dataset that another workspace shares", async () => {
+    const bea = await createUser({ email: "bea@example.com", name: "Bea", password: "password123", role: "member" });
+    const beaWorkspace = await ensurePersonalWorkspace(bea.id);
+    const other = await importMergedDataset({
+      workspaceId: beaWorkspace,
+      createdBy: bea.id,
+      origin: "http://localhost",
+      payload: { name: "People", schema: [{ name: "email", type: "string", nullable: false }], rows: [] },
+    });
+    await setDatasetVisibility(
+      { userId: bea.id, workspaceId: beaWorkspace, canEdit: true, canManage: true },
+      other.id,
+      { kind: "organization" },
+    );
+    const proposed = await callTool(admin.id, workspaceId, "propose_merge", { spec: spec(leftId, rightId), name: "People" });
+    assertOk(proposed);
+    const ran = await callTool(admin.id, workspaceId, "run_merge", {
+      proposalId: (proposed as ToolBody & { proposalId: string }).proposalId,
+      confirmed: true,
+    });
+    assertOk(ran);
+    expect((await listDatasets(owner)).map((item) => item.workspaceId).sort()).toEqual([beaWorkspace, workspaceId].sort());
+  }, 60_000);
+
+  it("imports null values from rows after the sampled schema rows", async () => {
+    // The MongoDB adapter infers the schema from the first 50 documents.
+    const people = Array.from({ length: 50 }, (_, index) => ({ email: `p${index}@x.com`, name: `P${index}` }));
+    people.push({ email: "late@x.com", name: null as unknown as string });
+    await client.db(sourceDb).collection("people").insertMany(people);
+    await client
+      .db(sourceDb)
+      .collection("visits")
+      .insertMany(people.map((person, index) => ({ email: person.email, total: index })));
+    const proposed = await callTool(admin.id, workspaceId, "propose_merge", {
+      spec: { ...spec(leftId, rightId), sourceA: { dataSourceId: leftId, resource: "people" }, sourceB: { dataSourceId: rightId, resource: "visits" } },
+      name: "Visits",
+    });
+    assertOk(proposed);
+    const ran = await callTool(admin.id, workspaceId, "run_merge", {
+      proposalId: (proposed as ToolBody & { proposalId: string }).proposalId,
+      confirmed: true,
+    });
+    assertOk(ran);
+    const saved = ran as ToolBody & { datasetId: string; rowCount: number };
+    expect(saved.rowCount).toBe(51);
+    const dataset = await getDataset(owner, saved.datasetId);
+    expect(dataset?.schema.find((column) => column.name === "name")?.nullable).toBe(true);
+    expect(await readDatasetRows(owner, saved.datasetId)).toContainEqual({ email: "late@x.com", name: null, total: 50 });
   }, 60_000);
 
   it("exports the merged dataset to the preferred provider", async () => {
@@ -279,16 +338,11 @@ describe("merge service wiring", () => {
     const saved = ran as ToolBody & { datasetId: string };
 
     const savedPreference = await callRoute(Preference, "PUT", session, {
-      body: { providerId: stripeId, providerLabel: "Billing", autoExport: false },
+      params: { id: workspaceId },
+      body: { dataSourceId: stripeId, provider: "stripe", targetName: "{name}" },
     });
     expect(savedPreference.status).toBe(200);
-    const readPreference = await callRoute(Preference, "GET", session);
-    expect((await readPreference.json()).preferences).toMatchObject({
-      providerId: stripeId,
-      providerLabel: "Billing",
-      autoExport: false,
-    });
-    expect(await getExportPreference(admin.id)).toMatchObject({
+    expect(await getExportPreference(workspaceId)).toMatchObject({
       dataSourceId: stripeId,
       provider: "stripe",
       targetName: "{name}",

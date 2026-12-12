@@ -2,7 +2,7 @@
 
 import type { DatasetRecord } from "@dash/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, createElement, type ComponentType } from "react";
+import { act, createElement, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "./datasets.tsx";
@@ -11,10 +11,10 @@ const fixture = vi.hoisted(() => {
   const record = {
     id: "ds1",
     workspaceId: "personal:ada",
-    name: "Revenue and tickets",
+    name: "Late-Stage Sales Opportunities with Support SLA Breaches",
     description: "",
     origin: "merged",
-    rowCount: 400,
+    rowCount: 19,
     truncated: false,
     schema: [
       { name: "account_id", type: "text", nullable: false },
@@ -40,13 +40,15 @@ const fixture = vi.hoisted(() => {
         ],
       },
       sources: [
-        { role: "a", dataSourceId: "l", name: "Finance warehouse", kind: "postgres", resource: "mart_revenue" },
-        { role: "b", dataSourceId: "r", name: "Support store", kind: "mongodb", resource: "tickets" },
+        { role: "a", dataSourceId: "l", name: "Postgres Demo Corp", kind: "postgres", resource: "mart_revenue" },
+        { role: "b", dataSourceId: "r", name: "Mongo Demo Corp", kind: "mongodb", resource: "tickets" },
       ],
       createdAt: "2026-04-01T12:00:00.000Z",
     },
     createdAt: "2026-04-01T12:00:00.000Z",
     createdBy: "ada",
+    visibility: { kind: "workspace", userIds: [] },
+    canManage: false,
   } as DatasetRecord;
   return {
     record,
@@ -60,6 +62,21 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return {
     ...actual,
     useSearch: () => ({ dataset: fixture.search.dataset }),
+    Link: ({
+      to,
+      search,
+      className,
+      children,
+    }: {
+      to: string;
+      search?: (previous: Record<string, unknown>) => Record<string, unknown>;
+      className?: string;
+      children?: ReactNode;
+    }) => {
+      const params = search ? search({}) : {};
+      const id = typeof params.dataset === "string" ? params.dataset : "";
+      return createElement("a", { href: id ? `${to}?dataset=${id}` : to, className }, children);
+    },
   };
 });
 
@@ -72,7 +89,7 @@ vi.mock("~/components/WorkspaceProvider", () => ({
           schema: fixture.record.schema,
           rows: [{ account_id: "a1", revenue: 10 }],
           offset: 0,
-          limit: 50,
+          limit: 100,
           rowCount: fixture.record.rowCount,
           truncated: false,
         };
@@ -87,11 +104,6 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   });
-}
-
-function preferenceText(): string {
-  const heading = [...document.querySelectorAll("h2")].find((node) => node.textContent === "Preferred provider");
-  return heading?.closest("section")?.textContent ?? "";
 }
 
 async function mountPage(): Promise<{ root: Root; host: HTMLDivElement }> {
@@ -117,91 +129,51 @@ afterEach(() => {
 });
 
 describe("Datasets page", () => {
-  it("keeps the preferred provider section when a tile opens and closes", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/api/export-preference")) {
-          return json({ preferences: { providerId: null, providerLabel: null, autoExport: false } });
-        }
-        if (url.includes("/api/data-sources")) return json({ dataSources: [] });
-        return json({ error: { message: url } }, 404);
-      }),
-    );
+  it("shows name-only tiles that link to the details page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ members: [] })));
     const mounted = await mountPage();
-    await expect.poll(() => document.body.textContent ?? "").toContain("Save preference");
-    const before = preferenceText();
-    expect(before).toContain("Preferred provider");
-    expect(before).toContain("Export uses this data source unless you name another one.");
-    expect(before).toContain("Save preference");
-    expect(document.querySelector('[aria-label="Preferred provider"]')).not.toBeNull();
+    await expect.poll(() => document.body.textContent ?? "").toContain(fixture.record.name);
+    const tile = document.getElementById("dataset-tile-ds1");
+    const link = tile?.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/datasets?dataset=ds1");
+    expect(link?.textContent).toBe(fixture.record.name);
+    expect(tile?.textContent).not.toContain("merged");
+    expect(tile?.textContent).not.toContain("Postgres Demo Corp");
+    expect(tile?.textContent).not.toContain("19");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.getElementById("dataset-tile-ds1")?.textContent).toBe("Revenue and tickets");
-
-    await act(async () => {
-      document.getElementById("dataset-tile-ds1")?.click();
-    });
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Join finance revenue to support tickets.");
-    expect(preferenceText()).toBe(before);
-
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click();
-    });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(preferenceText()).toBe(before);
-    expect(document.querySelector('[aria-label="Preferred provider"]')).not.toBeNull();
+    link?.focus();
+    expect(document.activeElement).toBe(link);
     await act(async () => {
       mounted.root.unmount();
     });
     mounted.host.remove();
   });
 
-  it("opens the linked dataset and still shows the preferred provider", async () => {
+  it("opens the linked dataset on the details page", async () => {
     fixture.search.dataset = "ds1";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/api/export-preference")) {
-          return json({ preferences: { providerId: "src-1", providerLabel: "Warehouse", autoExport: false } });
-        }
-        if (url.includes("/api/data-sources")) {
-          return json({
-            dataSources: [{ id: "src-1", name: "Warehouse", kind: "postgres" }],
-          });
-        }
-        return json({ error: { message: url } }, 404);
-      }),
-    );
+    vi.stubGlobal("fetch", vi.fn(async () => json({ members: [] })));
     const mounted = await mountPage();
-    await expect.poll(() => document.body.textContent ?? "").toContain("Save preference");
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Prompt");
-    expect(preferenceText()).toContain("Preferred provider");
-    expect(preferenceText()).toContain("Save preference");
+    await expect.poll(() => document.body.textContent ?? "").toContain("Join finance revenue to support tickets.");
+    expect(document.body.textContent).toContain("All datasets");
+    expect(document.body.textContent).toContain("merged");
+    expect(document.body.textContent).toContain("Postgres Demo Corp and Mongo Demo Corp");
+    expect(document.body.textContent).toContain("Prompt");
+    expect(document.body.textContent).toContain("Key coercion");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const back = document.querySelector('a[href="/datasets"]');
+    expect(back?.textContent).toContain("All datasets");
     await act(async () => {
       mounted.root.unmount();
     });
     mounted.host.remove();
   });
 
-  it("shows the empty state and the preferred provider together", async () => {
+  it("shows the empty state when the workspace has no datasets", async () => {
     fixture.datasets = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/api/export-preference")) {
-          return json({ preferences: { providerId: null, providerLabel: null, autoExport: false } });
-        }
-        if (url.includes("/api/data-sources")) return json({ dataSources: [] });
-        return json({ error: { message: url } }, 404);
-      }),
-    );
+    vi.stubGlobal("fetch", vi.fn(async () => json({ members: [] })));
     const mounted = await mountPage();
     await expect.poll(() => document.body.textContent ?? "").toContain("No datasets yet.");
-    expect(document.body.textContent).toContain("Save preference");
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.getElementById("dataset-tile-ds1")).toBeNull();
     await act(async () => {
       mounted.root.unmount();
     });

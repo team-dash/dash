@@ -9,6 +9,9 @@ allowBuilds:
   "@sap/hana-client": true
   # The couchbase install script copies the native addon for this platform.
   couchbase: true
+  # The protobufjs postinstall only checks the version prefix.
+  # It does not build code. The published files are complete.
+  protobufjs: false
   oracledb: true
   # workerd's postinstall copies the platform binary and executes it. Wrangler
   # resolves the binary from @cloudflare/workerd-linux-64 directly, so the
@@ -55,13 +58,14 @@ trustPolicy: no-downgrade # fail if a later version has weaker trust evidence
 # miniflare 5.20261019.2-beta requires undici 7.29.1.
 # Wrangler 4.152.0 depends on that miniflare release.
 # undici 7.30.1 fixes CVE-2026-109829, CVE-2026-87018, CVE-2026-109869, and CVE-2026-109383.
-# npm published 7.30.1 on 2026-10-15. The 7-day cooldown covers that release.
-# AIKIDO-2026-363572 affects seroval-plugins below 1.7.5.
-# Parents depend on seroval-plugins@^1.6.7 and seroval@^1.6.7.
-# No parent release requires 1.7.5 or later.
-# 1.7.7 is the newest release of each package outside the 7-day cooldown.
+# 7.30.2 is the newest release outside the 7-day cooldown.
+# miniflare 5.20261019.2-beta requires ws 8.21.0.
+# ws 8.23.1 fixes CVE-2026-140009. npm published 8.23.1 on 2026-11-27.
+# cmake-js 8.0.0 requires tar ^7.5.6. couchbase 4.8.0 depends on cmake-js.
+# tar 8.0.2 fixes CVE-2026-140240. npm published 8.0.2 on 2026-11-28.
+# These two releases are outside the 7-day cooldown. This change adds no exclude.
 overrides:
   semver@6.3.1: 7.8.5
-  undici@7.29.1: 7.30.1
-  "seroval-plugins@<1.7.5": 1.7.7
-  "seroval@<1.7.7": 1.7.7
+  undici@7.29.1: 7.30.2
+  ws@8.21.0: 8.23.1
+  tar@7.5.23: 8.0.2

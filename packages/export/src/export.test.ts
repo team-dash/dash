@@ -159,6 +159,8 @@ describe("values", () => {
     expect(canonicalType("timestamp with time zone")).toBe("timestamp");
     expect(canonicalType("varchar(255)")).toBe("string");
     expect(() => canonicalType("blob")).toThrow(/cannot map/);
+    expect(() => canonicalType("constructor")).toThrow(/cannot map/);
+    expect(() => canonicalType("__proto__")).toThrow(/cannot map/);
     const prepared = prepareDataset({
       columns,
       rows: [{ id: "4", label: "Ada", amount: null, active: 1, meta: { ok: true } }],

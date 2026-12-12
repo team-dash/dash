@@ -23,7 +23,8 @@ The merge contract lives in `@dash/merge` (pull request 140, ADR 0020). That pac
 - `validateMergeSpec`, `executeMerge`, `MERGE_SPEC_JSON_SCHEMA`, and `mergeToolError` come from `@dash/merge`.
 - `run_merge` calls the dataset import service. The rows, the schema, and the provenance go to the workspace.
 - The import stores the prompt and the spec when the caller sends them.
-- `export_dataset` calls the dataset export service. The destination is the preferred provider. `providerId` selects another provider.
+- `export_dataset` calls the dataset export service. The destination is the preferred provider of the workspace. `providerId` selects another provider.
+- Each workspace has one preferred provider. Each member of the workspace uses it. The Settings page shows it. The owner of a personal workspace or an organization admin changes it with `PUT /api/workspaces/:id/export-preference`.
 - The export mode is create. This tool does not replace rows.
 - An unsupported provider returns `export_unsupported`.
 

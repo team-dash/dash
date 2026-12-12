@@ -2,7 +2,7 @@ import { MAX_MERGED_DATASET_ROWS, type DataSourceRecord, type DatasetImportSumma
 import { defaultParseSearch } from "@tanstack/react-router";
 import { Collection } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSession, createUser } from "../auth.ts";
+import { createSession, createUser, issueApiToken } from "../auth.ts";
 import { datasetRows, datasets } from "../db.ts";
 import { Route as DatasetItem } from "../../routes/api/datasets.$id.ts";
 import { Route as DatasetRows } from "../../routes/api/datasets.$id.rows.ts";
@@ -11,7 +11,20 @@ import { Route as DatasetIndex } from "../../routes/api/datasets.index.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { createDataSource } from "./data-sources.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "./workspaces.ts";
-import { DATASET_CHUNK_ROWS, getDataset, importMergedDataset, listDatasets, readDatasetPage } from "./datasets.ts";
+import {
+  DATASET_CHUNK_ROWS,
+  deleteDataset,
+  getDataset,
+  importMergedDataset,
+  listDatasets,
+  readDatasetPage,
+  setDatasetVisibility,
+  type DatasetViewer,
+} from "./datasets.ts";
+
+function viewerIn(userId: string, workspaceId: string, patch: Partial<DatasetViewer> = {}): DatasetViewer {
+  return { userId, workspaceId, canEdit: true, canManage: false, ...patch };
+}
 
 type Handler = (input: { request: Request; params: { id: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -20,10 +33,11 @@ async function call(
   route: RouteHandlers,
   method: string,
   session: string | undefined,
-  options: { id?: string; body?: unknown; rawBody?: string; workspaceId?: string; query?: string } = {},
+  options: { id?: string; body?: unknown; rawBody?: string; workspaceId?: string; query?: string; token?: string } = {},
 ) {
   const headers = new Headers();
   if (session) headers.set("cookie", `dash_session=${encodeURIComponent(session)}`);
+  if (options.token) headers.set("authorization", `Bearer ${options.token}`);
   if (options.workspaceId) headers.set("x-dash-workspace-id", options.workspaceId);
   if (options.body !== undefined || options.rawBody !== undefined) headers.set("content-type", "application/json");
   const request = new Request(`http://localhost/api/datasets?${options.query ?? ""}`, {
@@ -75,6 +89,7 @@ describe("merged dataset import", () => {
   let workspaceId: string;
   let left: DataSourceRecord;
   let right: DataSourceRecord;
+  let me: DatasetViewer;
 
   beforeEach(async () => {
     await useFreshAppDatabase();
@@ -85,6 +100,7 @@ describe("merged dataset import", () => {
       role: "admin",
     });
     workspaceId = await ensurePersonalWorkspace(admin.id);
+    me = viewerIn(admin.id, workspaceId, { canManage: true });
     left = await createDataSource({
       name: "Finance warehouse",
       description: "Revenue",
@@ -124,7 +140,7 @@ describe("merged dataset import", () => {
       workspace: workspaceId,
       dataset: summary.id,
     });
-    const dataset = await getDataset(workspaceId, summary.id);
+    const dataset = await getDataset(me, summary.id);
     expect(dataset).toMatchObject({
       workspaceId,
       origin: "merged",
@@ -143,10 +159,10 @@ describe("merged dataset import", () => {
     expect(dataset?.provenance.createdAt).toBe(dataset?.createdAt);
     const stored = await (await datasets()).findOne({ _id: summary.id });
     expect(stored).not.toHaveProperty("rows");
-    const listed = await listDatasets(workspaceId);
+    const listed = await listDatasets(me);
     expect(listed.map((item) => item.id)).toEqual([summary.id]);
     expect(listed[0]).not.toHaveProperty("rows");
-    const page = await readDatasetPage(workspaceId, summary.id, 0, 50);
+    const page = await readDatasetPage(me, summary.id, 0, 50);
     expect(page?.rows).toEqual([
       { account_id: "a1", revenue: 10 },
       { account_id: "a2", revenue: null },
@@ -163,7 +179,7 @@ describe("merged dataset import", () => {
       origin: "https://dash.example.com",
       payload,
     });
-    const dataset = await getDataset(workspaceId, summary.id);
+    const dataset = await getDataset(me, summary.id);
     expect(dataset?.provenance.prompt).toBeNull();
     expect(dataset?.provenance.spec).toBeNull();
     expect(dataset?.provenance.sources).toEqual([]);
@@ -179,7 +195,7 @@ describe("merged dataset import", () => {
         spec: mergeSpec(left.id, left.id, "accounts", "subscriptions"),
       }),
     });
-    const dataset = await getDataset(workspaceId, summary.id);
+    const dataset = await getDataset(me, summary.id);
     expect(dataset?.provenance.sources.map((source) => source.resource)).toEqual(["accounts", "subscriptions"]);
     expect(new Set(dataset?.provenance.sources.map((source) => source.dataSourceId))).toEqual(new Set([left.id]));
   });
@@ -192,9 +208,9 @@ describe("merged dataset import", () => {
       payload: input(left.id, right.id, { truncated: true, rows: [{ account_id: "a1", revenue: 1 }] }),
     });
     expect(summary.rowCount).toBe(1);
-    const dataset = await getDataset(workspaceId, summary.id);
+    const dataset = await getDataset(me, summary.id);
     expect(dataset?.truncated).toBe(true);
-    const page = await readDatasetPage(workspaceId, summary.id, 0, 50);
+    const page = await readDatasetPage(me, summary.id, 0, 50);
     expect(page).toMatchObject({ truncated: true, rowCount: 1, rows: [{ account_id: "a1", revenue: 1 }] });
   });
 
@@ -210,14 +226,14 @@ describe("merged dataset import", () => {
       payload: input(left.id, right.id, { rows }),
     });
     expect(await (await datasetRows()).countDocuments({ datasetId: dataset.id })).toBe(2);
-    const page = await readDatasetPage(workspaceId, dataset.id, DATASET_CHUNK_ROWS - 1, 3);
+    const page = await readDatasetPage(me, dataset.id, DATASET_CHUNK_ROWS - 1, 3);
     expect(page?.rows.map((row) => row.revenue)).toEqual([
       DATASET_CHUNK_ROWS - 1,
       DATASET_CHUNK_ROWS,
       DATASET_CHUNK_ROWS + 1,
     ]);
     expect(page?.rowCount).toBe(rows.length);
-    const past = await readDatasetPage(workspaceId, dataset.id, rows.length, 3);
+    const past = await readDatasetPage(me, dataset.id, rows.length, 3);
     expect(past?.rows).toEqual([]);
   });
 
@@ -332,7 +348,7 @@ describe("merged dataset import", () => {
     expect(chunkWrites).toBe(2);
     expect(await (await datasets()).countDocuments()).toBe(0);
     expect(await (await datasetRows()).countDocuments()).toBe(0);
-    expect(await listDatasets(workspaceId)).toEqual([]);
+    expect(await listDatasets(me)).toEqual([]);
   });
 
   it("hides a dataset from another workspace", async () => {
@@ -343,9 +359,9 @@ describe("merged dataset import", () => {
       origin: "https://dash.example.com",
       payload: input(left.id, right.id),
     });
-    expect(await listDatasets(workspaceId)).toEqual([]);
-    expect(await readDatasetPage(workspaceId, dataset.id, 0, 10)).toBeUndefined();
-    expect((await listDatasets(shared.id)).map((item) => item.id)).toEqual([dataset.id]);
+    expect(await listDatasets(me)).toEqual([]);
+    expect(await readDatasetPage(me, dataset.id, 0, 10)).toBeUndefined();
+    expect((await listDatasets(viewerIn(admin.id, shared.id, { canManage: true }))).map((item) => item.id)).toEqual([dataset.id]);
   });
 
   it("serves an import, a list, and one page through the API", async () => {
@@ -438,5 +454,168 @@ describe("merged dataset import", () => {
     expect(missing.status).toBe(400);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("source_not_found");
     expect(await (await datasets()).countDocuments({ workspaceId: shared.id })).toBe(1);
+  });
+
+  describe("visibility", () => {
+    async function member(name: string): Promise<PublicUser> {
+      return createUser({
+        email: `${name.toLowerCase()}@example.com`,
+        name,
+        password: "password123",
+        role: "member",
+      });
+    }
+
+    it("shares a dataset with the entire organization", async () => {
+      const finance = await createWorkspace(admin, "Finance");
+      const bea = await member("Bea");
+      const beaPersonal = viewerIn(bea.id, await ensurePersonalWorkspace(bea.id), { canManage: true });
+      const owner = viewerIn(admin.id, finance.id, { canManage: true });
+      const dataset = await importMergedDataset({
+        workspaceId: finance.id,
+        createdBy: admin.id,
+        origin: "https://dash.example.com",
+        payload: input(left.id, right.id),
+      });
+      expect((await getDataset(owner, dataset.id))?.visibility).toEqual({ kind: "workspace", userIds: [] });
+      expect(await listDatasets(beaPersonal)).toEqual([]);
+
+      const shared = await setDatasetVisibility(owner, dataset.id, { kind: "organization" });
+      expect(shared).toMatchObject({ visibility: { kind: "organization", userIds: [] }, canManage: true });
+
+      const listed = await listDatasets(beaPersonal);
+      expect(listed.map((item) => [item.id, item.workspaceId, item.canManage])).toEqual([
+        [dataset.id, finance.id, false],
+      ]);
+      expect((await readDatasetPage(beaPersonal, dataset.id, 0, 10))?.rows).toHaveLength(2);
+      expect(await deleteDataset(beaPersonal, dataset.id)).toBe(false);
+      await expect(setDatasetVisibility(beaPersonal, dataset.id, { kind: "workspace" })).rejects.toMatchObject({
+        status: 403,
+        code: "forbidden",
+      });
+      expect(await getDataset(owner, dataset.id)).toBeTruthy();
+    });
+
+    it("limits a dataset to the creator, the selected people, and the workspace managers", async () => {
+      const finance = await createWorkspace(admin, "Finance");
+      const ed = await member("Ed");
+      const cy = await member("Cy");
+      const bea = await member("Bea");
+      await setWorkspaceMember(admin, finance.id, ed.id, "editor");
+      await setWorkspaceMember(admin, finance.id, cy.id, "editor");
+      const edView = viewerIn(ed.id, finance.id);
+      const cyView = viewerIn(cy.id, finance.id);
+      const beaView = viewerIn(bea.id, await ensurePersonalWorkspace(bea.id), { canManage: true });
+      const managerView = viewerIn(admin.id, finance.id, { canManage: true });
+      const dataset = await importMergedDataset({
+        workspaceId: finance.id,
+        createdBy: ed.id,
+        origin: "https://dash.example.com",
+        payload: input(left.id, right.id),
+      });
+
+      const limited = await setDatasetVisibility(edView, dataset.id, {
+        kind: "people",
+        userIds: [bea.id, ed.id, bea.id],
+      });
+      expect(limited.visibility).toEqual({ kind: "people", userIds: [bea.id] });
+
+      expect((await listDatasets(edView)).map((item) => item.id)).toEqual([dataset.id]);
+      expect((await listDatasets(beaView)).map((item) => item.id)).toEqual([dataset.id]);
+      expect((await readDatasetPage(beaView, dataset.id, 0, 10))?.rowCount).toBe(2);
+      expect((await listDatasets(managerView)).map((item) => item.id)).toEqual([dataset.id]);
+      expect(await listDatasets(me)).toEqual([]);
+
+      expect(await listDatasets(cyView)).toEqual([]);
+      expect(await getDataset(cyView, dataset.id)).toBeUndefined();
+      expect(await readDatasetPage(cyView, dataset.id, 0, 10)).toBeUndefined();
+      expect(await deleteDataset(cyView, dataset.id)).toBe(false);
+      await expect(setDatasetVisibility(cyView, dataset.id, { kind: "organization" })).rejects.toMatchObject({
+        status: 404,
+      });
+
+      const reopened = await setDatasetVisibility(managerView, dataset.id, { kind: "workspace" });
+      expect(reopened.visibility).toEqual({ kind: "workspace", userIds: [] });
+      expect((await listDatasets(cyView)).map((item) => item.id)).toEqual([dataset.id]);
+      expect(await listDatasets(beaView)).toEqual([]);
+      expect(await deleteDataset(cyView, dataset.id)).toBe(true);
+      expect(await getDataset(managerView, dataset.id)).toBeUndefined();
+    });
+
+    it("rejects an invalid visibility and keeps the current one", async () => {
+      const dataset = await importMergedDataset({
+        workspaceId,
+        createdBy: admin.id,
+        origin: "https://dash.example.com",
+        payload: input(left.id, right.id),
+      });
+      const cases: Array<{ name: string; visibility: unknown; code: string }> = [
+        { name: "not an object", visibility: "organization", code: "invalid_visibility" },
+        { name: "unknown kind", visibility: { kind: "public" }, code: "invalid_visibility" },
+        { name: "unknown field", visibility: { kind: "organization", extra: true }, code: "invalid_visibility" },
+        { name: "people on organization", visibility: { kind: "organization", userIds: ["x"] }, code: "invalid_visibility" },
+        { name: "people not a list", visibility: { kind: "people", userIds: "x" }, code: "invalid_visibility" },
+        { name: "person id not text", visibility: { kind: "people", userIds: [7] }, code: "invalid_visibility" },
+        { name: "too many people", visibility: { kind: "people", userIds: Array.from({ length: 101 }, (_, i) => `u${i}`) }, code: "invalid_visibility" },
+        { name: "unknown person", visibility: { kind: "people", userIds: ["nobody"] }, code: "unknown_person" },
+      ];
+      for (const item of cases) {
+        await expect(setDatasetVisibility(me, dataset.id, item.visibility), item.name).rejects.toMatchObject({
+          status: 400,
+          code: item.code,
+        });
+      }
+      expect((await getDataset(me, dataset.id))?.visibility).toEqual({ kind: "workspace", userIds: [] });
+      await expect(setDatasetVisibility(me, "missing", { kind: "organization" })).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("changes the visibility through the API from a browser session only", async () => {
+      const finance = await createWorkspace(admin, "Finance");
+      const ed = await member("Ed");
+      const cy = await member("Cy");
+      const vi = await member("Vi");
+      await setWorkspaceMember(admin, finance.id, ed.id, "editor");
+      await setWorkspaceMember(admin, finance.id, cy.id, "editor");
+      await setWorkspaceMember(admin, finance.id, vi.id, "viewer");
+      const dataset = await importMergedDataset({
+        workspaceId: finance.id,
+        createdBy: ed.id,
+        origin: "https://dash.example.com",
+        payload: input(left.id, right.id),
+      });
+      const patch = (session: string | undefined, body: unknown, extra: { token?: string; rawBody?: string } = {}) =>
+        call(DatasetItem, "PATCH", session, { id: dataset.id, workspaceId: finance.id, body, ...extra });
+      const edSession = await createSession(ed.id);
+      const visibility = { kind: "people", userIds: [vi.id] };
+
+      expect((await patch(undefined, { visibility })).status).toBe(401);
+      expect((await patch(await createSession(vi.id), { visibility })).status).toBe(403);
+      const notCreator = await patch(await createSession(cy.id), { visibility });
+      expect(notCreator.status).toBe(403);
+      expect(((await notCreator.json()) as { error: { code: string } }).error.code).toBe("forbidden");
+      const token = await issueApiToken({
+        userId: ed.id,
+        workspaceId: finance.id,
+        name: "script",
+        scopes: ["read", "write"],
+        expiresAt: null,
+      });
+      expect((await patch(undefined, { visibility }, { token: token.token })).status).toBe(403);
+      expect((await patch(edSession, undefined, { rawBody: "{" })).status).toBe(400);
+      expect((await patch(edSession, { kind: "organization" })).status).toBe(400);
+      expect((await patch(edSession, { visibility, extra: true })).status).toBe(400);
+      expect((await getDataset(viewerIn(ed.id, finance.id), dataset.id))?.visibility.kind).toBe("workspace");
+
+      const changed = await patch(edSession, { visibility });
+      expect(changed.status).toBe(200);
+      const record = ((await changed.json()) as { dataset: DatasetRecord }).dataset;
+      expect(record).toMatchObject({ visibility, canManage: true });
+
+      const hidden = await call(DatasetItem, "GET", await createSession(cy.id), { id: dataset.id, workspaceId: finance.id });
+      expect(hidden.status).toBe(404);
+      const viewerList = await call(DatasetIndex, "GET", await createSession(vi.id), { workspaceId: finance.id });
+      const seen = ((await viewerList.json()) as { datasets: DatasetRecord[] }).datasets;
+      expect(seen.map((item) => [item.id, item.canManage])).toEqual([[dataset.id, false]]);
+    });
   });
 });

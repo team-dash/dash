@@ -1,4 +1,5 @@
 const IDENT = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const RESERVED_IDENTIFIERS = new Set(["__proto__", "constructor", "prototype"]);
 const PART = "[A-Za-z_][A-Za-z0-9_-]*";
 const QUALIFIED = new RegExp(`^${PART}(?:\\.${PART}){0,2}$`);
 
@@ -9,8 +10,12 @@ export class QueryValidationError extends Error {
   }
 }
 
+export function isReservedIdentifier(name: string): boolean {
+  return RESERVED_IDENTIFIERS.has(name);
+}
+
 export function assertIdentifier(name: string, label = "identifier"): string {
-  if (!IDENT.test(name)) {
+  if (!IDENT.test(name) || isReservedIdentifier(name)) {
     throw new QueryValidationError(`Invalid ${label}: ${name}`);
   }
   return name;

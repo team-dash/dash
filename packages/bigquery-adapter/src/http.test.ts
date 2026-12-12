@@ -1,6 +1,12 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BigQueryHttpError, BigQueryUploadUnsupportedError, createBigQueryClient, signServiceAccountJwt } from "./http.ts";
+import {
+  BigQueryHttpError,
+  BigQueryUploadUnsupportedError,
+  bigQueryEndpoint,
+  createBigQueryClient,
+  signServiceAccountJwt,
+} from "./http.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -167,6 +173,28 @@ describe("BigQuery HTTP client", () => {
     expect(body.timeoutMs).toBe(10_000);
   });
 
+  it("rejects a private or link-local API endpoint", () => {
+    for (const endpoint of [
+      "http://169.254.169.254",
+      "http://10.0.0.5:9000",
+      "http://192.168.0.1",
+      "http://172.16.0.1",
+      "http://0.0.0.0",
+      "http://metadata.google.internal",
+      "http://metadata.google.internal.",
+      "http://[::ffff:169.254.169.254]",
+      "http://[::]",
+      "http://[fe80::1]",
+      "http://[fc00::1]",
+      "http://[fd00:ec2::254]",
+    ]) {
+      expect(() => bigQueryEndpoint(endpoint)).toThrow(/private or link-local/);
+    }
+    expect(bigQueryEndpoint("http://127.0.0.1:9059").origin).toBe("http://127.0.0.1:9059");
+    expect(bigQueryEndpoint("http://[::1]:9059").hostname).toBe("[::1]");
+    expect(bigQueryEndpoint("http://[::ffff:127.0.0.1]:9059").hostname).toBe("[::ffff:7f00:1]");
+  });
+
   it("rejects plaintext Google endpoints and explains a missing credential", async () => {
     expect(() =>
       createBigQueryClient({
@@ -236,6 +264,49 @@ describe("BigQuery HTTP client", () => {
     });
     const result = await client.query("SELECT id FROM t");
     expect(result.rows).toEqual([{ id: 1 }, { id: 2 }]);
+  });
+
+  it("sends a dropped table delete one more time", async () => {
+    const cases: unknown[] = [];
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    cases.push(timeout);
+    const closed = new TypeError("fetch failed");
+    closed.cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+    cases.push(closed);
+    for (const dropped of cases) {
+      let calls = 0;
+      const fetchImpl = vi.fn<typeof fetch>(async () => {
+        calls += 1;
+        if (calls === 1) throw dropped;
+        return new Response(null, { status: 204 });
+      });
+      const client = createBigQueryClient({
+        projectId: "dash",
+        apiEndpoint: "http://127.0.0.1:9059",
+        fetchImpl,
+        env: {},
+      });
+      await client.deleteTable("analytics", "orders");
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(requestInit(fetchImpl, 0).method).toBe("DELETE");
+    }
+  });
+
+  it("fails a table delete after a second drop", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      const timeout = new Error("The operation was aborted due to timeout");
+      timeout.name = "TimeoutError";
+      throw timeout;
+    });
+    const client = createBigQueryClient({
+      projectId: "dash",
+      apiEndpoint: "http://127.0.0.1:9059",
+      fetchImpl,
+      env: {},
+    });
+    await expect(client.deleteTable("analytics", "orders")).rejects.toThrow(/timed out after 15000 ms/);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("surfaces API errors and refuses a closed client", async () => {

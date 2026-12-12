@@ -3,12 +3,13 @@ import { getDataSource, getDataSourceConfig, listDataSources } from "../server/s
 import { exportWorkspaceDataset } from "../server/services/dataset-export.ts";
 import {
   DatasetError,
+  type DatasetViewer,
   deleteDataset,
   getDataset,
   importMergedDataset,
   listDatasets,
 } from "../server/services/datasets.ts";
-import { getExportPreference, setExportPreference } from "../server/services/export-preference.ts";
+import { getExportPreference } from "../server/services/export-preference.ts";
 import { queryDataSource, schemaForDataSource } from "../server/services/query.ts";
 import type {
   DatasetExporter,
@@ -26,7 +27,7 @@ import type {
 } from "./contracts.ts";
 import { executeMerge, validateMergeSpec } from "@dash/merge";
 import type { DatasetRecord } from "@dash/core";
-import { DatasetServiceError, MergeExecutionError, MergeSpecError } from "./errors.ts";
+import { DatasetServiceError, MergeSpecError } from "./errors.ts";
 
 /**
  * `validateMergeSpec` and `executeMerge` come from `@dash/merge`.
@@ -37,6 +38,19 @@ export interface MergeCaller {
   workspaceId: string;
   userId: string;
   origin: string;
+  /** False when the user has the viewer role in the workspace. */
+  canEdit: boolean;
+  /** True when the user manages the workspace. */
+  canManage: boolean;
+}
+
+function viewerOf(caller: MergeCaller): DatasetViewer {
+  return {
+    userId: caller.userId,
+    workspaceId: caller.workspaceId,
+    canEdit: caller.canEdit,
+    canManage: caller.canManage,
+  };
 }
 
 export interface MergeServices {
@@ -78,7 +92,7 @@ export function mergeServices(caller: MergeCaller): MergeServices {
     proposals,
     importer: createDatasetImporter(caller),
     exporter: createDatasetExporter(caller),
-    preferences: createExportPreferenceStore(caller.userId),
+    preferences: createExportPreferenceStore(caller.workspaceId),
     async sourceName(id) {
       return (await getDataSource(id))?.name ?? id;
     },
@@ -86,6 +100,7 @@ export function mergeServices(caller: MergeCaller): MergeServices {
 }
 
 function createDatasetImporter(caller: MergeCaller): DatasetImporter {
+  const viewer = viewerOf(caller);
   return {
     async importDataset(input) {
       let summary;
@@ -99,22 +114,25 @@ function createDatasetImporter(caller: MergeCaller): DatasetImporter {
       } catch (cause) {
         throw serviceError(cause);
       }
-      const stored = await getDataset(caller.workspaceId, summary.id);
+      const stored = await getDataset(viewer, summary.id);
       if (!stored) {
         throw new DatasetServiceError("import_failed", "The import failed. No dataset was saved.");
       }
       return toImported(stored, input.result.rows.slice(0, 8));
     },
+    // A merge can replace a dataset of this workspace only, so the list omits datasets of other workspaces.
     async listDatasets() {
-      const records = await listDatasets(caller.workspaceId);
-      return records.map((record) => toImported(record, []));
+      const records = await listDatasets(viewer);
+      return records
+        .filter((record) => record.workspaceId === caller.workspaceId)
+        .map((record) => toImported(record, []));
     },
     async getDataset(id) {
-      const record = await getDataset(caller.workspaceId, id);
+      const record = await getDataset(viewer, id);
       return record ? toImported(record, []) : null;
     },
     async removeDataset(id) {
-      await deleteDataset(caller.workspaceId, id);
+      await deleteDataset(viewer, id);
     },
   };
 }
@@ -160,9 +178,9 @@ function toImported(record: DatasetRecord, sample: Record<string, unknown>[]): I
 function createDatasetExporter(caller: MergeCaller): DatasetExporter {
   return {
     async exportDataset(input) {
-      const preference = await getExportPreference(caller.userId);
+      const preference = await getExportPreference(caller.workspaceId);
       const report = await exportWorkspaceDataset({
-        workspaceId: caller.workspaceId,
+        viewer: viewerOf(caller),
         datasetId: input.datasetId,
         preference,
         dataSourceId: input.providerId,
@@ -182,42 +200,21 @@ function createDatasetExporter(caller: MergeCaller): DatasetExporter {
   };
 }
 
-function createExportPreferenceStore(userId: string): ExportPreferenceStore {
+/** The workspace export destination. Each member of the workspace reads the same value. */
+function createExportPreferenceStore(workspaceId: string): ExportPreferenceStore {
   return {
     async read() {
-      return toPreferences(await getExportPreference(userId));
-    },
-    async write(next) {
-      const providerId = next.providerId?.trim() || null;
-      if (next.autoExport && !providerId) {
-        throw new MergeExecutionError("Choose a preferred provider before you opt in to auto-export.");
-      }
-      if (!providerId) {
-        await setExportPreference(userId, null);
-        return { providerId: null, providerLabel: null, autoExport: false };
-      }
-      const source = await getDataSource(providerId);
-      if (!source) {
-        throw new MergeExecutionError("Dash could not find the data source.");
-      }
-      const current = await getExportPreference(userId);
-      const stored = await setExportPreference(userId, {
-        dataSourceId: source.id,
-        provider: source.kind,
-        targetName: current?.targetName ?? "{name}",
-      });
-      return toPreferences(stored);
+      return toPreferences(await getExportPreference(workspaceId));
     },
   };
 }
 
 async function toPreferences(stored: Awaited<ReturnType<typeof getExportPreference>>): Promise<ExportPreferences> {
-  if (!stored) return { providerId: null, providerLabel: null, autoExport: false };
+  if (!stored) return { providerId: null, providerLabel: null };
   const source = await getDataSource(stored.dataSourceId);
   return {
     providerId: stored.dataSourceId,
     providerLabel: source?.name ?? stored.provider,
-    autoExport: false,
   };
 }
 

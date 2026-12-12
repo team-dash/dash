@@ -391,7 +391,7 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
     throw new DevSeedError(409, "plan_changed", "The data sources changed. Review the plan again.");
   }
   if (plan.assignments.length === 0) {
-    throw new DevSeedError(400, "no_targets", "Add a Postgres, MongoDB, or BigQuery data source first.");
+    throw new DevSeedError(400, "no_targets", "Add a Postgres, MongoDB, BigQuery, or Neo4j data source first.");
   }
   const asOf = seed.defaultAsOf();
   const steps: DevSeedStep[] = plan.assignments.map((item) => ({

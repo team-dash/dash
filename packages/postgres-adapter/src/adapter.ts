@@ -54,12 +54,37 @@ function wrapPool(pool: pg.Pool): SqlClient {
   };
 }
 
+/**
+ * Give a driver error a message when it has none.
+ * Node tries each address of a host. When all attempts fail, Node throws one
+ * error with an empty message, and the attempts are in `errors`.
+ */
+function withMessage(error: unknown): unknown {
+  if (!(error instanceof Error) || error.message) {
+    return error;
+  }
+  const { errors } = error as { errors?: unknown };
+  const attempts = (Array.isArray(errors) ? errors : [])
+    .map((attempt) => (attempt instanceof Error ? attempt.message : ""))
+    .filter(Boolean);
+  error.message = [...new Set(attempts)].join("; ");
+  return error;
+}
+
 export class PostgresAdapter implements DataAdapter {
   readonly kind = "postgres" as const;
   #client: SqlClient;
 
   constructor(client: SqlClient) {
     this.#client = client;
+  }
+
+  async #run(text: string, values?: unknown[]): Promise<SqlQueryResult> {
+    try {
+      return await this.#client.query(text, values);
+    } catch (error) {
+      throw withMessage(error);
+    }
   }
 
   static fromConfig(config: PostgresConnectionConfig): PostgresAdapter {
@@ -70,7 +95,7 @@ export class PostgresAdapter implements DataAdapter {
   async testConnection(): Promise<ConnectionTestResult> {
     const started = Date.now();
     try {
-      await this.#client.query("SELECT 1 AS ok");
+      await this.#run("SELECT 1 AS ok");
       return {
         ok: true,
         latencyMs: Date.now() - started,
@@ -86,7 +111,7 @@ export class PostgresAdapter implements DataAdapter {
   }
 
   async introspectSchema(): Promise<AdapterSchema> {
-    const result = await this.#client.query(INTROSPECT_SQL);
+    const result = await this.#run(INTROSPECT_SQL);
     const resources = new Map<
       string,
       AdapterSchema["resources"][number]
@@ -117,7 +142,7 @@ export class PostgresAdapter implements DataAdapter {
 
   async query(input: AdapterQuery): Promise<AdapterQueryResult> {
     const compiled = compileSelect(input);
-    const result = await this.#client.query(compiled.text, compiled.values);
+    const result = await this.#run(compiled.text, compiled.values);
     const columns =
       result.fields?.map((field) => ({
         name: field.name,

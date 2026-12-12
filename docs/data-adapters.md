@@ -52,8 +52,11 @@ Each warehouse adapter is its own package under `packages/` and implements
 
 The web app does not ship a built-in sample adapter. To get realistic data in
 development, seed the configured sources from **Settings** (see the README).
-The seed writers are in `packages/seed`: Postgres, MongoDB, and BigQuery. Put a
+The seed writers are in `packages/seed`: Postgres, MongoDB, BigQuery, and Neo4j. Put a
 new writer in `packages/seed/src/writers` and add its kind to `SEEDABLE_KINDS`.
+Neo4j stores the same domains as nodes and relationships. It also stores a commerce
+graph that the other writers do not store. The questions are in
+[Neo4j seed questions](neo4j-seed-questions.md).
 
 ## Testing
 

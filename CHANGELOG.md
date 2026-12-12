@@ -4,14 +4,41 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Changed
+
+- The Datasets tab shows each dataset as a square tile. The tile shows the name only. A click or Enter opens the details page. The `dataset` search value opens the same page, so a dataset link stays valid.
+- The details page shows the rows in a full-width table. The table fills the height of the window, and the header stays in view. The page shows 100 rows and has first, previous, next, and last page controls. The schema stays hidden until you click **Show schema**. The details card tells who can see the dataset. A person who can manage the dataset clicks **Change access** to open the access form.
+- The export destination is a workspace setting. Each member of the workspace uses the same destination. The Settings page shows it. The owner of a personal workspace or an organization admin changes it. The Profile page and the Datasets tab no longer show it. `GET` and `PUT /api/workspaces/:id/export-preference` replace `/api/export-preference` and `/api/users/export-preference`. A destination saved for one user before this change is not used.
+- `DATASET_PAGE_SIZE` is now 100. `GET /api/datasets/:id/rows` returns 100 rows when the request has no `limit`.
+
 ### Fixed
 
+- The Add data source form keeps the user field and the password field for a Neo4j URI. The form sends both values with the URI. A URI that already has a user and a password still works. The Oracle form keeps those fields for a connection string. The Couchbase form also keeps the bucket field.
+- `run_merge` saves a row that holds null in a column that the source schema marks as required. Some adapters, such as MongoDB, infer the schema from a sample of rows. The merge result now marks a column nullable when a row holds null in it.
+- The PostgreSQL adapter reports each failed attempt when a host has more than one address and all attempts fail. Before this change, the error message was empty. The connection test showed no reason, and the MCP tools `get_schema` and `query_data` returned an error with no text.
+- The BigQuery client sends a dropped DELETE one more time. The seed writer can then remove a dataset when the emulator closes the socket or stalls the first request.
+- Security: the lockfile resolves `cross-spawn` 7.1.2 in place of 7.0.6. `@modelcontextprotocol/client` 2.4.0 accepts `^7.0.5`, so no override is required. Release 7.1.2 fixes CVE-2026-137199, CVE-2026-137197, and CVE-2026-137198. The flaw is command injection on Windows, and Dash runs on Linux. npm published 7.1.2 on 2026-11-29, and the 7-day cooldown applies. This change adds no exclude.
+- Security: the lockfile resolves `ws` 8.23.1 in place of 8.21.0. `miniflare` 5.20261019.2-beta requires `ws` 8.21.0, so the override replaces only that version. Release 8.23.1 fixes CVE-2026-140009. `wrangler` pulls this copy through `miniflare`, and the app does not run `ws` in production. npm published 8.23.1 on 2026-11-27, and the 7-day cooldown applies. This change adds no exclude.
+- Security: the lockfile resolves `tar` 8.0.2 in place of 7.5.23. `cmake-js` 8.0.0 requires `tar` `^7.5.6`, so the override replaces only 7.5.23. `couchbase` 4.8.0 depends on `cmake-js`, and release 8.0.2 fixes CVE-2026-140240. `tar` runs when the install builds the native addon from source. npm published 8.0.2 on 2026-11-28, so the 7-day cooldown applies and this change adds no exclude.
+- An export type name must be one of the known types. `constructor` and `__proto__` do not match.
+- A column name cannot be `__proto__`, `constructor`, or `prototype`. A join key reads an own field.
+- The site rejects a MongoDB URI that turns off TLS verification.
+- Login password checks use async scrypt. A stored hash must use the fixed cost.
+- JSON API responses send `Cache-Control: no-store` and `Vary: Cookie`.
+- The Cassandra query compiler rejects a `system` or `system_*` keyspace.
+- Databricks and BigQuery reject a private or link-local API host. A loopback host stays valid for the local test double.
+- Stripe `LIKE` matches `*` as a literal character.
+- A login redirect rejects a path that starts with `//` after the URL parser resolves dot segments.
+- The production container loads the IBM Db2 CLI driver. The runtime image installs `libxml2`, `libkrb5-3`, and `libgssapi-krb5-2`.
 - The website lists DynamoDB with the shipped adapters.
 - Dash returns 10,000 DynamoDB rows when one more row exists. Dash marks that page truncated.
 - MCP App resources include CSS after Vite emits it. Charts have a fixed content height, and single-widget views show one title.
 
 ### Added
 
+- A command seeds only the Neo4j demo. The size is small and the as-of date is `2026-11-01`. It reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-neo4j-demo` runs the command, and `neo4j-demo-keepalive` runs a daily read. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
+- A Neo4j demo seed writer in `@dash/seed`. It stores each Fernway table as nodes with the label `<domain>_<table>`. Relationships join rows that share an id. Neo4j also stores a commerce graph. The other writers do not store that graph. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md) and [Neo4j seed questions](docs/neo4j-seed-questions.md).
+- Dataset visibility. The creator or a workspace manager can share a dataset with the entire organization or with specific people. The Datasets tab has an **Access** section. A dataset from a different workspace shows a **shared with you** label. `PATCH /api/datasets/:id` changes the visibility from a browser session. See [ADR 0022](docs/adr/0022-dataset-visibility.md).
 - Dataset export to PostgreSQL, MySQL, MariaDB, BigQuery, Redshift, CockroachDB, MongoDB, or DocumentDB. Other adapters return an explicit reason. The default mode is create. Replace deletes rows only when `confirmReplace` is true. `exportTabularDataset` returns an `ExportReport` for a model tool. A merge result with `schema` and `rows` is valid input. See [ADR 0021](docs/adr/0021-dataset-export.md).
 - The Datasets tab imports a merged dataset. `POST /api/datasets/import` stores the rows, the schema, and the provenance. The reply has the dataset id, the name, the row count, the schema, and a link to the Datasets tab. The prompt and the spec are stored when the caller sends them. The tab shows a merged label, one page of rows, and the provenance. A failed import leaves no rows. See [Import a merged dataset](docs/dataset-import.md).
 - MCP tools `describe_sources`, `propose_merge`, `run_merge`, and `export_dataset`. `describe_sources` returns `mergeSpecSchema` so the model can write a valid spec. Dash validates the spec, shows a preview, and imports the dataset only after the user confirms. See [ADR 0021](docs/adr/0021-merge-tools.md).
@@ -39,7 +66,6 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
-- The Datasets tab shows each dataset as a square tile with the name only. A click, Enter, or Space opens a dialog. The dialog shows the merged label, the sources, the row count, the provenance, and the preview. Escape, the close button, or a click outside the dialog closes it. The focus then returns to the tile. The preferred provider section stays the same.
 - The merge tools use the dataset import service and the dataset export service.
 - `run_merge` stores the prompt and the spec when the caller sends them.
 - `export_dataset` writes to the preferred provider. Pass `providerId` to choose another provider.

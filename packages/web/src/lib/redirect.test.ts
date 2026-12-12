@@ -10,7 +10,18 @@ describe("safeRedirectPath", () => {
     );
   });
 
-  it.each(["https://evil.example/x", "//evil.example/x", "/\\evil.example/x", "/\t/evil.example/x", "javascript:alert(1)", ""])(
+  it.each([
+    "https://evil.example/x",
+    "//evil.example/x",
+    "/\\evil.example/x",
+    "/\t/evil.example/x",
+    "javascript:alert(1)",
+    "",
+    "/.//evil.example/p",
+    "/%2e//evil.example/p",
+    "/a/..//evil.example/p",
+    "/./\\evil.example/p",
+  ])(
     "refuses %j",
     (value) => {
       expect(safeRedirectPath(value, origin)).toBeUndefined();

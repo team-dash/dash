@@ -1,0 +1,51 @@
+name: neo4j-demo-keepalive
+
+on:
+  schedule:
+    # Aura Free pauses a database after 72 hours with no traffic.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neo4j-demo-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    name: neo4j-demo-keepalive
+    # A manual run can select a branch. Run only from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: sfw pnpm install --frozen-lockfile
+      - name: Keep the Neo4j demo awake
+        env:
+          NEO4J_DEMO_URI: ${{ secrets.NEO4J_DEMO_URI }}
+          NEO4J_DEMO_USER: ${{ secrets.NEO4J_DEMO_USER }}
+          NEO4J_DEMO_PASSWORD: ${{ secrets.NEO4J_DEMO_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${NEO4J_DEMO_URI}" ]; then
+            printf '%s\n' "::add-mask::${NEO4J_DEMO_URI}"
+          fi
+          if [ -n "${NEO4J_DEMO_PASSWORD}" ]; then
+            printf '%s\n' "::add-mask::${NEO4J_DEMO_PASSWORD}"
+          fi
+          pnpm --filter @dash/seed neo4j-demo:keepalive

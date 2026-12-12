@@ -7,7 +7,7 @@ name: dash-test
 
 services:
   postgres:
-    image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     container_name: dash-test-postgres
     environment:
       POSTGRES_USER: dash
@@ -66,7 +66,7 @@ services:
       start_period: 40s
 
   mariadb:
-    image: mariadb:11.8.9@sha256:6e562000e74ce36a9c7cc1302e462c271e3e3a5e0e7ae0ec2ab5f71f0f586f02
+    image: mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
     container_name: dash-test-mariadb
     # The wrapper creates a self-signed certificate, then runs the image entrypoint.
     entrypoint: ["bash", "/opt/dash/tls-entrypoint.sh"]
@@ -177,7 +177,7 @@ services:
       start_interval: 2s
 
   redshift:
-    image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     container_name: dash-test-redshift
     environment:
       POSTGRES_USER: dash
@@ -277,10 +277,11 @@ services:
       start_period: 25s
 
   neo4j:
-    image: neo4j:5.26-community@sha256:635e8376bc9aab806d1563c52afd4dce4e18c06043c3498cc4346bd6928dbdde
+    image: neo4j:5.26.33-community@sha256:51d0314ef86074f519003da8dd4daaa9fff72b8479672b742d7cab7f3064e3ed
     container_name: dash-test-neo4j
     # Community edition. The fixture script loads labels after Bolt accepts
     # connections. The cap leaves room for Neo4j and one cypher-shell JVM.
+    # The demo seed also writes to this database. A start deletes every node.
     entrypoint: ["bash", "/opt/dash/entrypoint.sh"]
     environment:
       NEO4J_AUTH: neo4j/dash
@@ -306,9 +307,9 @@ services:
       start_period: 90s
 
   cassandra:
-    image: cassandra:5.0@sha256:7ec032283c56c9ea7c022007b2fecdf5ca69c7a9871e0634f41ae05833dc1638
+    image: cassandra:5.0.8@sha256:259578bbeac315a7326c2a99e60eab86f3415e9e895207bf2a032af4de8c16b5
     container_name: dash-test-cassandra
-    # Cassandra 5.0.9. The wrapper enables password auth and loads the fixture.
+    # Cassandra 5.0.8. The wrapper enables password auth and loads the fixture.
     # The native port matches the published host port so the driver can reconnect.
     user: "0:0"
     entrypoint: ["bash", "/opt/dash/entrypoint.sh"]
@@ -336,7 +337,7 @@ services:
       start_period: 120s
 
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:25.8.33.6@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     container_name: dash-test-clickhouse
     # HTTP interface on 8123. The adapter does not use the native protocol.
     # Init SQL in docker-entrypoint-initdb.d runs once, before the server
@@ -397,7 +398,7 @@ services:
       start_period: 5s
 
   opensearch:
-    image: opensearchproject/opensearch:2.19.7@sha256:d89333b6bd4a13b9a95aef7f373c0a6e73440f59bc0d8d1460f9b347289ed0ef
+    image: opensearchproject/opensearch:2.19.8@sha256:0171f36eee4c50f5251e858458216612c4b86bbf4cba4eb28e3b0708944266cf
     container_name: dash-test-opensearch
     # Official OpenSearch image with the security plugin off, so the adapter
     # tests can use HTTP on loopback. Basic auth and SigV4 use a local HTTP
@@ -471,7 +472,7 @@ services:
       start_period: 120s
 
   oracle:
-    image: gvenzl/oracle-free:23.26.3-slim-faststart
+    image: gvenzl/oracle-free:23.26.4-slim-faststart@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268
     container_name: dash-test-oracle
     environment:
       ORACLE_PASSWORD: Dash_test1
@@ -491,7 +492,7 @@ services:
       start_period: 180s
 
   dynamodb:
-    image: amazon/dynamodb-local:3.3.2
+    image: amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
     container_name: dash-test-dynamodb
     # In-memory shared database. The seed script creates the fixture tables
     # after Compose reports the port healthy.
@@ -508,7 +509,7 @@ services:
       start_period: 10s
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.4
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.10@sha256:cff047b5ac7bc2c8a470b49c5733e64c1689024455e85630288ef5d9a810f6ca
     container_name: dash-test-elasticsearch
     entrypoint: ["/bin/tini", "--", "bash", "/opt/dash/entrypoint.sh"]
     environment:

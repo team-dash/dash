@@ -2,7 +2,7 @@
   "name": "dash",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.16.1+sha512.091d1dee7927575661b25dab3c2ae31cafc1c54d6b71ed6a6600cf0c1cb10434a447eae14015f1b23e2e6bedeed79df94a932e2164d2832280dce3fb32f656d1",
+  "packageManager": "pnpm@12.25.0+sha512.5ae84b4f20b22cdce716e887766b1bf019275115c85ea9bb668b788af35c100ce737d07ad427f1425a47c165ec8500c6635cfb68f9eeb71691dc885d4800ddf1",
   "engines": {
     "node": ">=24"
   },
@@ -20,6 +20,6 @@
     "lint": "pnpm -r --if-present lint"
   },
   "devDependencies": {
-    "wrangler": "4.152.0"
+    "wrangler": "4.169.1"
   }
 }
