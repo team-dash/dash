@@ -14,7 +14,9 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed:neo4j-demo": "node --experimental-strip-types src/cli/seed-neo4j-demo.ts",
+    "neo4j-demo:keepalive": "node --experimental-strip-types src/cli/neo4j-demo-keepalive.ts"
   },
   "dependencies": {
     "@dash/adapter-bigquery": "workspace:*",
