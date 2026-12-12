@@ -1,0 +1,212 @@
+import { couchbaseTarget } from "@dash/adapter-couchbase";
+import { resolveNeo4jTarget } from "@dash/adapter-neo4j";
+import { oracleSession } from "@dash/adapter-oracle";
+import { describe, expect, it } from "vitest";
+import {
+  couchbaseConnectionConfig,
+  neo4jConnectionConfig,
+  oracleConnectionConfig,
+  type CouchbaseFormInput,
+  type Neo4jFormInput,
+  type OracleFormInput,
+} from "./data-source-config.ts";
+
+const NEO4J_URI = "neo4j+s://example.databases.neo4j.io";
+const ORACLE_DESCRIPTOR =
+  "(description=(address=(protocol=tcps)(host=db.example)(port=1522))(connect_data=(service_name=FREEPDB1)))";
+const COUCHBASE_URI = "couchbases://cb.example.cloud.couchbase.com";
+
+function neo4jForm(patch: Partial<Neo4jFormInput> = {}): Neo4jFormInput {
+  return {
+    useConnectionString: true,
+    connectionString: NEO4J_URI,
+    host: "localhost",
+    port: "7687",
+    database: "neo4j",
+    user: "neo4j",
+    password: "test-password",
+    encryption: false,
+    ...patch,
+  };
+}
+
+function oracleForm(patch: Partial<OracleFormInput> = {}): OracleFormInput {
+  return {
+    useConnectionString: true,
+    connectionString: ORACLE_DESCRIPTOR,
+    host: "localhost",
+    port: "1521",
+    database: "",
+    user: "reader",
+    password: "test-password",
+    ssl: true,
+    ...patch,
+  };
+}
+
+function couchbaseForm(patch: Partial<CouchbaseFormInput> = {}): CouchbaseFormInput {
+  return {
+    useConnectionString: true,
+    connectionString: COUCHBASE_URI,
+    host: "localhost",
+    port: "11210",
+    bucket: "analytics",
+    scope: "_default",
+    user: "dash",
+    password: "test-password",
+    tls: false,
+    ...patch,
+  };
+}
+
+describe("neo4jConnectionConfig", () => {
+  it("sends the user and the password with a URI that has no credentials", () => {
+    const config = neo4jConnectionConfig(neo4jForm());
+    expect(config).toEqual({
+      kind: "neo4j",
+      connectionString: NEO4J_URI,
+      user: "neo4j",
+      password: "test-password",
+    });
+    expect(resolveNeo4jTarget(config)).toMatchObject({
+      uri: "neo4j+s://example.databases.neo4j.io:7687",
+      user: "neo4j",
+      password: "test-password",
+      encrypted: true,
+      database: "neo4j",
+    });
+    expect(resolveNeo4jTarget(config).uri).not.toContain("test-password");
+  });
+
+  it("reports a missing user for a URI with no credentials", () => {
+    const config = neo4jConnectionConfig(neo4jForm({ user: "  ", password: "" }));
+    expect(config).toEqual({ kind: "neo4j", connectionString: NEO4J_URI });
+    expect(() => resolveNeo4jTarget(config)).toThrow("Neo4j user is required");
+  });
+
+  it("keeps credentials that are already in the URI when the fields are empty", () => {
+    const config = neo4jConnectionConfig(
+      neo4jForm({
+        connectionString: "neo4j+s://reader:test-password@example.databases.neo4j.io",
+        user: "",
+        password: "",
+      }),
+    );
+    expect(config).toEqual({
+      kind: "neo4j",
+      connectionString: "neo4j+s://reader:test-password@example.databases.neo4j.io",
+    });
+    expect(resolveNeo4jTarget(config)).toMatchObject({
+      user: "reader",
+      password: "test-password",
+    });
+  });
+
+  it("builds host fields when URI mode is off", () => {
+    expect(
+      neo4jConnectionConfig(
+        neo4jForm({
+          useConnectionString: false,
+          host: "db.example",
+          port: "7687",
+          database: "analytics",
+          encryption: true,
+        }),
+      ),
+    ).toEqual({
+      kind: "neo4j",
+      host: "db.example",
+      port: 7687,
+      database: "analytics",
+      user: "neo4j",
+      password: "test-password",
+      encryption: true,
+    });
+  });
+});
+
+describe("oracleConnectionConfig", () => {
+  it("sends the user and the password with a descriptor that has no credentials", () => {
+    const config = oracleConnectionConfig(oracleForm());
+    expect(config).toMatchObject({
+      kind: "oracle",
+      connectionString: ORACLE_DESCRIPTOR,
+      user: "reader",
+      password: "test-password",
+      ssl: true,
+    });
+    expect(oracleSession(config)).toMatchObject({
+      host: "db.example",
+      port: 1522,
+      service: "FREEPDB1",
+      user: "reader",
+      password: "test-password",
+      ssl: true,
+    });
+  });
+
+  it("reports a missing user for a descriptor with no credentials", () => {
+    const config = oracleConnectionConfig(oracleForm({ user: "", password: "" }));
+    expect(config).not.toHaveProperty("user");
+    expect(config).not.toHaveProperty("password");
+    expect(() => oracleSession(config)).toThrow(/user is required/);
+  });
+
+  it("keeps credentials that are already in an oracle URL when the fields are empty", () => {
+    const config = oracleConnectionConfig(
+      oracleForm({
+        connectionString: "oracle://reader:test-password@db.example:1521/FREEPDB1",
+        user: "",
+        password: "",
+        ssl: false,
+      }),
+    );
+    expect(oracleSession(config)).toMatchObject({
+      user: "reader",
+      password: "test-password",
+    });
+  });
+});
+
+describe("couchbaseConnectionConfig", () => {
+  it("sends the user, the password, and the bucket with a host URI", () => {
+    const config = couchbaseConnectionConfig(couchbaseForm());
+    expect(config).toEqual({
+      kind: "couchbase",
+      connectionString: COUCHBASE_URI,
+      user: "dash",
+      password: "test-password",
+      bucket: "analytics",
+    });
+    const target = couchbaseTarget(config);
+    expect(target).toMatchObject({
+      user: "dash",
+      password: "test-password",
+      bucket: "analytics",
+      tls: true,
+    });
+    expect(target.connectionString).not.toContain("test-password");
+  });
+
+  it("reports a missing user for a host URI with no credentials", () => {
+    const config = couchbaseConnectionConfig(couchbaseForm({ user: "", password: "" }));
+    expect(config).not.toHaveProperty("user");
+    expect(() => couchbaseTarget(config)).toThrow(/user is required/);
+  });
+
+  it("keeps credentials that are already in the URI when the fields are empty", () => {
+    const config = couchbaseConnectionConfig(
+      couchbaseForm({
+        connectionString: "couchbases://dash:test-password@cb.example.cloud.couchbase.com/analytics",
+        user: "",
+        password: "",
+        bucket: "",
+      }),
+    );
+    expect(couchbaseTarget(config)).toMatchObject({
+      user: "dash",
+      password: "test-password",
+      bucket: "analytics",
+    });
+  });
+});

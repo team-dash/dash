@@ -112,10 +112,11 @@ describe("Datasets list", () => {
     const markup = html(createElement(DatasetList, { datasets: [], renderLink: link }));
     expect(markup).toContain("No datasets yet.");
     expect(markup).not.toContain("<table");
+    expect(markup).not.toContain("dataset-tile-");
   });
 
-  it("lists each dataset with a link, its labels, its sources, and its size", () => {
-    const full = dataset({ rowCount: 1200 });
+  it("shows each dataset as a name-only tile with a link to its details", () => {
+    const full = dataset({ rowCount: 1200, name: "Late-Stage Sales Opportunities with Support SLA Breaches" });
     const partial = dataset({
       id: "ds2",
       name: "Partial tickets",
@@ -127,17 +128,21 @@ describe("Datasets list", () => {
     const markup = html(
       createElement(DatasetList, { datasets: [full, partial], workspaceId: "personal:ada", renderLink: link }),
     );
-    const body = markup.split("<tbody>")[1]?.split("</tbody>")[0] ?? "";
-    expect(body.match(/<tr/g)).toHaveLength(2);
     expect(markup).toContain('href="/datasets?dataset=ds1"');
     expect(markup).toContain('href="/datasets?dataset=ds2"');
-    expect(markup.match(/>merged</g)).toHaveLength(2);
-    expect(markup.match(/>partial</g)).toHaveLength(1);
-    expect(markup.match(/>organization</g)).toHaveLength(1);
-    expect(markup.match(/>shared with you</g)).toHaveLength(1);
-    expect(markup).toContain("Finance warehouse and Support store");
-    expect(markup).toContain(">1,200<");
-    expect(markup).toContain('dateTime="2026-04-01T12:00:00.000Z"');
+    expect(markup).toContain("aspect-square");
+    expect(markup).toContain("line-clamp-4");
+    expect(markup).toContain("break-words");
+    expect(markup).toContain("Late-Stage Sales Opportunities with Support SLA Breaches");
+    expect(markup).toContain("Partial tickets");
+    expect(markup).not.toContain(">merged<");
+    expect(markup).not.toContain(">partial<");
+    expect(markup).not.toContain(">organization<");
+    expect(markup).not.toContain(">shared with you<");
+    expect(markup).not.toContain("Finance warehouse");
+    expect(markup).not.toContain(">1,200<");
+    expect(markup).not.toContain('dateTime="2026-04-01T12:00:00.000Z"');
+    expect(markup).not.toContain("<table");
   });
 });
 

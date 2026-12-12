@@ -44,6 +44,35 @@ describe("couchbaseTarget", () => {
     });
   });
 
+  it("reads the user, the password, and the bucket when the URI has none", () => {
+    const target = couchbaseTarget({
+      kind: "couchbase",
+      connectionString: "couchbases://cb.example.cloud.couchbase.com",
+      user: "dash",
+      password: "test-password",
+      bucket: "analytics",
+    });
+    expect(target.connectionString).toBe("couchbases://cb.example.cloud.couchbase.com:11207");
+    expect(target.connectionString).not.toContain("test-password");
+    expect(target).toMatchObject({
+      user: "dash",
+      password: "test-password",
+      bucket: "analytics",
+      tls: true,
+      scope: "_default",
+    });
+  });
+
+  it("requires a user when the host URI and the fields omit it", () => {
+    expect(() =>
+      couchbaseTarget({
+        kind: "couchbase",
+        connectionString: "couchbases://cb.example.cloud.couchbase.com",
+        bucket: "analytics",
+      }),
+    ).toThrow(/user is required/);
+  });
+
   it("uses TLS and port 11207 for couchbases when the port is omitted", () => {
     const target = couchbaseTarget({
       kind: "couchbase",

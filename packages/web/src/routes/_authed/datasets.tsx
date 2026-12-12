@@ -144,7 +144,7 @@ function DatasetIndex({ list }: { list: UseQueryResult<DatasetRecord[]> }) {
                 <Link
                   to="/datasets"
                   search={(previous) => ({ ...previous, dataset: dataset.id })}
-                  className="hover:underline"
+                  className="block min-w-0 rounded-lg"
                 >
                   {children}
                 </Link>

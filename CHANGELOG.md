@@ -7,13 +7,14 @@ All notable changes to Dash are documented here.
 ### Changed
 
 - A Neo4j relationship query adds `startElementId`, `startLabels`, `endElementId`, and `endLabels` to each row. The relationship properties stay in the row.
-- The Datasets tab lists all the datasets in a table. Each row shows the name, the sources, the row count, the column count, and the date. Select a dataset to open its details page. The `dataset` search value opens the details page, so a dataset link stays valid.
+- The Datasets tab shows each dataset as a square tile. The tile shows the name only. A click or Enter opens the details page. The `dataset` search value opens the same page, so a dataset link stays valid.
 - The details page shows the rows in a full-width table. The table fills the height of the window, and the header stays in view. The page shows 100 rows and has first, previous, next, and last page controls. The schema stays hidden until you click **Show schema**. The details card tells who can see the dataset. A person who can manage the dataset clicks **Change access** to open the access form.
 - The export destination is a workspace setting. Each member of the workspace uses the same destination. The Settings page shows it. The owner of a personal workspace or an organization admin changes it. The Profile page and the Datasets tab no longer show it. `GET` and `PUT /api/workspaces/:id/export-preference` replace `/api/export-preference` and `/api/users/export-preference`. A destination saved for one user before this change is not used.
 - `DATASET_PAGE_SIZE` is now 100. `GET /api/datasets/:id/rows` returns 100 rows when the request has no `limit`.
 
 ### Fixed
 
+- The Add data source form keeps the user field and the password field for a Neo4j URI. The form sends both values with the URI. A URI that already has a user and a password still works. The Oracle form keeps those fields for a connection string. The Couchbase form also keeps the bucket field.
 - `run_merge` saves a row that holds null in a column that the source schema marks as required. Some adapters, such as MongoDB, infer the schema from a sample of rows. The merge result now marks a column nullable when a row holds null in it.
 - The PostgreSQL adapter reports each failed attempt when a host has more than one address and all attempts fail. Before this change, the error message was empty. The connection test showed no reason, and the MCP tools `get_schema` and `query_data` returned an error with no text.
 - The BigQuery client sends a dropped DELETE one more time. The seed writer can then remove a dataset when the emulator closes the socket or stalls the first request.
