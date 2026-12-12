@@ -29,3 +29,37 @@ Some questions need suppliers, components, products, and open orders. The Fernwa
 - A Neo4j source can receive every domain when no earlier kind is configured.
 - Sample data in the test database changes the fixture label list. Remove the sample data before adapter tests, or start the clusters again.
 - The default query limit is 1000. The small seed has 1261 invoices, so an invoice query fills one page.
+
+## Hosted Aura database
+
+The Settings page gives each domain to the first source kind. Postgres and MongoDB take the domains when those sources exist. A seed from Settings writes those sources again. That seed does not fill Neo4j.
+
+Use the Neo4j command for the hosted demo. The command writes every Fernway domain, the commerce graph, and the links between domains. The size is `small`. The as-of date is `2026-11-01`.
+
+The command does not accept arguments. It reads only the Neo4j variables below. It does not connect to Postgres, MongoDB, or the app database.
+
+Create the database and seed it:
+
+1. Create an AuraDB Free instance.
+2. Copy the `neo4j+s` URI, the user, and the password. Do not commit a real password. Write the URI as `neo4j+s://<id>.databases.neo4j.io`.
+3. Open the repository settings on GitHub. Add these Actions secrets: `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`.
+4. Open the Actions tab.
+5. Run the workflow `seed-neo4j-demo` on the `main` branch.
+6. In the demo, add a Neo4j source. Set the name to `Neo4j Demo Corp`. Paste the same `neo4j+s` URI.
+
+You can set `NEO4J_DEMO_DATABASE`. When you omit it, the database name is `neo4j`.
+
+The scheme `neo4j+s` or `bolt+s` turns on TLS. The driver checks the server certificate. Do not use `neo4j+ssc` or `bolt+ssc`.
+
+The workflow `neo4j-demo-keepalive` runs every day. Aura Free pauses an idle database after 72 hours. The workflow runs one read query, so the database stays awake. When the three secrets are absent, the workflow prints a warning and exits with status 0.
+
+Run the same command on your computer:
+
+```bash
+NEO4J_DEMO_URI='neo4j+s://<id>.databases.neo4j.io' \
+NEO4J_DEMO_USER='<user>' \
+NEO4J_DEMO_PASSWORD='<password>' \
+pnpm --filter @dash/seed seed:neo4j-demo
+```
+
+The log shows the host and the row counts. The log does not show the password or a URI that contains credentials.

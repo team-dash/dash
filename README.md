@@ -193,6 +193,19 @@ Do not point a source at the `dash` fixture database. The adapter tests expect o
 
 The Neo4j community image has one database. The adapter fixture uses that database too. The fixture script deletes every node when the container starts. Remove the sample data before you run the adapter tests. The question list is [Neo4j seed questions](docs/neo4j-seed-questions.md). The published answers use size **Small** and as-of `2026-11-01`.
 
+### Hosted Neo4j demo
+
+Settings does not seed Neo4j when Postgres and MongoDB sources exist. Use the Neo4j command. The size is `small`. The as-of date is `2026-11-01`.
+
+```bash
+NEO4J_DEMO_URI='neo4j+s://<id>.databases.neo4j.io' \
+NEO4J_DEMO_USER='<user>' \
+NEO4J_DEMO_PASSWORD='<password>' \
+pnpm --filter @dash/seed seed:neo4j-demo
+```
+
+The workflow `seed-neo4j-demo` runs that command from the Actions tab. The workflow `neo4j-demo-keepalive` runs a read query every day. Add the source in the demo with the name `Neo4j Demo Corp` and the `neo4j+s` URI. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
+
 The run continues in the background. The panel shows each domain and its row count. When the run is complete, the shared **Fernway** workspace has six dashboards: Executive overview, Revenue & billing, Sales pipeline, Product engagement, Marketing performance, and Customer support. **Remove sample data** drops the data that the seeder wrote and deletes those dashboards.
 
 Safety rules:
