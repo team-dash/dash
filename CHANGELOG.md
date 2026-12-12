@@ -35,6 +35,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- A command seeds only the Neo4j demo. The size is small and the as-of date is `2026-11-01`. It reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-neo4j-demo` runs the command, and `neo4j-demo-keepalive` runs a daily read. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
 - A Neo4j demo seed writer in `@dash/seed`. It stores each Fernway table as nodes with the label `<domain>_<table>`. Relationships join rows that share an id. Neo4j also stores a commerce graph. The other writers do not store that graph. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md) and [Neo4j seed questions](docs/neo4j-seed-questions.md).
 - Dataset visibility. The creator or a workspace manager can share a dataset with the entire organization or with specific people. The Datasets tab has an **Access** section. A dataset from a different workspace shows a **shared with you** label. `PATCH /api/datasets/:id` changes the visibility from a browser session. See [ADR 0022](docs/adr/0022-dataset-visibility.md).
 - Dataset export to PostgreSQL, MySQL, MariaDB, BigQuery, Redshift, CockroachDB, MongoDB, or DocumentDB. Other adapters return an explicit reason. The default mode is create. Replace deletes rows only when `confirmReplace` is true. `exportTabularDataset` returns an `ExportReport` for a model tool. A merge result with `schema` and `rows` is valid input. See [ADR 0021](docs/adr/0021-dataset-export.md).

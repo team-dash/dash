@@ -9,6 +9,12 @@ Demo seed data for Dash. This package generates Fernway, Inc., a fictional B2B S
 - `buildDashboards(asOf, resolve)` turns the dashboard specs into Dash widgets for the targets.
 - `createSeedWriter(config)` returns a writer for Postgres, MongoDB, BigQuery, or Neo4j. Each writer refuses a target that it did not create. The Neo4j writer also stores a commerce graph. The other engines do not store that graph. The questions are in [Neo4j seed questions](../../docs/neo4j-seed-questions.md).
 
+## Neo4j demo command
+
+`pnpm --filter @dash/seed seed:neo4j-demo` writes every Fernway domain and the commerce graph to one Neo4j database. The size is `small`. The as-of date is `2026-11-01`.
+
+The command reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. `pnpm --filter @dash/seed neo4j-demo:keepalive` runs one read query. See [ADR 0023](../../docs/adr/0023-neo4j-demo-seed.md).
+
 ## Tests
 
 The generator, plan, and dashboard tests need no services. The writer tests use the Compose clusters:
