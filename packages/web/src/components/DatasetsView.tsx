@@ -53,14 +53,13 @@ function DatasetBadges({ dataset, workspaceId }: { dataset: DatasetRecord; works
   );
 }
 
-/** The table of all the datasets in the workspace. A row opens the details of one dataset. */
+/** A grid of dataset tiles. A tile shows the name only. The link opens the details page. */
 export function DatasetList({
   datasets,
-  workspaceId,
   renderLink,
 }: {
   datasets: readonly DatasetRecord[];
-  /** The selected workspace. A dataset of a different workspace shows a shared label. */
+  /** The selected workspace. A tile does not show it. The details page does. */
   workspaceId?: string;
   /** Makes the link that opens one dataset. The route supplies the router link. */
   renderLink: (dataset: DatasetRecord, children: ReactNode) => ReactNode;
@@ -69,45 +68,17 @@ export function DatasetList({
     return <EmptyState title="No datasets yet.">An import adds a merged dataset to this list.</EmptyState>;
   }
   return (
-    <div className="card table-scroll">
-      <table className="table" aria-label="Datasets">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Sources</th>
-            <th scope="col" className="text-right">
-              Rows
-            </th>
-            <th scope="col" className="text-right">
-              Columns
-            </th>
-            <th scope="col">Created</th>
-          </tr>
-        </thead>
-        <tbody>
-          {datasets.map((dataset) => (
-            <tr key={dataset.id}>
-              <td>
-                <span className="flex flex-wrap items-center gap-2">
-                  {renderLink(dataset, <span className="font-medium">{dataset.name}</span>)}
-                  <DatasetBadges dataset={dataset} workspaceId={workspaceId} />
-                </span>
-                {dataset.provenance.prompt ? (
-                  <span className="mt-0.5 line-clamp-1 block max-w-xl text-[13px] text-muted-foreground">
-                    {dataset.provenance.prompt}
-                  </span>
-                ) : null}
-              </td>
-              <td className="text-[13px] text-muted-foreground">{sourceNames(dataset) ?? "—"}</td>
-              <td className="tabular text-right">{formatCount(dataset.rowCount)}</td>
-              <td className="tabular text-right">{formatCount(dataset.schema.length)}</td>
-              <td className="whitespace-nowrap text-[13px] text-muted-foreground">
-                <time dateTime={dataset.createdAt}>{formatTime(dataset.createdAt)}</time>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+      {datasets.map((dataset) => (
+        <div key={dataset.id} id={`dataset-tile-${dataset.id}`} className="min-w-0">
+          {renderLink(
+            dataset,
+            <span className="card flex aspect-square items-center justify-center overflow-hidden p-3 text-center hover:bg-row-hover">
+              <span className="line-clamp-4 break-words text-sm font-semibold leading-snug">{dataset.name}</span>
+            </span>,
+          )}
+        </div>
+      ))}
     </div>
   );
 }
