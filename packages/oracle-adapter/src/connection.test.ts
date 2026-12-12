@@ -187,6 +187,16 @@ describe("oracleSession", () => {
     }
   });
 
+  it("requires a user when the descriptor has no credentials", () => {
+    expect(() =>
+      oracleSession({
+        kind: "oracle",
+        connectionString:
+          "(description=(address=(protocol=tcps)(host=db.example)(port=1522))(connect_data=(service_name=FREEPDB1)))",
+      }),
+    ).toThrow(/user is required/);
+  });
+
   it("rejects a missing service name and an invalid host", () => {
     expect(() =>
       oracleSession({

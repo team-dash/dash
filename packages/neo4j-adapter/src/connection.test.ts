@@ -23,6 +23,32 @@ describe("resolveNeo4jTarget", () => {
     expect(target.port).toBe(7687);
   });
 
+  it("uses a separate user and password when the URI has none", () => {
+    const target = resolveNeo4jTarget({
+      kind: "neo4j",
+      connectionString: "neo4j+s://example.databases.neo4j.io",
+      user: "neo4j",
+      password: "test-password",
+    });
+    expect(target.uri).toBe("neo4j+s://example.databases.neo4j.io:7687");
+    expect(target.uri).not.toContain("test-password");
+    expect(target.user).toBe("neo4j");
+    expect(target.password).toBe("test-password");
+    expect(target.encrypted).toBe(true);
+    expect(target.database).toBe("neo4j");
+  });
+
+  it("keeps credentials from the URI when the separate fields differ", () => {
+    const target = resolveNeo4jTarget({
+      kind: "neo4j",
+      connectionString: "neo4j+s://reader:test-password@example.databases.neo4j.io",
+      user: "other",
+      password: "other-password",
+    });
+    expect(target.user).toBe("reader");
+    expect(target.password).toBe("test-password");
+  });
+
   it("accepts an encrypted routing URI and a default port", () => {
     const target = resolveNeo4jTarget({
       kind: "neo4j",
