@@ -165,15 +165,17 @@ The numbers agree across sources. Finance MRR equals the subscriptions in the pr
 
 | Domain | Contents | Kinds, in order of preference |
 | --- | --- | --- |
-| Product database | Accounts, users, plans, subscriptions, subscription events | Postgres, BigQuery, MongoDB, Neo4j |
-| Billing | Customers, invoices, charges, refunds, and disputes in the shape of a Stripe export | Postgres, BigQuery, MongoDB, Neo4j |
-| Sales CRM | Sales reps, leads, opportunities, stage history | Postgres, BigQuery, MongoDB, Neo4j |
-| Finance warehouse | GL entries, opex, headcount, MRR movements, SaaS KPIs | BigQuery, Postgres, MongoDB, Neo4j |
-| Product analytics | Raw events, account usage, active users, feature adoption, cohort retention | BigQuery, Postgres, MongoDB, Neo4j |
-| Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, MongoDB, Neo4j |
-| Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, BigQuery, Neo4j |
+| Product database | Accounts, users, plans, subscriptions, subscription events | Postgres, Oracle, BigQuery, MongoDB, Neo4j |
+| Billing | Customers, invoices, charges, refunds, and disputes in the shape of a Stripe export | Postgres, Oracle, BigQuery, MongoDB, Neo4j |
+| Sales CRM | Sales reps, leads, opportunities, stage history | Postgres, Oracle, BigQuery, MongoDB, Neo4j |
+| Finance warehouse | GL entries, opex, headcount, MRR movements, SaaS KPIs | BigQuery, Postgres, Oracle, MongoDB, Neo4j |
+| Product analytics | Raw events, account usage, active users, feature adoption, cohort retention | BigQuery, Postgres, Oracle, MongoDB, Neo4j |
+| Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, Oracle, MongoDB, Neo4j |
+| Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, Oracle, BigQuery, Neo4j |
 
 Each domain goes to the oldest source of the first kind on its list. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
+
+An Oracle source receives one table `fernway_<domain>_<table>` for each Fernway table. The table is in the connected schema. Dash queries that name with no schema prefix.
 
 A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Dash reads a label as `node.<label>` and a relationship as `relationship.<type>`. A relationship row includes the start node and the end node. For a path or a group, pass read-only Cypher in `statement`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
 
@@ -206,6 +208,26 @@ pnpm --filter @dash/seed seed:neo4j-demo
 
 The workflow `seed-neo4j-demo` runs that command from the Actions tab. The workflow `neo4j-demo-keepalive` runs a read query every day. Add the source in the demo with the name `Neo4j Demo Corp` and the `neo4j+s` URI. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
 
+### Hosted Oracle demo
+
+Settings gives Oracle a domain only when no earlier kind is configured. Use the Oracle command for the hosted demo. The size is `small`. The as-of date is `2026-11-01`. The database region for this demo is `us-sanjose-1`. The command does not store the region.
+
+```bash
+ORACLE_DEMO_HOST='<host>' \
+ORACLE_DEMO_SERVICE_NAME='<service>' \
+ORACLE_DEMO_USER='ADMIN' \
+ORACLE_DEMO_PASSWORD='<password>' \
+ORACLE_DEMO_WALLET_PEM='<pem>' \
+ORACLE_DEMO_WALLET_PASSWORD='<wallet password>' \
+pnpm --filter @dash/seed seed:oracle-demo
+```
+
+The workflow `seed-oracle-demo` runs that command from the Actions tab. Run it on the `main` branch. Add these Actions secrets: `ORACLE_DEMO_HOST`, `ORACLE_DEMO_SERVICE_NAME`, `ORACLE_DEMO_USER`, `ORACLE_DEMO_PASSWORD`, `ORACLE_DEMO_WALLET_PEM`, and `ORACLE_DEMO_WALLET_PASSWORD`.
+
+Set the user to `ADMIN`. `ORACLE_DEMO_WALLET_PEM` is the text of `ewallet.pem`. You can set `ORACLE_DEMO_PORT`. When you omit it, the port is `1522`.
+
+In Dash, add an Oracle source. Set the name to `Oracle Demo Corp`. Set the host, the port `1522`, and the service name. Set the user to `ADMIN`. Turn TLS on. Paste `ewallet.pem` and the wallet password. Query `fernway_app_accounts` for the account table. See [ADR 0024](docs/adr/0024-oracle-demo-seed.md).
+
 The run continues in the background. The panel shows each domain and its row count. When the run is complete, the shared **Fernway** workspace has six dashboards: Executive overview, Revenue & billing, Sales pipeline, Product engagement, Marketing performance, and Customer support. **Remove sample data** drops the data that the seeder wrote and deletes those dashboards.
 
 Safety rules:
@@ -213,7 +235,7 @@ Safety rules:
 - The feature is off unless `DEMO_ENVIRONMENT=true`. `demo.dash.io` sets this value. The flag works in production.
 - A seed run skips a data source when its database is not available. The run writes the other sources. BigQuery is one example.
 - Only an administrator with a browser session can start a run. API tokens and MCP cannot.
-- Dash writes only to `fernway_*` schemas and datasets, and to the MongoDB collections that its manifest records. A Neo4j source receives labels `<domain>_<table>` and `commerce_*`. Each target holds a `dash_seed_manifest` record.
+- Dash writes only to `fernway_*` schemas and datasets, and to the MongoDB collections that its manifest records. A Neo4j source receives labels `<domain>_<table>` and `commerce_*`. An Oracle source receives tables `fernway_<domain>_<table>` in the connected schema. Each target holds a `dash_seed_manifest` record.
 - Dash refuses a target that exists without that manifest. It examines every target before the first write.
 - Dash replaces and drops only the tables that the manifest lists. It keeps any other table in a seeded schema or dataset, and it drops a schema or dataset only when it is empty.
 - Dash refuses a MongoDB source that points at the Dash app database.
@@ -277,7 +299,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Sortable and filterable tables (TanStack Table)
 - [x] Data sources page (admin): add and remove sources (Postgres, MySQL, MariaDB, CockroachDB, IBM Db2, SAP HANA, Snowflake, MongoDB, Amazon DocumentDB, BigQuery, Databricks SQL, Redshift, Stripe, OpenSearch, Couchbase, Neo4j, Cassandra)
 - [x] MCP merge tools: describe sources, propose a merge, run it after confirmation, and export the dataset
-- [x] Demo seed: the Fernway sample company in Postgres, MongoDB, BigQuery, and Neo4j sources (`DEMO_ENVIRONMENT`). Neo4j also stores a commerce graph.
+- [x] Demo seed: the Fernway sample company in Postgres, MongoDB, BigQuery, Neo4j, and Oracle sources (`DEMO_ENVIRONMENT`). Neo4j also stores a commerce graph.
 - [ ] Real-time multi-user dashboard collaboration
 - [x] Light, Dark, and System appearance, selected in the account panel
 

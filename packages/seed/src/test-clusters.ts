@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { BigQueryConnectionConfig, MongoConnectionConfig, Neo4jConnectionConfig, PostgresConnectionConfig } from "@dash/core";
+import type { BigQueryConnectionConfig, MongoConnectionConfig, Neo4jConnectionConfig, OracleConnectionConfig, PostgresConnectionConfig } from "@dash/core";
 
 /** Cluster settings for writer tests. The defaults match docker-compose.test.yml. */
 
@@ -46,6 +46,19 @@ export function neo4jConfig(): Neo4jConnectionConfig {
     database: process.env.DASH_TEST_NEO4J_DATABASE ?? "neo4j",
     user: process.env.DASH_TEST_NEO4J_USER ?? "neo4j",
     password: process.env.DASH_TEST_NEO4J_PASSWORD ?? "dash",
+  };
+}
+
+/** Seed tests use the `fernway` user so they do not change the `dash` fixture tables. */
+export function oracleSeedConfig(): OracleConnectionConfig {
+  return {
+    kind: "oracle",
+    host: process.env.DASH_TEST_ORACLE_HOST ?? "127.0.0.1",
+    port: port("DASH_TEST_ORACLE_PORT", 15219),
+    database: process.env.DASH_TEST_ORACLE_DATABASE ?? "FREEPDB1",
+    user: process.env.DASH_TEST_ORACLE_SEED_USER ?? "fernway",
+    password: process.env.DASH_TEST_ORACLE_SEED_PASSWORD ?? "Dash_test1",
+    ssl: false,
   };
 }
 
