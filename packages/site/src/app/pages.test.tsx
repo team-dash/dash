@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { SiteFooter } from "~/components/site-footer";
 import { SiteHeader } from "~/components/site-header";
 import { accountPaths, contactHref, site, sitePaths } from "~/lib/site";
-import LoginPage, { metadata as loginMetadata } from "./login/page";
+import LoginPage, { dynamic as loginDynamic, metadata as loginMetadata } from "./login/page";
 import NotFound from "./not-found";
 import OpenSourcePage, { metadata as openSourceMetadata } from "./open-source/page";
 import HomePage, { metadata as homeMetadata } from "./page";
@@ -94,6 +94,10 @@ describe.each([...rendered.keys()])("page %s", (key) => {
   test("the page has exactly one h1", () => {
     expect(html.match(/<h1[\s>]/g) ?? []).toHaveLength(1);
   });
+});
+
+test("the sign-in page reads AUTH_PASSWORDLESS for each request", () => {
+  expect(loginDynamic).toBe("force-dynamic");
 });
 
 test.each([...accountPaths])("search engines do not index the account page %s", (path) => {

@@ -2,21 +2,40 @@ import { mongoUriDisablesTlsVerification } from "@dash/core";
 import { CONTAINER_PORT } from "./container-env.ts";
 import { type ContainerStop, type LogLine, containerStopLog } from "./logs.ts";
 
+function trimmed(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  return text ? text : undefined;
+}
+
 /**
  * Environment passed into the website container on start.
- * `DASH_CLOUD_MONGODB_URI` is a Worker secret. The marketing pages work without it,
+ * Each value is a Worker secret. The marketing pages work without them,
  * so a missing secret does not block the request.
  */
-export function siteContainerEnv(env: { DASH_CLOUD_MONGODB_URI?: string }): Record<string, string> {
-  const mongoUri = env.DASH_CLOUD_MONGODB_URI?.trim();
+export function siteContainerEnv(env: {
+  DASH_CLOUD_MONGODB_URI?: string;
+  RESEND_API_KEY?: string;
+  AUTH_EMAIL_FROM?: string;
+  AUTH_PASSWORDLESS?: string;
+  BETTER_AUTH_SECRET?: string;
+}): Record<string, string> {
+  const mongoUri = trimmed(env.DASH_CLOUD_MONGODB_URI);
   if (mongoUri && mongoUriDisablesTlsVerification(mongoUri)) {
     throw new Error("DASH_CLOUD_MONGODB_URI cannot disable TLS verification");
   }
+  const resendKey = trimmed(env.RESEND_API_KEY);
+  const emailFrom = trimmed(env.AUTH_EMAIL_FROM);
+  const authSecret = trimmed(env.BETTER_AUTH_SECRET);
+  const passwordless = trimmed(env.AUTH_PASSWORDLESS)?.toLowerCase() === "true";
   return {
     NODE_ENV: "production",
     HOSTNAME: "0.0.0.0",
     PORT: String(CONTAINER_PORT),
     ...(mongoUri ? { DASH_CLOUD_MONGODB_URI: mongoUri } : {}),
+    ...(resendKey ? { RESEND_API_KEY: resendKey } : {}),
+    ...(emailFrom ? { AUTH_EMAIL_FROM: emailFrom } : {}),
+    ...(authSecret ? { BETTER_AUTH_SECRET: authSecret } : {}),
+    ...(passwordless ? { AUTH_PASSWORDLESS: "true" } : {}),
   };
 }
 

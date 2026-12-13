@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Dash Cloud can send a sign-in link and a code. The flag `AUTH_PASSWORDLESS` turns this on. Better Auth checks the link and the code. Resend sends one email. Password sign-in stays. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 - Settings can seed a MySQL source with the Fernway sample. Each domain is a database named `fernway_<domain>`. The table `dash_seed_manifest` is in that database. The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
 - Sample company data has a Target data source list. All sources keeps the current plan. One source receives every domain. Remove sample data drops only that source. All sources drops every seeded source.
 - A Neo4j seed node has the property `_dash_seed`. A second run deletes only those nodes and their relationships. The label stays `<domain>_<table>`. Dash still reads `node.<domain>_<table>`. The writer opens the driver with `createNeo4jDriver`.
