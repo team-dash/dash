@@ -6,6 +6,10 @@ Structured queries compile to parameterized SQL (`:p0` binds). The compiler fold
 
 The driver runs in Thin mode. The adapter parses connection strings in-process and rebuilds an Easy Connect string or a SID descriptor from the host, port, service name, and TLS flag. Oracle Cloud hosts require TLS and server-name verification, and a cloud host with no port uses 1522. `ssl_server_dn_match=yes` enables TLS. A `DATE` value is a `YYYY-MM-DD` string. `BLOB` values are returned as bytes, and `BFILE` values are read before the connection closes. Use an `oracle://` URL, a `jdbc:oracle:thin:` URL, an Easy Connect string, or a connect descriptor.
 
+Mutual TLS uses a wallet. Set `walletPem` to the text of `ewallet.pem`. Set `walletPassword` when the wallet has a password. Download the wallet from the Autonomous Database console. Dash stores both values with the other secrets. The API summary shows only that a wallet is set.
+
+Dash keeps the PEM text in memory. node-oracledb Thin mode reads that text from `walletContent`. A wallet uses TLS. When the config omits the port, the port is 1522. One-way TLS keeps the current host rules.
+
 An unqualified table is resolved in the connected user's schema. `schema.table` selects another schema the user can read.
 
 ## Tests

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUser } from "../auth.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
-import { createDataSource, deleteDataSource, listDataSources } from "./data-sources.ts";
+import {
+  createDataSource,
+  deleteDataSource,
+  getDataSourceConfig,
+  listDataSources,
+} from "./data-sources.ts";
 
 describe("data source records", () => {
   beforeEach(async () => {
@@ -557,6 +562,7 @@ describe("data source records", () => {
       user: "reader",
       ssl: true,
       cloud: true,
+      wallet: false,
     });
     expect(JSON.stringify(created.summary)).not.toContain("super-secret");
 
@@ -575,8 +581,49 @@ describe("data source records", () => {
       user: "",
       ssl: false,
       cloud: false,
+      wallet: false,
     });
     expect(JSON.stringify(malformed.summary)).not.toContain("super-secret");
+  });
+
+  it("stores an Oracle wallet and omits it from the summary", async () => {
+    const walletPem = [
+      "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+      "bm90LWEtcmVhbC13YWxsZXQ=",
+      "-----END ENCRYPTED PRIVATE KEY-----",
+      "-----BEGIN CERTIFICATE-----",
+      "Q0VSVElGSUNBVEVCT0RZ",
+      "-----END CERTIFICATE-----",
+    ].join("\n");
+    const admin = await createUser({
+      email: "oracle-wallet-admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const created = await createDataSource({
+      name: "Autonomous DB wallet",
+      description: "mTLS",
+      config: {
+        kind: "oracle",
+        host: "db.adb.us-ashburn-1.oraclecloud.com",
+        database: "db_high.adb.oraclecloud.com",
+        user: "reader",
+        password: "super-secret",
+        walletPem,
+        walletPassword: "wallet-pass-marker",
+      },
+      createdBy: admin.id,
+    });
+    expect(created.summary).toMatchObject({ wallet: true, ssl: true, port: 1522 });
+    const listed = JSON.stringify(await listDataSources());
+    expect(listed).not.toContain("bm90LWEtcmVhbC13YWxsZXQ=");
+    expect(listed).not.toContain("wallet-pass-marker");
+    expect(listed).not.toContain("super-secret");
+    expect(listed).not.toContain("BEGIN CERTIFICATE");
+    expect(listed).not.toContain("PRIVATE KEY");
+    const stored = await getDataSourceConfig(created.id);
+    expect(stored).toMatchObject({ walletPem, walletPassword: "wallet-pass-marker" });
   });
 
   it("summarizes a Databricks SQL source without the token", async () => {

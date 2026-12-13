@@ -26,6 +26,7 @@ const SESSION_SQL =
 
 type ColumnKind = "date" | "number";
 
+/** Build Thin mode pool settings. A wallet is the PEM text in walletContent. */
 export function oracleDriverConfig(session: OracleSession): oracledb.PoolAttributes {
   return {
     user: session.user,
@@ -37,6 +38,8 @@ export function oracleDriverConfig(session: OracleSession): oracledb.PoolAttribu
     poolTimeout: 30,
     connectTimeout: 10,
     stmtCacheSize: 0,
+    ...(session.walletPem ? { walletContent: session.walletPem } : {}),
+    ...(session.walletPassword ? { walletPassword: session.walletPassword } : {}),
   };
 }
 
@@ -111,12 +114,59 @@ function normalizeCell(value: unknown, kind: ColumnKind | undefined): unknown {
   return value;
 }
 
-function scrub(error: unknown, secret: string): Error {
-  const message = error instanceof Error ? error.message : "Connection failed";
-  if (secret.length >= 3 && message.includes(secret)) {
-    return new Error(message.split(secret).join("***"));
+function scrubText(text: string, secrets: readonly string[]): string {
+  const ordered = secrets
+    .filter((secret) => secret.length >= 3)
+    .sort((left, right) => right.length - left.length);
+  let next = text;
+  for (const secret of ordered) {
+    if (next.includes(secret)) {
+      next = next.split(secret).join("***");
+    }
   }
-  return error instanceof Error ? error : new Error(message);
+  return next;
+}
+
+function walletBodies(pem: string): string[] {
+  const bodies: string[] = [];
+  const pattern = /-----BEGIN [A-Z0-9 ]+-----([\s\S]*?)-----END [A-Z0-9 ]+-----/g;
+  for (const match of pem.matchAll(pattern)) {
+    const body = (match[1] ?? "").replace(/\s+/g, "");
+    if (body.length >= 8) {
+      bodies.push(body);
+    }
+  }
+  return bodies;
+}
+
+function poolSecrets(attributes: oracledb.PoolAttributes): string[] {
+  const secrets = [attributes.password ?? ""];
+  if (attributes.walletPassword) {
+    secrets.push(attributes.walletPassword);
+  }
+  if (attributes.walletContent) {
+    secrets.push(attributes.walletContent);
+    secrets.push(attributes.walletContent.replace(/\s+/g, ""));
+    secrets.push(...walletBodies(attributes.walletContent));
+  }
+  return secrets;
+}
+
+function causeText(cause: unknown): string {
+  if (cause instanceof Error) {
+    return cause.message;
+  }
+  return typeof cause === "string" ? cause : "";
+}
+
+function scrub(error: unknown, secrets: readonly string[]): Error {
+  const original = error instanceof Error ? error.message : "Connection failed";
+  const message = scrubText(original, secrets);
+  const cause = error instanceof Error ? causeText(error.cause) : "";
+  if (message === original && scrubText(cause, secrets) === cause && error instanceof Error) {
+    return error;
+  }
+  return new Error(message);
 }
 
 function readLob(value: unknown): Promise<Buffer | string | null> {
@@ -132,7 +182,7 @@ function readLob(value: unknown): Promise<Buffer | string | null> {
 function wrapPool(attributes: oracledb.PoolAttributes): SqlClient {
   let pool: Promise<oracledb.Pool> | undefined;
   let closed = false;
-  const secret = attributes.password ?? "";
+  const secrets = poolSecrets(attributes);
   const open = () => {
     if (closed) {
       throw new Error("Oracle connection is closed");
@@ -194,7 +244,7 @@ function wrapPool(attributes: oracledb.PoolAttributes): SqlClient {
         const fields = (result.metaData ?? []).map((field) => ({ name: field.name }));
         return { rows, fields };
       } catch (error) {
-        throw scrub(error, secret);
+        throw scrub(error, secrets);
       } finally {
         await connection?.close().catch(() => undefined);
       }

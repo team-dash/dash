@@ -1,4 +1,9 @@
-import { QueryValidationError, type OracleConnectionConfig } from "@dash/core";
+import {
+  ORACLE_WALLET_PASSWORD_MAX,
+  ORACLE_WALLET_PEM_MAX,
+  QueryValidationError,
+  type OracleConnectionConfig,
+} from "@dash/core";
 
 export const ORACLE_DEFAULT_PORT = 1521;
 const ORACLE_CLOUD_PORT = 1522;
@@ -56,6 +61,10 @@ export interface OracleSession {
   ssl: boolean;
   cloud: boolean;
   connectString: string;
+  /** PEM text from ewallet.pem. Present only when the config has a wallet. */
+  walletPem?: string;
+  /** Password for the wallet. Present only when the config has one. */
+  walletPassword?: string;
 }
 
 interface ParsedOracle {
@@ -139,6 +148,77 @@ function assertUser(value: string): string {
 function assertPassword(value: string): string {
   if (!value || value.length > PASSWORD_MAX) {
     throw new QueryValidationError("Invalid Oracle password");
+  }
+  return value;
+}
+
+const WALLET_LABELS = new Set([
+  "PKCS12",
+  "CERTIFICATE",
+  "PUBLIC KEY",
+  "PRIVATE KEY",
+  "RSA PRIVATE KEY",
+  "DSA PRIVATE KEY",
+  "EC PRIVATE KEY",
+  "ENCRYPTED PRIVATE KEY",
+]);
+
+const WALLET_FOOTERS = [
+  "-----END PKCS12-----",
+  "-----END CERTIFICATE-----",
+  "-----END PUBLIC KEY-----",
+  "-----END PRIVATE KEY-----",
+  "-----END RSA PRIVATE KEY-----",
+  "-----END DSA PRIVATE KEY-----",
+  "-----END EC PRIVATE KEY-----",
+  "-----END ENCRYPTED PRIVATE KEY-----",
+];
+
+function assertOracleWallet(value: string): string {
+  const pem = value.trim();
+  if (
+    pem.length === 0 ||
+    pem.length > ORACLE_WALLET_PEM_MAX ||
+    /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(pem) ||
+    !WALLET_FOOTERS.some((footer) => pem.endsWith(footer))
+  ) {
+    throw new QueryValidationError("Invalid Oracle wallet");
+  }
+  let cursor = 0;
+  let blocks = 0;
+  while (cursor < pem.length) {
+    const begin = pem.indexOf("-----BEGIN ", cursor);
+    if (begin === -1) {
+      break;
+    }
+    const labelStart = begin + "-----BEGIN ".length;
+    const labelEnd = pem.indexOf("-----", labelStart);
+    if (labelEnd === -1) {
+      throw new QueryValidationError("Invalid Oracle wallet");
+    }
+    const label = pem.slice(labelStart, labelEnd);
+    const endMark = `-----END ${label}-----`;
+    const bodyStart = labelEnd + "-----".length;
+    const end = pem.indexOf(endMark, bodyStart);
+    if (!WALLET_LABELS.has(label) || end === -1) {
+      throw new QueryValidationError("Invalid Oracle wallet");
+    }
+    const body = pem.slice(bodyStart, end).replace(/\s/g, "");
+    if (body.length < 4 || body.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) {
+      throw new QueryValidationError("Invalid Oracle wallet");
+    }
+    blocks += 1;
+    cursor = end + endMark.length;
+  }
+  if (blocks === 0) {
+    throw new QueryValidationError("Invalid Oracle wallet");
+  }
+  return pem;
+}
+
+function assertWalletPassword(value: string): string {
+  if (value.length > ORACLE_WALLET_PASSWORD_MAX) {
+    throw new QueryValidationError("Invalid Oracle wallet password");
   }
   return value;
 }
@@ -552,10 +632,15 @@ export function parseOracleConnectionString(connectionString: string): ParsedOra
   throw new QueryValidationError("Oracle connection string must use the oracle:// scheme");
 }
 
-function resolveSsl(explicit: boolean | undefined, parsed: boolean | undefined, cloud: boolean): boolean {
-  const value = explicit ?? parsed ?? cloud;
-  if (cloud && !value) {
-    throw new QueryValidationError("Oracle Cloud requires TLS");
+function resolveSsl(
+  explicit: boolean | undefined,
+  parsed: boolean | undefined,
+  required: boolean,
+  reason: string,
+): boolean {
+  const value = explicit ?? parsed ?? required;
+  if (required && !value) {
+    throw new QueryValidationError(reason);
   }
   return value;
 }
@@ -612,11 +697,24 @@ export function oracleSession(config: OracleConnectionConfig): OracleSession {
   if (!passwordText) {
     throw new QueryValidationError("Oracle password is required");
   }
-  const ssl = resolveSsl(config.ssl, parsed?.ssl, cloud);
-  const port =
-    config.port !== undefined
-      ? assertPort(config.port)
-      : (parsed?.port ?? (cloud ? ORACLE_CLOUD_PORT : ORACLE_DEFAULT_PORT));
+  const walletSource = textField(config.walletPem)?.trim() ?? "";
+  const walletPem = walletSource ? assertOracleWallet(walletSource) : undefined;
+  const walletPasswordSource = textField(config.walletPassword);
+  const walletPassword = walletPasswordSource
+    ? assertWalletPassword(walletPasswordSource)
+    : undefined;
+  if (walletPassword !== undefined && walletPem === undefined) {
+    throw new QueryValidationError("Oracle wallet password requires a wallet");
+  }
+  const ssl = resolveSsl(
+    config.ssl,
+    parsed?.ssl,
+    cloud || walletPem !== undefined,
+    cloud ? "Oracle Cloud requires TLS" : "Oracle wallet requires TLS",
+  );
+  const defaultPort =
+    cloud || walletPem !== undefined ? ORACLE_CLOUD_PORT : ORACLE_DEFAULT_PORT;
+  const port = config.port !== undefined ? assertPort(config.port) : (parsed?.port ?? defaultPort);
   const session: OracleSession = {
     host,
     port,
@@ -625,6 +723,8 @@ export function oracleSession(config: OracleConnectionConfig): OracleSession {
     ssl,
     cloud,
     connectString: "",
+    ...(walletPem ? { walletPem } : {}),
+    ...(walletPassword ? { walletPassword } : {}),
   };
   if (service) {
     session.service = service;
@@ -648,6 +748,7 @@ export function oraclePublicSummary(
       user: session.user,
       ssl: session.ssl,
       cloud: session.cloud,
+      wallet: Boolean(session.walletPem),
     };
   } catch {
     return {
@@ -656,6 +757,7 @@ export function oraclePublicSummary(
       user: "",
       ssl: false,
       cloud: false,
+      wallet: Boolean(config.walletPem?.trim()),
     };
   }
 }

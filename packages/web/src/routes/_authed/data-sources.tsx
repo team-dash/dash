@@ -193,6 +193,8 @@ const emptyForm = {
   database: "",
   user: "postgres",
   password: "",
+  walletPem: "",
+  walletPassword: "",
   ssl: false,
   encryption: false,
   tls: false,
@@ -779,6 +781,8 @@ function DataSourcesPage() {
                     accessKeyId: "",
                     secretAccessKey: "",
                     sessionToken: "",
+                    walletPem: "",
+                    walletPassword: "",
                     authSource: form.authSource || "admin",
                     localDataCenter:
                       kind === "cassandra" ? form.localDataCenter || "datacenter1" : form.localDataCenter,

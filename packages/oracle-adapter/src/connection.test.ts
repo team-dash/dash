@@ -1,5 +1,20 @@
+import { ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import { describe, expect, it } from "vitest";
-import { isOracleCloudHost, oracleSession } from "./connection.ts";
+import { isOracleCloudHost, oraclePublicSummary, oracleSession } from "./connection.ts";
+
+const WALLET_BODY = "bm90LWEtcmVhbC13YWxsZXQ=";
+const WALLET_PASSWORD = "wallet-pass-marker";
+
+function walletPem(): string {
+  return [
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+    WALLET_BODY,
+    "-----END ENCRYPTED PRIVATE KEY-----",
+    "-----BEGIN CERTIFICATE-----",
+    "Q0VSVElGSUNBVEVCT0RZ",
+    "-----END CERTIFICATE-----",
+  ].join("\n");
+}
 
 const CLOUD = "db.adb.us-ashburn-1.oraclecloud.com";
 const SERVICE = "db_high.adb.oraclecloud.com";
@@ -220,5 +235,211 @@ describe("oracleSession", () => {
   it("recognizes Oracle Cloud hosts", () => {
     expect(isOracleCloudHost(CLOUD)).toBe(true);
     expect(isOracleCloudHost("db.internal")).toBe(false);
+  });
+
+  it("uses TCPS and port 1522 when a wallet omits the port", () => {
+    const host = oracleSession({
+      kind: "oracle",
+      host: "db.internal",
+      database: "FREEPDB1",
+      user: "reader",
+      password: "s3cret",
+      walletPem: walletPem(),
+      walletPassword: WALLET_PASSWORD,
+    });
+    expect(host).toMatchObject({
+      port: 1522,
+      ssl: true,
+      cloud: false,
+      walletPassword: WALLET_PASSWORD,
+    });
+    expect(host.connectString).toBe(
+      "tcps://db.internal:1522/FREEPDB1?ssl_server_dn_match=yes",
+    );
+    expect(host.connectString).not.toContain(WALLET_BODY);
+    expect(host.connectString).not.toContain(WALLET_PASSWORD);
+
+    const uri = oracleSession({
+      kind: "oracle",
+      connectionString: "oracle://reader:s3cret@10.0.0.8/APP",
+      walletPem: walletPem(),
+    });
+    expect(uri.port).toBe(1522);
+    expect(uri.ssl).toBe(true);
+    expect(uri.walletPassword).toBeUndefined();
+    expect(uri.connectString).toBe("tcps://10.0.0.8:1522/APP?ssl_server_dn_match=yes");
+
+    const pkcs12 = oracleSession({
+      kind: "oracle",
+      host: "db.internal",
+      database: "FREEPDB1",
+      user: "reader",
+      password: "s3cret",
+      walletPem: `-----BEGIN PKCS12-----\n${WALLET_BODY}\n-----END PKCS12-----`,
+    });
+    expect(pkcs12.ssl).toBe(true);
+    expect(pkcs12.port).toBe(1522);
+    expect(pkcs12.connectString).not.toContain(WALLET_BODY);
+  });
+
+  it("keeps an explicit port and still uses TCPS for a wallet", () => {
+    const session = oracleSession({
+      kind: "oracle",
+      connectionString: "oracle://reader:s3cret@db.internal:2484/FREEPDB1",
+      walletPem: `Bag Attributes\n${walletPem()}`,
+      walletPassword: WALLET_PASSWORD,
+    });
+    expect(session.port).toBe(2484);
+    expect(session.connectString).toBe(
+      "tcps://db.internal:2484/FREEPDB1?ssl_server_dn_match=yes",
+    );
+    expect(session.walletPem).toContain("-----BEGIN CERTIFICATE-----");
+  });
+
+  it("keeps one-way TLS when the config has no wallet", () => {
+    const session = oracleSession({
+      kind: "oracle",
+      host: "db.internal",
+      port: 1521,
+      database: "FREEPDB1",
+      user: "reader",
+      password: "s3cret",
+      ssl: true,
+    });
+    expect(session.ssl).toBe(true);
+    expect(session.port).toBe(1521);
+    expect(session.walletPem).toBeUndefined();
+    expect(session.connectString).toBe(
+      "tcps://db.internal:1521/FREEPDB1?ssl_server_dn_match=yes",
+    );
+  });
+
+  it("rejects a wallet that is not PEM and keeps the text out of the error", () => {
+    const marker = `not-a-wallet-${WALLET_BODY}`;
+    expect(() =>
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPem: marker,
+        walletPassword: WALLET_PASSWORD,
+      }),
+    ).toThrow(/Invalid Oracle wallet/);
+    try {
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPem: marker,
+      });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(WALLET_BODY);
+      expect((error as Error).message).not.toContain("s3cret");
+    }
+    expect(() =>
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPem: `${"A".repeat(ORACLE_WALLET_PEM_MAX)}:${WALLET_BODY}`,
+      }),
+    ).toThrow(/Invalid Oracle wallet/);
+    const nulWallet = walletPem().replace("-----BEGIN", "-----\u0000BEGIN");
+    expect(() =>
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPem: nulWallet,
+      }),
+    ).toThrow(/Invalid Oracle wallet/);
+    try {
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPem: nulWallet,
+      });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(WALLET_BODY);
+    }
+    expect(() =>
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPassword: WALLET_PASSWORD,
+      }),
+    ).toThrow(/requires a wallet/);
+    try {
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        walletPassword: WALLET_PASSWORD,
+      });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(WALLET_PASSWORD);
+    }
+  });
+
+  it("rejects TLS off for a wallet and omits the wallet from the summary", () => {
+    expect(() =>
+      oracleSession({
+        kind: "oracle",
+        host: "db.internal",
+        database: "FREEPDB1",
+        user: "reader",
+        password: "s3cret",
+        ssl: false,
+        walletPem: walletPem(),
+      }),
+    ).toThrow(/wallet requires TLS/);
+
+    const summary = oraclePublicSummary({
+      kind: "oracle",
+      host: "db.internal",
+      database: "FREEPDB1",
+      user: "reader",
+      password: "s3cret",
+      walletPem: walletPem(),
+      walletPassword: WALLET_PASSWORD,
+    });
+    expect(summary).toMatchObject({
+      host: "db.internal",
+      port: 1522,
+      ssl: true,
+      wallet: true,
+    });
+    const text = JSON.stringify(summary);
+    expect(text).not.toContain(WALLET_BODY);
+    expect(text).not.toContain(WALLET_PASSWORD);
+    expect(text).not.toContain("s3cret");
+    expect(text).not.toContain("BEGIN");
+
+    const rejected = oraclePublicSummary({
+      kind: "oracle",
+      connectionString: "postgres://reader:s3cret@localhost/dash",
+      walletPem: `not-a-wallet-${WALLET_BODY}`,
+      walletPassword: WALLET_PASSWORD,
+    });
+    expect(rejected.wallet).toBe(true);
+    expect(JSON.stringify(rejected)).not.toContain(WALLET_BODY);
+    expect(JSON.stringify(rejected)).not.toContain(WALLET_PASSWORD);
+    expect(JSON.stringify(rejected)).not.toContain("s3cret");
   });
 });

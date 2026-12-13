@@ -1,7 +1,11 @@
-import type {
-  CouchbaseFormInput,
-  Neo4jFormInput,
-  OracleFormInput,
+import { useState } from "react";
+import { ORACLE_WALLET_PEM_MAX } from "@dash/core";
+import {
+  oracleHostPatch,
+  oracleWalletPatch,
+  type CouchbaseFormInput,
+  type Neo4jFormInput,
+  type OracleFormInput,
 } from "~/lib/data-source-config";
 import { Field, TextArea, TextInput } from "~/components/ui";
 
@@ -90,13 +94,6 @@ export function ConnectionModeToggle({
     <button type="button" className="link" onClick={() => onChange(!usingUri)}>
       {usingUri ? "Enter fields instead" : "Paste a connection URI instead"}
     </button>
-  );
-}
-
-function oracleCloudHost(host: string): boolean {
-  const normalized = host.trim().toLowerCase().replace(/\.$/, "");
-  return [".oraclecloud.com", ".oraclegovcloud.com", ".oraclegovcloud.uk"].some((suffix) =>
-    normalized.endsWith(suffix),
   );
 }
 
@@ -222,6 +219,8 @@ export function OracleConnectionFields({
   form: OracleFormInput;
   onChange: (patch: Partial<OracleFormInput>) => void;
 }) {
+  const [fileError, setFileError] = useState<string | null>(null);
+  const walletSet = form.walletPem.trim().length > 0;
   return (
     <>
       {form.useConnectionString ? (
@@ -241,21 +240,7 @@ export function OracleConnectionFields({
           <Field label="Host">
             <TextInput
               value={form.host}
-              onChange={(event) => {
-                const host = event.target.value;
-                const cloud = oracleCloudHost(host);
-                onChange({
-                  host,
-                  port: cloud
-                    ? form.port === "1521" || form.port === ""
-                      ? "1522"
-                      : form.port
-                    : form.port === "1522"
-                      ? "1521"
-                      : form.port,
-                  ssl: cloud ? true : form.ssl,
-                });
-              }}
+              onChange={(event) => onChange(oracleHostPatch(form, event.target.value))}
               required
             />
           </Field>
@@ -297,21 +282,84 @@ export function OracleConnectionFields({
           to keep a user and a password that are already in the string.
         </p>
       ) : null}
+      <Field
+        label="Wallet file"
+        hint="Download the wallet from the Autonomous Database console. Use ewallet.pem."
+      >
+        <input
+          type="file"
+          accept=".pem,text/plain"
+          className="block w-full text-[13px]"
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = "";
+            if (!file) {
+              return;
+            }
+            if (file.size > ORACLE_WALLET_PEM_MAX) {
+              setFileError("The wallet file is too large.");
+              return;
+            }
+            void file.text().then(
+              (text) => {
+                setFileError(null);
+                onChange(oracleWalletPatch(form, text));
+              },
+              () => {
+                setFileError("The wallet file could not be read.");
+              },
+            );
+          }}
+        />
+      </Field>
+      <Field label="Wallet PEM">
+        <TextArea
+          value={form.walletPem}
+          onChange={(event) => {
+            setFileError(null);
+            onChange(oracleWalletPatch(form, event.target.value));
+          }}
+          placeholder="Paste ewallet.pem"
+          rows={3}
+          spellCheck={false}
+          autoComplete="off"
+          className="min-h-16 font-mono text-[13px]"
+        />
+      </Field>
+      {fileError ? <p className="text-[13px] text-negative">{fileError}</p> : null}
+      <Field label="Wallet password" hint="The wallet password is optional.">
+        <TextInput
+          type="password"
+          value={form.walletPassword}
+          onChange={(event) => onChange({ walletPassword: event.target.value })}
+          autoComplete="off"
+        />
+      </Field>
       <ConnectionModeToggle
         usingUri={form.useConnectionString}
-        onChange={(useConnectionString) => onChange({ useConnectionString })}
+        onChange={(useConnectionString) =>
+          onChange({
+            useConnectionString,
+            ...oracleWalletPatch(
+              { ...form, useConnectionString },
+              form.walletPem,
+            ),
+          })
+        }
       />
       <label className="check-row flex items-center gap-2">
         <input
           type="checkbox"
-          checked={form.ssl}
+          checked={walletSet || form.ssl}
+          disabled={walletSet}
           onChange={(event) => onChange({ ssl: event.target.checked })}
         />
         Use TLS
       </label>
       <p className="text-muted-foreground">
-        Oracle Cloud requires TLS and uses port 1522 when the port is omitted. The service name is
-        the Easy Connect service, such as FREEPDB1.
+        Oracle Cloud requires TLS and uses port 1522 when the port is omitted. A wallet uses TLS.
+        The service name is the Easy Connect service, such as FREEPDB1.
       </p>
     </>
   );

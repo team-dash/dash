@@ -24,6 +24,26 @@ export interface OracleFormInput {
   user: string;
   password: string;
   ssl: boolean;
+  walletPem: string;
+  walletPassword: string;
+}
+
+const ORACLE_CLOUD_SUFFIXES = [".oraclecloud.com", ".oraclegovcloud.com", ".oraclegovcloud.uk"];
+
+export function oracleCloudHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/\.$/, "");
+  return ORACLE_CLOUD_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+}
+
+function walletFromForm(form: OracleFormInput): {
+  walletPem?: string;
+  walletPassword?: string;
+} {
+  const walletPem = filled(form.walletPem);
+  return {
+    ...(walletPem ? { walletPem } : {}),
+    ...(form.walletPassword ? { walletPassword: form.walletPassword } : {}),
+  };
 }
 
 export interface CouchbaseFormInput {
@@ -69,18 +89,65 @@ export function neo4jConnectionConfig(form: Neo4jFormInput): Neo4jConnectionConf
 }
 
 /**
+ * Choose the host, the port, and TLS after a host edit.
+ * A wallet keeps TLS and port 1522.
+ */
+export function oracleHostPatch(
+  form: Pick<OracleFormInput, "port" | "ssl" | "walletPem">,
+  host: string,
+): Pick<OracleFormInput, "host" | "port" | "ssl"> {
+  const tls = oracleCloudHost(host) || form.walletPem.trim().length > 0;
+  let port = form.port;
+  if (tls) {
+    if (port === "1521" || port === "") {
+      port = "1522";
+    }
+  } else if (port === "1522") {
+    port = "1521";
+  }
+  return {
+    host,
+    port,
+    ssl: tls ? true : form.ssl,
+  };
+}
+
+/**
+ * Apply a wallet PEM. A non-empty wallet turns TLS on.
+ * In field mode, port 1521 becomes 1522.
+ */
+export function oracleWalletPatch(
+  form: Pick<OracleFormInput, "useConnectionString" | "port">,
+  walletPem: string,
+): Partial<OracleFormInput> {
+  const patch: Partial<OracleFormInput> = { walletPem };
+  if (walletPem.trim().length === 0) {
+    return patch;
+  }
+  patch.ssl = true;
+  if (!form.useConnectionString && (form.port === "1521" || form.port === "")) {
+    patch.port = "1522";
+  }
+  return patch;
+}
+
+/**
  * Build an Oracle config. A descriptor often has no user and no password.
  * Filled fields replace the same values from the connection string.
+ * A wallet turns TLS on.
  */
 export function oracleConnectionConfig(form: OracleFormInput): OracleConnectionConfig {
+  const wallet = walletFromForm(form);
+  const ssl = wallet.walletPem ? true : form.ssl;
   if (form.useConnectionString) {
     const user = filled(form.user);
     return {
       kind: "oracle",
       connectionString: form.connectionString.trim(),
-      ssl: form.ssl,
+      ssl,
       ...(user ? { user } : {}),
       ...(form.password ? { password: form.password } : {}),
+      ...wallet,
     };
   }
   return {
@@ -90,7 +157,8 @@ export function oracleConnectionConfig(form: OracleFormInput): OracleConnectionC
     database: form.database,
     user: form.user,
     password: form.password,
-    ssl: form.ssl,
+    ssl,
+    ...wallet,
   };
 }
 

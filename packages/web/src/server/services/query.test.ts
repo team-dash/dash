@@ -37,6 +37,24 @@ describe("testConnectionConfig", () => {
     expect(result.message).not.toContain("super-secret");
   });
 
+  it("reports an invalid Oracle wallet without the wallet text", async () => {
+    const marker = "bm90LWEtcmVhbC13YWxsZXQ=";
+    const result = await testConnectionConfig({
+      kind: "oracle",
+      host: "db.internal",
+      database: "FREEPDB1",
+      user: "reader",
+      password: "super-secret",
+      walletPem: `not a wallet ${marker}`,
+      walletPassword: "wallet-pass-marker",
+    });
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/Invalid Oracle wallet/);
+    expect(result.message).not.toContain(marker);
+    expect(result.message).not.toContain("wallet-pass-marker");
+    expect(result.message).not.toContain("super-secret");
+  });
+
   it("reports an invalid Db2 host without echoing the password", async () => {
     const result = await testConnectionConfig({
       kind: "db2",
