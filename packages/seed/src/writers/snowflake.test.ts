@@ -366,6 +366,14 @@ describe("SnowflakeSeedWriter", () => {
     expect(await writer.remove("app")).toBe(false);
   });
 
+  it("does not drop a schema it does not own", async () => {
+    fake.schemas.set("FERNWAY_APP", new Map([["PLANS", { rows: 4, manifest: null }]]));
+    const writer = writerFor(fake);
+    await expect(writer.remove("app")).rejects.toBeInstanceOf(ForeignNamespaceError);
+    expect(fake.schemas.get("FERNWAY_APP")?.get("PLANS")?.rows).toBe(4);
+    expect(fake.sql.some((sql) => sql.startsWith("DROP"))).toBe(false);
+  });
+
   it("refuses a schema that holds a seed table it did not create", async () => {
     const writer = writerFor(fake);
     fake.schemas.set("FERNWAY_APP", new Map([["PLANS", { rows: 4, manifest: null }]]));
@@ -408,6 +416,8 @@ describe("SnowflakeSeedWriter", () => {
     await expect(writerFor(fake, baseConfig({ database: "SNOWFLAKE" })).replace(tiny(1), OPTIONS)).rejects.toThrow(
       /SNOWFLAKE database/,
     );
+    await expect(writerFor(fake, baseConfig({ password: undefined })).replace(tiny(1), OPTIONS)).rejects.toThrow(/password is required/);
+    await expect(writerFor(fake, baseConfig({ database: undefined })).replace(tiny(1), OPTIONS)).rejects.toThrow(/database is required/);
     expect(createSnowflakeHttpClient).not.toHaveBeenCalled();
   });
 
