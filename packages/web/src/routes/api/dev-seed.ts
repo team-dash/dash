@@ -53,7 +53,11 @@ export const Route = createFileRoute("/api/dev-seed")({
         const selected = sourceIdFrom(request);
         if (!selected.ok) return error(400, "Invalid seed request", "invalid_body");
         const size = sizeSchema.catch("standard").parse(new URL(request.url).searchParams.get("size") ?? "standard");
-        return json({ plan: await getDevSeedPlan(size, selected.sourceId), state: await getDevSeedState() });
+        try {
+          return json({ plan: await getDevSeedPlan(size, selected.sourceId), state: await getDevSeedState() });
+        } catch (cause) {
+          return failure(cause);
+        }
       },
       POST: async ({ request }) => {
         if (!devSeedEnabled()) return disabled();
