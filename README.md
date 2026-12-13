@@ -173,7 +173,7 @@ The numbers agree across sources. Finance MRR equals the subscriptions in the pr
 | Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
 | Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, MySQL, Oracle, BigQuery, Neo4j |
 
-Each domain goes to the oldest source of the first kind on its list. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
+Each domain goes to every usable source of the first kind on its list. Older sources are written first. A second source that points at the same database is not written again. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
 
 An Oracle source receives one table `fernway_<domain>_<table>` for each Fernway table. The table is in the connected schema. Dash queries that name with no schema prefix.
 

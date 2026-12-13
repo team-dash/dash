@@ -27,6 +27,6 @@ Accepted
 ## Consequences
 
 - Postgres, MongoDB, BigQuery, Neo4j, Oracle, and MySQL keep their writers.
-- All sources sends finance to Snowflake. The selected Snowflake source receives every domain.
+- All sources sends finance to every Snowflake source. The selected Snowflake source receives every domain.
 - Finance prefers Snowflake when a Snowflake source exists. BigQuery is the next finance kind with a writer.
 - Dash queries `fernway_<domain>.<table>`.

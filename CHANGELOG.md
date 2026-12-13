@@ -27,6 +27,8 @@ All notable changes to Dash are documented here.
 ### Fixed
 
 - A Snowflake select gives each requested column a quoted alias. The result uses the spelling from the query, so a chart can read the Fernway column names.
+- The dashboard widget test waits 20 seconds. Five seconds was too short while the seed tests run.
+- All sources gives every usable source of the chosen kind each domain. A second source that points at the same database is skipped. Removal of that source leaves the data. The Receives column lists the domains.
 - The BigQuery test emulator waits 30 seconds for its fixture. The start script prints that container log when a cluster stops. Before this change, the wait was 10 seconds and the log stayed hidden.
 - Sample company data starts the run after the Settings request returns. Each insert batch updates the row count. A Postgres lock wait stops after 30 seconds. A Neo4j delete stops when the batch count is missing.
 - The MySQL form shows the CA certificate PEM field and the self-signed option when you choose MySQL. The controls stay off until you turn on Use SSL. Before this change, the form hid both options until Use SSL was on. A saved MySQL source shows the same two choices on its card.
