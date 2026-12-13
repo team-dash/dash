@@ -15,6 +15,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The Data sources page reads the MySQL SSL mode from `@dash/core`. The browser bundle does not include `@dash/adapter-mysql`. Before this change, the page imported that package. The browser then showed `Buffer is not defined`.
 - The Add data source form keeps the user field and the password field for a Neo4j URI. The form sends both values with the URI. A URI that already has a user and a password still works. The Oracle form keeps those fields for a connection string. The Couchbase form also keeps the bucket field.
 - `run_merge` saves a row that holds null in a column that the source schema marks as required. Some adapters, such as MongoDB, infer the schema from a sample of rows. The merge result now marks a column nullable when a row holds null in it.
 - The PostgreSQL adapter reports each failed attempt when a host has more than one address and all attempts fail. Before this change, the error message was empty. The connection test showed no reason, and the MCP tools `get_schema` and `query_data` returned an error with no text.

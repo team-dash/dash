@@ -157,4 +157,6 @@ export type { AllowedEmailDomainParse, AllowedEmailDomainReason } from "./email-
 export { isApiTokenFormat, publicTokenPrefix } from "./tokens.ts";
 export { isInternalQueryHost } from "./hosts.ts";
 export { mongoUriDisablesTlsVerification } from "./mongo-uri.ts";
+export type { MysqlUriVerify, ParsedMysqlUri } from "./mysql-uri.ts";
+export { mysqlSslFromUri, parseMysqlConnectionString } from "./mysql-uri.ts";
 export * from "./workspace.ts";

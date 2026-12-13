@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { mysqlSslFromUri } from "@dash/adapter-mysql";
-import type { Dashboard, DataSourceRecord } from "@dash/core";
+import { mysqlSslFromUri, type Dashboard, type DataSourceRecord } from "@dash/core";
 import { api } from "~/lib/api";
 import { useWorkspace } from "~/components/WorkspaceProvider";
 import { parseBigQueryUri } from "~/lib/bigquery-uri";
