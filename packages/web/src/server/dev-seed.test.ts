@@ -408,4 +408,93 @@ describe("development seeding", () => {
       await pgAdmin.query(`DROP DATABASE IF EXISTS ${other} WITH (FORCE)`);
     }
   }, 180_000);
+
+  it("seeds every Postgres source, and a second run keeps each database", async () => {
+    const other = `dash_seed_web_c_${randomBytes(4).toString("hex")}`;
+    await pgAdmin.query(`CREATE DATABASE ${other}`);
+    try {
+      await createDataSource({
+        name: "Warehouse A",
+        description: "",
+        config: { kind: "postgres", ...pgEndpoint, database: warehouse },
+        createdBy: admin.id,
+      });
+      await createDataSource({
+        name: "Warehouse B",
+        description: "",
+        config: { kind: "postgres", ...pgEndpoint, database: other },
+        createdBy: admin.id,
+      });
+      const planned = await (await call("GET", { session }, { query: "?size=small" })).json();
+      const appSources = planned.plan.assignments.filter((item: { domain: string }) => item.domain === "app");
+      expect(appSources).toHaveLength(2);
+      expect((await call("POST", { session }, { body: { planId: planned.plan.planId, size: "small" } })).status).toBe(202);
+      const first = await settled();
+      expect(first.status).toBe("succeeded");
+      expect(first.steps.filter((step) => step.sourceName === "Warehouse A").every((step) => step.status === "done" && step.rows > 0)).toBe(true);
+      expect(first.steps.filter((step) => step.sourceName === "Warehouse B").every((step) => step.status === "done" && step.rows > 0)).toBe(true);
+      const rowsA = await opportunityCount(warehouse);
+      const rowsB = await opportunityCount(other);
+      expect(rowsA).toBeGreaterThan(0);
+      expect(rowsB).toBe(rowsA);
+
+      expect((await call("POST", { session }, { body: { planId: planned.plan.planId, size: "small" } })).status).toBe(202);
+      const second = await settled();
+      expect(second.status).toBe("succeeded");
+      expect(await opportunityCount(warehouse)).toBe(rowsA);
+      expect(await opportunityCount(other)).toBe(rowsB);
+      expect(await manifestCount(warehouse)).toBe(7);
+      expect(await manifestCount(other)).toBe(7);
+    } finally {
+      await pgAdmin.query(`DROP DATABASE IF EXISTS ${other} WITH (FORCE)`);
+    }
+  }, 180_000);
+
+  it("writes a shared database once and removal of the other source leaves it", async () => {
+    await createDataSource({
+      name: "Warehouse old",
+      description: "",
+      config: { kind: "postgres", ...pgEndpoint, database: warehouse },
+      createdBy: admin.id,
+    });
+    await createDataSource({
+      name: "Warehouse copy",
+      description: "",
+      config: { kind: "postgres", ...pgEndpoint, database: warehouse },
+      createdBy: admin.id,
+    });
+    const planned = await (await call("GET", { session }, { query: "?size=small" })).json();
+    const appSources = planned.plan.assignments.filter((item: { domain: string; sourceId: string }) => item.domain === "app");
+    expect(appSources).toHaveLength(2);
+    const writerId = appSources[0]!.sourceId as string;
+    const copyId = appSources[1]!.sourceId as string;
+    const writerName = planned.plan.sources.find((item: { id: string; name: string }) => item.id === writerId).name as string;
+    const copyName = planned.plan.sources.find((item: { id: string; name: string }) => item.id === copyId).name as string;
+
+    expect((await call("POST", { session }, { body: { planId: planned.plan.planId, size: "small" } })).status).toBe(202);
+    const seeded = await settled();
+    expect(seeded.status).toBe("succeeded");
+    expect(seeded.steps.filter((step) => step.sourceName === writerName).every((step) => step.status === "done" && step.rows > 0)).toBe(true);
+    expect(seeded.steps.filter((step) => step.sourceName === copyName).every((step) => step.status === "skipped" && step.error?.includes("already writes"))).toBe(true);
+    const rows = await opportunityCount(warehouse);
+    expect(rows).toBeGreaterThan(0);
+    expect(await manifestCount(warehouse)).toBe(7);
+
+    expect((await call("POST", { session }, { body: { planId: planned.plan.planId, size: "small" } })).status).toBe(202);
+    const again = await settled();
+    expect(again.status).toBe("succeeded");
+    expect(await opportunityCount(warehouse)).toBe(rows);
+    expect(await manifestCount(warehouse)).toBe(7);
+
+    expect((await call("DELETE", { session }, { query: `?sourceId=${copyId}` })).status).toBe(202);
+    const kept = await settled();
+    expect(kept.status).toBe("succeeded");
+    expect(await fernwaySchemas()).toHaveLength(7);
+    expect(await opportunityCount(warehouse)).toBe(rows);
+
+    expect((await call("DELETE", { session }, { query: `?sourceId=${writerId}` })).status).toBe(202);
+    const removed = await settled();
+    expect(removed.status).toBe("succeeded");
+    expect(await fernwaySchemas()).toEqual([]);
+  }, 180_000);
 });

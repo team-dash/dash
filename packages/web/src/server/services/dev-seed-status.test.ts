@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterRequestTurn, isDatabaseUnavailable, nextSeedProgress, seedRunFailed, type SeedProgress } from "./dev-seed.ts";
+import { afterRequestTurn, isDatabaseUnavailable, nextSeedProgress, reserveSeedTarget, seedRunFailed, type SeedProgress } from "./dev-seed.ts";
 
 describe("seedRunFailed", () => {
   it("does not let a finished domain hide a failure after its database drops", () => {
@@ -49,6 +49,18 @@ describe("nextSeedProgress", () => {
     shown.push(second.shown);
     shown.push(nextSeedProgress({ committed: second.committed, inflight: second.inflight }, "table", 10).shown);
     expect(shown).toEqual([400, 401, 401, 411, 411]);
+  });
+});
+
+describe("reserveSeedTarget", () => {
+  it("writes one domain once when two sources share a database", () => {
+    const reserved = new Set<string>();
+    expect(reserveSeedTarget(reserved, "app", "postgres://db.example:5432/fernway", "old")).toBe(true);
+    expect(reserveSeedTarget(reserved, "app", "postgres://db.example:5432/fernway", "new")).toBe(false);
+    expect(reserveSeedTarget(reserved, "billing", "postgres://db.example:5432/fernway", "new")).toBe(true);
+    expect(reserveSeedTarget(reserved, "app", "postgres://db.example:5432/other", "new")).toBe(true);
+    expect(reserveSeedTarget(reserved, "app", null, "a")).toBe(true);
+    expect(reserveSeedTarget(reserved, "app", null, "b")).toBe(true);
   });
 });
 

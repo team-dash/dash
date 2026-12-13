@@ -34,7 +34,7 @@ describe("planSeed", () => {
     expect(new Set(plan.assignments.map((item) => item.sourceId))).toEqual(new Set(["mongo"]));
   });
 
-  it("uses the oldest source of a kind and reports the others", () => {
+  it("gives every usable source of the chosen kind each domain", () => {
     const plan = planSeed(
       [
         source("new", "postgres", "2026-03-01T00:00:00Z"),
@@ -44,18 +44,43 @@ describe("planSeed", () => {
       ],
       "standard",
     );
-    expect(Object.fromEntries(plan.assignments.map((item) => [item.domain, item.sourceId]))).toEqual({
-      app: "old",
-      billing: "old",
-      crm: "mysql",
-      finance: "old",
-      product: "old",
-      marketing: "old",
-      support: "old",
+    const byDomain = new Map<string, string[]>();
+    for (const item of plan.assignments) {
+      const list = byDomain.get(item.domain) ?? [];
+      list.push(item.sourceId);
+      byDomain.set(item.domain, list);
+    }
+    expect(Object.fromEntries(byDomain)).toEqual({
+      app: ["old", "new"],
+      billing: ["old", "new"],
+      crm: ["mysql"],
+      finance: ["old", "new"],
+      product: ["old", "new"],
+      marketing: ["old", "new"],
+      support: ["old", "new"],
     });
     const status = Object.fromEntries(plan.sources.map((item) => [item.id, item.status]));
-    expect(status).toEqual({ old: "target", new: "unused", mysql: "target", app: "refused" });
+    expect(status).toEqual({ old: "target", new: "target", mysql: "target", app: "refused" });
+    expect(plan.sources.find((item) => item.id === "new")?.domains).toEqual(["app", "billing", "finance", "product", "marketing", "support"]);
     expect(plan.sources.find((item) => item.id === "app")?.reason).toBe("This is the Dash app database.");
+    expect(plan.sources.find((item) => item.id === "app")?.domains).toEqual([]);
+    const again = planSeed(
+      [
+        source("new", "postgres", "2026-03-01T00:00:00Z"),
+        source("old", "postgres", "2026-01-01T00:00:00Z"),
+      ],
+      "standard",
+    );
+    expect(again.planId).toBe(
+      planSeed(
+        [
+          source("old", "postgres", "2026-01-01T00:00:00Z"),
+          source("new", "postgres", "2026-03-01T00:00:00Z"),
+        ],
+        "standard",
+      ).planId,
+    );
+    expect(planSeed([source("old", "postgres", "2026-01-01T00:00:00Z")], "standard").planId).not.toBe(again.planId);
   });
 
   it("changes the plan id when a target source, the size, or the assignment changes", () => {

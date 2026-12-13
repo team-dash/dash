@@ -389,6 +389,19 @@ export function isDatabaseUnavailable(error: unknown): boolean {
 }
 
 const UNAVAILABLE_STEP = "This database is not available.";
+const SAME_TARGET_STEP = "Another source already writes this database.";
+
+/**
+ * True when this source should write the domain.
+ * A later source with the same engine, host, and database does not write again.
+ * A target that cannot be named stays on its own source, so two unknown targets do not collapse.
+ */
+export function reserveSeedTarget(reserved: Set<string>, domain: string, target: string | null, sourceId: string): boolean {
+  const key = `${domain}\0${target ?? `source:${sourceId}`}`;
+  if (reserved.has(key)) return false;
+  reserved.add(key);
+  return true;
+}
 
 /**
  * A run fails when an attempted domain did not finish, or when a write failed.
@@ -513,6 +526,8 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
 
       const owned = [...claimed.owned];
       const done = new Set<SeedDomainKey>();
+      const succeeded = new Set<string>();
+      const reserved = new Set<string>();
       for (const [index, item] of plan.assignments.entries()) {
         if (signal.aborted) throw signal.reason;
         if (unavailable.has(item.sourceId)) {
@@ -522,6 +537,10 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
         if (failedSources.has(item.sourceId)) continue;
         const domain = dataset.domains.find((entry) => entry.key === item.domain)!;
         const target = seed.seedTarget(configs.get(item.sourceId)!);
+        if (!reserveSeedTarget(reserved, item.domain, target, item.sourceId)) {
+          await update({ [`steps.${index}.status`]: "skipped", [`steps.${index}.error`]: SAME_TARGET_STEP });
+          continue;
+        }
         await update({ [`steps.${index}.status`]: "running" });
         if (!owned.some((entry) => entry.sourceId === item.sourceId && entry.domain === item.domain && entry.target === target)) {
           owned.push({ sourceId: item.sourceId, sourceName: item.sourceName, kind: item.kind, domain: item.domain, label: item.label, namespace: item.namespace, target });
@@ -550,6 +569,7 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
           });
           await progress;
           done.add(item.domain);
+          succeeded.add(`${item.sourceId}\0${item.domain}`);
           await update({ [`steps.${index}.status`]: "done", [`steps.${index}.rows`]: progressState.committed });
         } catch (error) {
           if (signal.aborted) throw error;
@@ -570,7 +590,11 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
 
       // Dashboards on the domains that were written. Each id is saved as soon
       // as it exists, so a failure part way leaves nothing untracked.
-      const targets = new Map(plan.assignments.filter((item) => done.has(item.domain)).map((item) => [item.domain, item]));
+      const targets = new Map<SeedDomainKey, (typeof plan.assignments)[number]>();
+      for (const item of plan.assignments) {
+        if (!succeeded.has(`${item.sourceId}\0${item.domain}`)) continue;
+        if (!targets.has(item.domain)) targets.set(item.domain, item);
+      }
       const specs = seed.buildDashboards(asOf, (domain, table) => {
         const item = targets.get(domain);
         return item ? { dataSourceId: item.sourceId, resource: seed.resourceName(item.kind, domain, table) } : null;
@@ -632,7 +656,9 @@ async function replaceSeedDashboards(
     await update({ dashboardIds });
   }
   const targets = new Map<SeedDomainKey, OwnedTarget>();
-  for (const item of owned) targets.set(item.domain, item);
+  for (const item of owned) {
+    if (!targets.has(item.domain)) targets.set(item.domain, item);
+  }
   const specs = seed.buildDashboards(asOf, (domain, table) => {
     const item = targets.get(domain);
     if (!item || !seed.isSeedableKind(item.kind)) return null;
