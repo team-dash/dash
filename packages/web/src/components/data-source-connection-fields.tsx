@@ -365,6 +365,10 @@ export function OracleConnectionFields({
   );
 }
 
+/**
+ * The CA certificate fields and the self-signed option.
+ * The controls stay off until SSL is on.
+ */
 export function MysqlSslFields({
   ssl,
   sslCa,
@@ -377,15 +381,18 @@ export function MysqlSslFields({
   onChange: (patch: { mysqlSslCa?: string; sslAcceptSelfSigned?: boolean }) => void;
 }) {
   const [fileError, setFileError] = useState<string | null>(null);
-  if (!ssl) {
-    return null;
-  }
   return (
     <>
+      {ssl ? null : (
+        <p className="text-[13px] text-muted-foreground">
+          Turn on Use SSL to set a CA certificate or to accept a self-signed certificate.
+        </p>
+      )}
       <Field label="CA certificate file" hint="Upload a PEM file.">
         <input
           type="file"
           accept=".pem,.crt,.cer,text/plain"
+          disabled={!ssl}
           className="block w-full text-[13px]"
           onChange={(event) => {
             const input = event.currentTarget;
@@ -424,6 +431,7 @@ export function MysqlSslFields({
           rows={3}
           spellCheck={false}
           autoComplete="off"
+          disabled={!ssl}
           className="min-h-16 font-mono text-[13px]"
         />
       </Field>
@@ -432,6 +440,7 @@ export function MysqlSslFields({
         <input
           type="checkbox"
           checked={acceptSelfSigned}
+          disabled={!ssl}
           onChange={(event) => onChange({ sslAcceptSelfSigned: event.target.checked })}
         />
         Accept a self-signed server certificate
