@@ -18,7 +18,8 @@ const VISIBILITY_OPTIONS: SelectOption<DatasetVisibilityKind>[] = [
   { value: "people", label: "Specific people", description: "Only you and the people that you select." },
 ];
 
-function personName(members: readonly PublicUser[] | undefined, id: string): string {
+/** The name of a member. An id with no member gives a fixed label. */
+export function personName(members: readonly PublicUser[] | undefined, id: string): string {
   return members?.find((member) => member.id === id)?.name ?? "A removed person";
 }
 

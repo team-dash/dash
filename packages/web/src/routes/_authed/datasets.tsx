@@ -124,14 +124,29 @@ function DatasetRows({ dataset, backLink }: { dataset: DatasetRecord; backLink: 
 
 function DatasetIndex({ list }: { list: UseQueryResult<DatasetRecord[]> }) {
   const { workspace } = useWorkspace();
+  // The members give the name of the person who created each dataset.
+  const members = useQuery({
+    queryKey: ["members"],
+    queryFn: async () => (await api<{ members: PublicUser[] }>("/api/members")).members,
+  });
   return (
     <>
       <PageHeader
         title="Datasets"
         description={`The merged datasets of the workspace ${workspace.name}, and the datasets that other people share with you.`}
       />
-      <PageBody>
-        <Panel title="All datasets" note="Select a dataset to see its details and its rows.">
+      <PageBody column="wide">
+        <Panel
+          title="All datasets"
+          note="Select a dataset to see its details and its rows."
+          actions={
+            list.data && list.data.length > 0 ? (
+              <span className="tabular text-[13px] text-muted-foreground">
+                {list.data.length} {list.data.length === 1 ? "dataset" : "datasets"}
+              </span>
+            ) : null
+          }
+        >
           {list.isError ? (
             <p role="alert" className="text-negative">
               {list.error.message}
@@ -140,11 +155,14 @@ function DatasetIndex({ list }: { list: UseQueryResult<DatasetRecord[]> }) {
             <DatasetList
               datasets={list.data}
               workspaceId={workspace.id}
-              renderLink={(dataset, children) => (
+              {...(members.data ? { members: members.data } : {})}
+              renderLink={(dataset, children, labels) => (
                 <Link
                   to="/datasets"
                   search={(previous) => ({ ...previous, dataset: dataset.id })}
-                  className="block min-w-0 rounded-lg"
+                  aria-labelledby={labels.labelledBy}
+                  aria-describedby={labels.describedBy}
+                  className="group block hover:bg-row-hover focus-visible:-outline-offset-2"
                 >
                   {children}
                 </Link>
