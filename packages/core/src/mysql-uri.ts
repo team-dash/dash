@@ -19,7 +19,28 @@ export interface ParsedMysqlUri {
 
 const MAX_URI_LENGTH = 2048;
 
-function sslFromSearch(params: URLSearchParams): { ssl?: boolean; verify?: MysqlUriVerify } {
+/**
+ * The URL parser is on globalThis in the browser and in Node.js.
+ * This local type lets another package import the file without the DOM library.
+ */
+interface MysqlUrl {
+  protocol: string;
+  pathname: string;
+  port: string;
+  hostname: string;
+  username: string;
+  password: string;
+  searchParams: {
+    get(name: string): string | null;
+  };
+}
+
+function readMysqlUrl(connectionString: string): MysqlUrl {
+  const Url = (globalThis as unknown as { URL: new (input: string) => MysqlUrl }).URL;
+  return new Url(connectionString);
+}
+
+function sslFromSearch(params: MysqlUrl["searchParams"]): { ssl?: boolean; verify?: MysqlUriVerify } {
   const raw = params.get("ssl") ?? params.get("ssl-mode") ?? params.get("sslMode");
   if (raw == null || raw === "") {
     return {};
@@ -52,9 +73,9 @@ export function parseMysqlConnectionString(connectionString: string): ParsedMysq
   if (!connectionString || connectionString.length > MAX_URI_LENGTH) {
     throw new Error("MySQL connection string is invalid");
   }
-  let url: URL;
+  let url: MysqlUrl;
   try {
-    url = new URL(connectionString);
+    url = readMysqlUrl(connectionString);
   } catch {
     throw new Error("Invalid MySQL connection string");
   }
