@@ -35,6 +35,25 @@ const SIZE_OPTIONS: SelectOption<Size>[] = [
   { value: "standard", label: "Standard", description: "About 190,000 rows" },
 ];
 
+const ALL_SOURCES = "";
+
+interface SeedSourceOption {
+  id: string;
+  name: string;
+  kind: string;
+  status: "target" | "unused" | "unsupported" | "refused";
+}
+
+/** All sources, then one entry for each source that has a seed writer. */
+export function seedTargetOptions(sources: readonly SeedSourceOption[]): SelectOption<string>[] {
+  return [
+    { value: ALL_SOURCES, label: "All sources", description: "Dash picks a source for each domain." },
+    ...sources
+      .filter((source) => source.status === "target" || source.status === "unused")
+      .map((source) => ({ value: source.id, label: source.name, description: source.kind })),
+  ];
+}
+
 const DOMAIN_LABELS: Record<string, string> = {
   app: "Product database",
   billing: "Billing",
@@ -64,14 +83,17 @@ function errorText(error: unknown, fallback: string): string {
 export function DevSeedPanel() {
   const queryClient = useQueryClient();
   const [size, setSize] = useState<Size>("standard");
+  const [sourceId, setSourceId] = useState(ALL_SOURCES);
   const [confirming, setConfirming] = useState<"seed" | "remove" | null>(null);
   const query = useQuery({
-    queryKey: ["dev-seed", size],
+    queryKey: ["dev-seed", size, sourceId],
     queryFn: async () => {
       try {
-        return await api<PlanResponse>(`/api/dev-seed?size=${size}`);
+        const selected = sourceId ? `&sourceId=${encodeURIComponent(sourceId)}` : "";
+        return await api<PlanResponse>(`/api/dev-seed?size=${size}${selected}`);
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
+        // A 404 with no source id means the demo flag is off. The panel stays hidden.
+        if (error instanceof ApiError && error.status === 404 && !sourceId) return null;
         throw error;
       }
     },
@@ -90,14 +112,24 @@ export function DevSeedPanel() {
 
   const start = useMutation({
     mutationFn: async () =>
-      api("/api/dev-seed", { method: "POST", body: JSON.stringify({ planId: query.data?.plan.planId, size }) }),
+      api("/api/dev-seed", {
+        method: "POST",
+        body: JSON.stringify({
+          planId: query.data?.plan.planId,
+          size,
+          ...(sourceId ? { sourceId } : {}),
+        }),
+      }),
     onSettled: async () => {
       setConfirming(null);
       await queryClient.invalidateQueries({ queryKey: ["dev-seed"] });
     },
   });
   const remove = useMutation({
-    mutationFn: async () => api("/api/dev-seed", { method: "DELETE" }),
+    mutationFn: async () => {
+      const selected = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : "";
+      return api(`/api/dev-seed${selected}`, { method: "DELETE" });
+    },
     onSettled: async () => {
       setConfirming(null);
       await queryClient.invalidateQueries({ queryKey: ["dev-seed"] });
@@ -117,6 +149,8 @@ export function DevSeedPanel() {
   const { plan, state } = query.data;
   const running = state.status === "running";
   const hasTargets = plan.assignments.length > 0;
+  const targetOptions = seedTargetOptions(plan.sources);
+  const selectedSource = plan.sources.find((source) => source.id === sourceId);
 
   return (
     <Panel
@@ -172,10 +206,23 @@ export function DevSeedPanel() {
 
       {!hasTargets ? (
         <p className="text-muted-foreground">
-          Add a Postgres, MongoDB, BigQuery, or Neo4j data source on the{" "}
+          Add a Postgres, MongoDB, BigQuery, Neo4j, Oracle, or MySQL data source on the{" "}
           <Link to="/data-sources" className="link">Data sources</Link> page first.
         </p>
       ) : null}
+
+      <Field label="Target data source">
+        <Select
+          value={targetOptions.some((option) => option.value === sourceId) ? sourceId : ALL_SOURCES}
+          options={targetOptions}
+          onValueChange={(value) => {
+            setConfirming(null);
+            setSourceId(value);
+          }}
+          disabled={running}
+          aria-label="Target data source"
+        />
+      </Field>
 
       <Field label="Dataset size">
         <Select value={size} options={SIZE_OPTIONS} onValueChange={setSize} disabled={running} />
@@ -200,7 +247,11 @@ export function DevSeedPanel() {
         </div>
       ) : confirming === "remove" ? (
         <div className="space-y-3 rounded-md border border-negative-border bg-negative-soft p-4" role="group" aria-label="Confirm removal">
-          <p>Dash will drop the seeded schemas, datasets, and collections, and delete the seeded dashboards.</p>
+          <p>
+            {selectedSource
+              ? `Dash will drop the seeded data on ${selectedSource.name}. Other sources stay as they are.`
+              : "Dash will drop the seeded data on every source, and delete the seeded dashboards."}
+          </p>
           <div className="flex gap-2">
             <Button variant="destructive" type="button" onClick={() => remove.mutate()} disabled={remove.isPending}>
               {remove.isPending ? "Starting…" : "Remove sample data"}

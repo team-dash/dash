@@ -678,6 +678,9 @@ importers:
       '@dash/adapter-mongodb':
         specifier: workspace:*
         version: link:../mongodb-adapter
+      '@dash/adapter-mysql':
+        specifier: workspace:*
+        version: link:../mysql-adapter
       '@dash/adapter-neo4j':
         specifier: workspace:*
         version: link:../neo4j-adapter
@@ -696,6 +699,9 @@ importers:
       mongodb:
         specifier: 7.9.1
         version: 7.9.1
+      mysql2:
+        specifier: 3.24.6
+        version: 3.24.6(@types/node@24.19.4)
       neo4j-driver:
         specifier: 6.3.2
         version: 6.3.2

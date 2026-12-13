@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { BigQueryConnectionConfig, MongoConnectionConfig, Neo4jConnectionConfig, OracleConnectionConfig, PostgresConnectionConfig } from "@dash/core";
+import type { BigQueryConnectionConfig, MongoConnectionConfig, MysqlConnectionConfig, Neo4jConnectionConfig, OracleConnectionConfig, PostgresConnectionConfig } from "@dash/core";
 
 /** Cluster settings for writer tests. The defaults match docker-compose.test.yml. */
 
@@ -46,6 +46,23 @@ export function neo4jConfig(): Neo4jConnectionConfig {
     database: process.env.DASH_TEST_NEO4J_DATABASE ?? "neo4j",
     user: process.env.DASH_TEST_NEO4J_USER ?? "neo4j",
     password: process.env.DASH_TEST_NEO4J_PASSWORD ?? "dash",
+  };
+}
+
+/**
+ * Seed tests use the Compose `dash` account.
+ * The fixture grants that account the right to create a database.
+ * The database field is `mysql`. The writer must not create tables there.
+ */
+export function mysqlSeedConfig(): MysqlConnectionConfig {
+  return {
+    kind: "mysql",
+    host: process.env.DASH_TEST_MYSQL_HOST ?? "127.0.0.1",
+    port: port("DASH_TEST_MYSQL_PORT", 33029),
+    database: "mysql",
+    user: process.env.DASH_TEST_MYSQL_USER ?? "dash",
+    password: process.env.DASH_TEST_MYSQL_PASSWORD ?? "dash",
+    ssl: false,
   };
 }
 

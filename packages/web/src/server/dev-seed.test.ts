@@ -208,12 +208,36 @@ describe("development seeding", () => {
     return source;
   }
 
-  async function fernwaySchemas(): Promise<string[]> {
-    const client = new pg.Client({ ...pgEndpoint, database: warehouse });
+  async function fernwaySchemas(database = warehouse): Promise<string[]> {
+    const client = new pg.Client({ ...pgEndpoint, database });
     await client.connect();
     try {
       const rows = await client.query("SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'fernway_%' ORDER BY 1");
       return rows.rows.map((row) => String(row.schema_name));
+    } finally {
+      await client.end();
+    }
+  }
+
+  async function manifestCount(database: string): Promise<number> {
+    const client = new pg.Client({ ...pgEndpoint, database });
+    await client.connect();
+    try {
+      const rows = await client.query(
+        "SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema LIKE 'fernway_%' AND table_name = 'dash_seed_manifest'",
+      );
+      return Number(rows.rows[0]?.n ?? 0);
+    } finally {
+      await client.end();
+    }
+  }
+
+  async function opportunityCount(database: string): Promise<number> {
+    const client = new pg.Client({ ...pgEndpoint, database });
+    await client.connect();
+    try {
+      const rows = await client.query("SELECT count(*)::int AS n FROM fernway_crm.opportunities");
+      return Number(rows.rows[0]?.n ?? 0);
     } finally {
       await client.end();
     }
@@ -307,4 +331,81 @@ describe("development seeding", () => {
     expect((await call("DELETE", { session })).status).toBe(202);
     expect((await settled()).status).toBe("succeeded");
   }, SEED_TEST_TIMEOUT);
+
+  it("rejects a member, an unknown source, and a kind with no writer", async () => {
+    const member = await createUser({ email: "member@example.com", name: "Member", password: "password123", role: "member" });
+    const memberSession = await createSession(member.id);
+    expect((await call("POST", { session: memberSession }, { body: { planId: "x", size: "small" } })).status).toBe(403);
+    expect((await call("DELETE", { session: memberSession })).status).toBe(403);
+
+    expect((await call("GET", { session }, { query: "?size=small&sourceId=missing" })).status).toBe(404);
+    expect((await call("POST", { session }, { body: { planId: "x", size: "small", sourceId: "missing" } })).status).toBe(404);
+    expect((await call("DELETE", { session }, { query: "?sourceId=missing" })).status).toBe(404);
+
+    const stripe = await createDataSource({
+      name: "Billing",
+      description: "",
+      config: { kind: "stripe", apiKey: "sk_test_example" },
+      createdBy: admin.id,
+    });
+    expect((await call("POST", { session }, { body: { planId: "x", size: "small", sourceId: stripe.id } })).status).toBe(400);
+
+    const postgres = await createDataSource({
+      name: "Warehouse",
+      description: "",
+      config: { kind: "postgres", ...pgEndpoint, database: warehouse },
+      createdBy: admin.id,
+    });
+    const automatic = await (await call("GET", { session }, { query: "?size=small" })).json();
+    const selected = await (await call("GET", { session }, { query: `?size=small&sourceId=${postgres.id}` })).json();
+    expect(selected.plan.assignments).toHaveLength(7);
+    expect(new Set(selected.plan.assignments.map((item: { sourceId: string }) => item.sourceId))).toEqual(new Set([postgres.id]));
+    expect(selected.plan.planId).not.toBe(automatic.plan.planId);
+    expect((await call("POST", { session }, { body: { planId: automatic.plan.planId, size: "small", sourceId: postgres.id } })).status).toBe(409);
+  });
+
+  it("removes seed data for one source and leaves the other source intact", async () => {
+    const other = `dash_seed_web_b_${randomBytes(4).toString("hex")}`;
+    await pgAdmin.query(`CREATE DATABASE ${other}`);
+    try {
+      const sourceA = await createDataSource({
+        name: "Warehouse A",
+        description: "",
+        config: { kind: "postgres", ...pgEndpoint, database: warehouse },
+        createdBy: admin.id,
+      });
+      const sourceB = await createDataSource({
+        name: "Warehouse B",
+        description: "",
+        config: { kind: "postgres", ...pgEndpoint, database: other },
+        createdBy: admin.id,
+      });
+      const planA = await (await call("GET", { session }, { query: `?size=small&sourceId=${sourceA.id}` })).json();
+      const planB = await (await call("GET", { session }, { query: `?size=small&sourceId=${sourceB.id}` })).json();
+      expect((await call("POST", { session }, { body: { planId: planA.plan.planId, size: "small", sourceId: sourceA.id } })).status).toBe(202);
+      expect((await settled()).status).toBe("succeeded");
+      expect((await call("POST", { session }, { body: { planId: planB.plan.planId, size: "small", sourceId: sourceB.id } })).status).toBe(202);
+      expect((await settled()).status).toBe("succeeded");
+
+      expect(await fernwaySchemas(warehouse)).toHaveLength(7);
+      expect(await manifestCount(warehouse)).toBe(7);
+      expect(await fernwaySchemas(other)).toHaveLength(7);
+      expect(await manifestCount(other)).toBe(7);
+      const rowsBefore = await opportunityCount(other);
+      expect(rowsBefore).toBeGreaterThan(0);
+
+      expect((await call("DELETE", { session }, { query: `?sourceId=${sourceA.id}` })).status).toBe(202);
+      const removed = await settled();
+      expect(removed.status).toBe("succeeded");
+      expect(await fernwaySchemas(warehouse)).toEqual([]);
+      expect(await fernwaySchemas(other)).toHaveLength(7);
+      expect(await manifestCount(other)).toBe(7);
+      expect(await opportunityCount(other)).toBe(rowsBefore);
+
+      const kept = await (await call("GET", { session })).json();
+      expect(kept.state.hasSeedData).toBe(true);
+    } finally {
+      await pgAdmin.query(`DROP DATABASE IF EXISTS ${other} WITH (FORCE)`);
+    }
+  }, 180_000);
 });

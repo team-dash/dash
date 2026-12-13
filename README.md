@@ -165,17 +165,19 @@ The numbers agree across sources. Finance MRR equals the subscriptions in the pr
 
 | Domain | Contents | Kinds, in order of preference |
 | --- | --- | --- |
-| Product database | Accounts, users, plans, subscriptions, subscription events | Postgres, Oracle, BigQuery, MongoDB, Neo4j |
-| Billing | Customers, invoices, charges, refunds, and disputes in the shape of a Stripe export | Postgres, Oracle, BigQuery, MongoDB, Neo4j |
-| Sales CRM | Sales reps, leads, opportunities, stage history | Postgres, Oracle, BigQuery, MongoDB, Neo4j |
-| Finance warehouse | GL entries, opex, headcount, MRR movements, SaaS KPIs | BigQuery, Postgres, Oracle, MongoDB, Neo4j |
-| Product analytics | Raw events, account usage, active users, feature adoption, cohort retention | BigQuery, Postgres, Oracle, MongoDB, Neo4j |
-| Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, Oracle, MongoDB, Neo4j |
-| Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, Oracle, BigQuery, Neo4j |
+| Product database | Accounts, users, plans, subscriptions, subscription events | Postgres, MySQL, Oracle, BigQuery, MongoDB, Neo4j |
+| Billing | Customers, invoices, charges, refunds, and disputes in the shape of a Stripe export | Postgres, MySQL, Oracle, BigQuery, MongoDB, Neo4j |
+| Sales CRM | Sales reps, leads, opportunities, stage history | MySQL, Postgres, Oracle, BigQuery, MongoDB, Neo4j |
+| Finance warehouse | GL entries, opex, headcount, MRR movements, SaaS KPIs | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
+| Product analytics | Raw events, account usage, active users, feature adoption, cohort retention | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
+| Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
+| Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, MySQL, Oracle, BigQuery, Neo4j |
 
 Each domain goes to the oldest source of the first kind on its list. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
 
 An Oracle source receives one table `fernway_<domain>_<table>` for each Fernway table. The table is in the connected schema. Dash queries that name with no schema prefix.
+
+A MySQL source receives one database `fernway_<domain>` for each domain. The table `dash_seed_manifest` is in that database. Dash queries `fernway_<domain>.<table>`. The writer does not create tables in `mysql`, `sys`, `information_schema`, or `performance_schema`. You can point the source at the `mysql` database. The seed still uses the `fernway_<domain>` databases.
 
 A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Dash reads a label as `node.<label>` and a relationship as `relationship.<type>`. A relationship row includes the start node and the end node. For a path or a group, pass read-only Cypher in `statement`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
 
@@ -189,7 +191,9 @@ To seed the local clusters:
    - MongoDB: `mongodb://dash:dash@127.0.0.1:27029/fernway?authSource=admin`
    - BigQuery: project `dash`, API endpoint `http://127.0.0.1:9059`, and no default dataset
    - Neo4j: `bolt://neo4j:dash@127.0.0.1:17687/neo4j`
-5. Open **Settings**, go to **Sample company data**, select a size, and click **Seed data sources**.
+5. Open **Settings** and go to **Sample company data**. Choose **All sources** or one source. Select a size. Click **Seed data sources**.
+
+All sources keeps the preference list. One source receives every domain. **Remove sample data** drops the chosen source. All sources drops every seeded source.
 
 Do not point a source at the `dash` fixture database. The adapter tests expect only their fixture tables there. The Postgres cluster creates an empty `fernway` database for this purpose. Use the **Small** size with the BigQuery emulator, because the emulator keeps all data in its 1 GiB of memory.
 
@@ -197,7 +201,7 @@ The Neo4j community image has one database. The adapter fixture uses that databa
 
 ### Hosted Neo4j demo
 
-Settings does not seed Neo4j when Postgres and MongoDB sources exist. Use the Neo4j command. The size is `small`. The as-of date is `2026-11-01`.
+All sources does not seed Neo4j when Postgres and MongoDB sources exist. Choose the Neo4j source in Target data source to send every domain to it. You can also use the Neo4j command. The size is `small`. The as-of date is `2026-11-01`.
 
 ```bash
 NEO4J_DEMO_URI='neo4j+s://<id>.databases.neo4j.io' \

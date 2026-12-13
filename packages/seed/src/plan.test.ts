@@ -44,9 +44,17 @@ describe("planSeed", () => {
       ],
       "standard",
     );
-    expect(new Set(plan.assignments.map((item) => item.sourceId))).toEqual(new Set(["old"]));
+    expect(Object.fromEntries(plan.assignments.map((item) => [item.domain, item.sourceId]))).toEqual({
+      app: "old",
+      billing: "old",
+      crm: "mysql",
+      finance: "old",
+      product: "old",
+      marketing: "old",
+      support: "old",
+    });
     const status = Object.fromEntries(plan.sources.map((item) => [item.id, item.status]));
-    expect(status).toEqual({ old: "target", new: "unused", mysql: "unsupported", app: "refused" });
+    expect(status).toEqual({ old: "target", new: "unused", mysql: "target", app: "refused" });
     expect(plan.sources.find((item) => item.id === "app")?.reason).toBe("This is the Dash app database.");
   });
 
@@ -57,6 +65,8 @@ describe("planSeed", () => {
     expect(planSeed(sources, "small").planId).not.toBe(base);
     expect(planSeed([{ ...sources[0]!, updatedAt: "2026-02-01T00:00:00Z" }], "standard").planId).not.toBe(base);
     expect(planSeed([...sources, source("mongo", "mongodb", "2026-01-02T00:00:00Z")], "standard").planId).not.toBe(base);
+    expect(planSeed(sources, "standard", "pg").planId).not.toBe(base);
+    expect(planSeed(sources, "standard", "pg").planId).toBe(planSeed(sources, "standard", "pg").planId);
   });
 
   it("gives every domain to Oracle when Oracle is the only writer", () => {
@@ -80,7 +90,34 @@ describe("planSeed", () => {
   });
 
   it("has no assignments when no source has a writer", () => {
-    const plan = planSeed([source("mysql", "mysql", "2026-01-01T00:00:00Z")], "standard");
+    const plan = planSeed([source("stripe", "stripe", "2026-01-01T00:00:00Z")], "standard");
     expect(plan.assignments).toEqual([]);
+    expect(plan.sources[0]?.status).toBe("unsupported");
+  });
+
+  it("gives every domain to MySQL when MySQL is the only writer", () => {
+    const plan = planSeed([source("sql", "mysql", "2026-01-06T00:00:00Z")], "small");
+    expect(plan.assignments).toHaveLength(7);
+    expect(new Set(plan.assignments.map((item) => item.kind))).toEqual(new Set(["mysql"]));
+    expect(plan.assignments.find((item) => item.domain === "app")?.namespace).toBe("fernway_app");
+  });
+
+  it("sends every domain to the selected source", () => {
+    const sources = [
+      source("pg", "postgres", "2026-01-01T00:00:00Z"),
+      source("ora", "oracle", "2026-01-05T00:00:00Z"),
+      source("sql", "mysql", "2026-01-06T00:00:00Z"),
+    ];
+    const oracle = planSeed(sources, "small", "ora");
+    expect(oracle.assignments).toHaveLength(7);
+    expect(new Set(oracle.assignments.map((item) => item.sourceId))).toEqual(new Set(["ora"]));
+    expect(oracle.sources.find((item) => item.id === "pg")?.reason).toBe("The selected source receives every domain.");
+    const mysql = planSeed(sources, "small", "sql");
+    expect(new Set(mysql.assignments.map((item) => item.kind))).toEqual(new Set(["mysql"]));
+    expect(mysql.planId).not.toBe(oracle.planId);
+    expect(planSeed(sources, "small", "missing").assignments).toEqual([]);
+    expect(planSeed(sources, "small", " ").assignments.map((item) => item.sourceId)).toEqual(
+      planSeed(sources, "small").assignments.map((item) => item.sourceId),
+    );
   });
 });

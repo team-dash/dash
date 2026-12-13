@@ -19,6 +19,16 @@ describe("seedTarget", () => {
         walletPem: "-----BEGIN CERTIFICATE-----\nQ0VSVElGSUNBVEVCT0RZ\n-----END CERTIFICATE-----",
         walletPassword: "wallet-secret",
       }),
+      seedTarget({
+        kind: "mysql",
+        host: "DB.example.com",
+        port: 3307,
+        database: "analytics",
+        user: "dash",
+        password: "s3cret",
+        ssl: true,
+        sslAcceptSelfSigned: true,
+      }),
     ];
     expect(targets).toEqual([
       "postgres://db.example.com:6543/fernway",
@@ -28,6 +38,7 @@ describe("seedTarget", () => {
       "bolt://DB.example.com:7687/analytics",
       "bolt://db.example.com:7687/analytics",
       "oracle://db.adb.example.oraclecloud.com:1522/demo_high",
+      "mysql://db.example.com:3307/analytics",
     ]);
     for (const target of targets) {
       expect(target).not.toContain("s3cret");
@@ -41,6 +52,9 @@ describe("seedTarget", () => {
       seedTarget({ kind: "mongodb", host: "127.0.0.1", port: 27029, database: "other" }),
     );
     expect(seedTarget({ kind: "bigquery", projectId: "acme" })).not.toBe(seedTarget({ kind: "bigquery", projectId: "other" }));
-    expect(seedTarget({ kind: "mysql", host: "127.0.0.1" })).toBeNull();
+    expect(seedTarget({ kind: "mysql", host: "127.0.0.1", database: "analytics" })).not.toBe(
+      seedTarget({ kind: "mysql", host: "127.0.0.1", database: "other" }),
+    );
+    expect(seedTarget({ kind: "stripe" })).toBeNull();
   });
 });

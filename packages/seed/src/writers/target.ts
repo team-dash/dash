@@ -2,6 +2,7 @@ import type { ConnectionConfig } from "@dash/core";
 import { bigQueryEndpoint } from "@dash/adapter-bigquery";
 import { resolveMongoTarget } from "@dash/adapter-mongodb";
 import { resolveNeo4jTarget } from "@dash/adapter-neo4j";
+import { mysqlPoolConfig } from "@dash/adapter-mysql";
 import { oracleSession } from "@dash/adapter-oracle";
 import { postgresPoolConfig } from "@dash/adapter-postgres";
 
@@ -43,6 +44,10 @@ export function seedTarget(config: ConnectionConfig): string | null {
     case "oracle": {
       const session = oracleSession(config);
       return `oracle://${session.host}:${session.port}/${session.service ?? session.sid ?? ""}`;
+    }
+    case "mysql": {
+      const pool = mysqlPoolConfig(config);
+      return `mysql://${String(pool.host ?? "").toLowerCase()}:${pool.port ?? 3306}/${pool.database ?? ""}`;
     }
     default:
       return null;

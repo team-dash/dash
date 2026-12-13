@@ -13,10 +13,20 @@ import {
 import { ServerClosingError } from "~/server/shutdown";
 
 const sizeSchema = z.enum(["small", "standard"]);
+const sourceIdSchema = z.string().min(1).max(64);
 const startSchema = z.object({
   planId: z.string().min(1).max(64),
   size: sizeSchema,
+  sourceId: sourceIdSchema.optional(),
 });
+
+function sourceIdFrom(request: Request): { ok: true; sourceId?: string } | { ok: false } {
+  const raw = new URL(request.url).searchParams.get("sourceId");
+  if (raw == null || raw.trim() === "") return { ok: true };
+  const parsed = sourceIdSchema.safeParse(raw.trim());
+  if (!parsed.success) return { ok: false };
+  return { ok: true, sourceId: parsed.data };
+}
 
 function disabled(): Response {
   return error(404, "Not found", "not_found");
@@ -40,8 +50,14 @@ export const Route = createFileRoute("/api/dev-seed")({
         if (!devSeedEnabled()) return disabled();
         const auth = await requireAdminSession(request);
         if (isResponse(auth)) return auth;
+        const selected = sourceIdFrom(request);
+        if (!selected.ok) return error(400, "Invalid seed request", "invalid_body");
         const size = sizeSchema.catch("standard").parse(new URL(request.url).searchParams.get("size") ?? "standard");
-        return json({ plan: await getDevSeedPlan(size), state: await getDevSeedState() });
+        try {
+          return json({ plan: await getDevSeedPlan(size, selected.sourceId), state: await getDevSeedState() });
+        } catch (cause) {
+          return failure(cause);
+        }
       },
       POST: async ({ request }) => {
         if (!devSeedEnabled()) return disabled();
@@ -50,7 +66,7 @@ export const Route = createFileRoute("/api/dev-seed")({
         const parsed = startSchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) return error(400, "Invalid seed request", "invalid_body");
         try {
-          return json({ state: await startDevSeed(auth.user, parsed.data.planId, parsed.data.size) }, { status: 202 });
+          return json({ state: await startDevSeed(auth.user, parsed.data.planId, parsed.data.size, parsed.data.sourceId) }, { status: 202 });
         } catch (cause) {
           return failure(cause);
         }
@@ -59,8 +75,10 @@ export const Route = createFileRoute("/api/dev-seed")({
         if (!devSeedEnabled()) return disabled();
         const auth = await requireAdminSession(request);
         if (isResponse(auth)) return auth;
+        const selected = sourceIdFrom(request);
+        if (!selected.ok) return error(400, "Invalid seed request", "invalid_body");
         try {
-          return json({ state: await startDevSeedRemoval(auth.user) }, { status: 202 });
+          return json({ state: await startDevSeedRemoval(auth.user, selected.sourceId) }, { status: 202 });
         } catch (cause) {
           return failure(cause);
         }

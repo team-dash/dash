@@ -52,8 +52,10 @@ Each warehouse adapter is its own package under `packages/` and implements
 
 The web app does not ship a built-in sample adapter. To get realistic data in
 development, seed the configured sources from **Settings** (see the README).
-The seed writers are in `packages/seed`: Postgres, MongoDB, BigQuery, Neo4j, and Oracle. Put a
+The seed writers are in `packages/seed`: Postgres, MongoDB, BigQuery, Neo4j, Oracle, and MySQL. Put a
 new writer in `packages/seed/src/writers` and add its kind to `SEEDABLE_KINDS`.
+A MySQL source stores each domain in a database named `fernway_<domain>`. The manifest is in that database.
+The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
 An Oracle source stores each table as `fernway_<domain>_<table>` in the connected schema.
 The rows match the other writers for the same seed. See [ADR 0024](adr/0024-oracle-demo-seed.md).
 Neo4j stores the same domains as nodes and relationships. It also stores a commerce
