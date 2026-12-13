@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { mysqlSslFromUri } from "@dash/adapter-mysql";
 import type { Dashboard, DataSourceRecord } from "@dash/core";
 import { api } from "~/lib/api";
 import { useWorkspace } from "~/components/WorkspaceProvider";
 import { parseBigQueryUri } from "~/lib/bigquery-uri";
 import {
   couchbaseConnectionConfig,
+  mysqlConnectionConfig,
   neo4jConnectionConfig,
   oracleConnectionConfig,
 } from "~/lib/data-source-config";
@@ -16,6 +18,7 @@ import {
   ConnectionModeToggle,
   ConnectionUriField,
   CouchbaseConnectionFields,
+  MysqlSslFields,
   Neo4jConnectionFields,
   OracleConnectionFields,
   type SourceKind,
@@ -196,6 +199,8 @@ const emptyForm = {
   walletPem: "",
   walletPassword: "",
   ssl: false,
+  mysqlSslCa: "",
+  sslAcceptSelfSigned: false,
   encryption: false,
   tls: false,
   authSource: "admin",
@@ -330,22 +335,24 @@ function DataSourcesPage() {
                       readPreference: form.readPreference,
                       caBundle: form.caBundle.trim() || undefined,
                     }
-                : form.kind === "mysql" || form.kind === "mariadb"
-                ? form.useConnectionString
-                  ? {
-                      kind: form.kind,
-                      connectionString: form.connectionString.trim(),
-                      ssl: form.ssl,
-                    }
-                  : {
-                      kind: form.kind,
-                      host: form.host,
-                      port: Number(form.port),
-                      database: form.database,
-                      user: form.user,
-                      password: form.password,
-                      ssl: form.ssl,
-                    }
+                : form.kind === "mysql"
+                  ? mysqlConnectionConfig(form)
+                  : form.kind === "mariadb"
+                    ? form.useConnectionString
+                      ? {
+                          kind: form.kind,
+                          connectionString: form.connectionString.trim(),
+                          ssl: form.ssl,
+                        }
+                      : {
+                          kind: form.kind,
+                          host: form.host,
+                          port: Number(form.port),
+                          database: form.database,
+                          user: form.user,
+                          password: form.password,
+                          ssl: form.ssl,
+                        }
                 : form.kind === "redshift"
                   ? form.useConnectionString
                     ? {
@@ -783,6 +790,8 @@ function DataSourcesPage() {
                     sessionToken: "",
                     walletPem: "",
                     walletPassword: "",
+                    mysqlSslCa: "",
+                    sslAcceptSelfSigned: false,
                     authSource: form.authSource || "admin",
                     localDataCenter:
                       kind === "cassandra" ? form.localDataCenter || "datacenter1" : form.localDataCenter,
@@ -804,6 +813,20 @@ function DataSourcesPage() {
                     kind={form.kind}
                     value={form.connectionString}
                     onChange={(connectionString) => {
+                      if (form.kind === "mysql") {
+                        const choice = mysqlSslFromUri(connectionString);
+                        setForm({
+                          ...form,
+                          connectionString,
+                          ...(choice
+                            ? {
+                                ssl: choice.ssl,
+                                sslAcceptSelfSigned: choice.acceptSelfSigned,
+                              }
+                            : {}),
+                        });
+                        return;
+                      }
                       const ssl =
                         form.kind === "redshift" || form.kind === "cockroachdb"
                           ? sslFromRedshiftUri(connectionString)
@@ -926,6 +949,14 @@ function DataSourcesPage() {
                       className="min-h-16 font-mono text-[13px]"
                     />
                   </Field>
+                ) : null}
+                {form.kind === "mysql" ? (
+                  <MysqlSslFields
+                    ssl={form.ssl}
+                    sslCa={form.mysqlSslCa}
+                    acceptSelfSigned={form.sslAcceptSelfSigned}
+                    onChange={(patch) => setForm({ ...form, ...patch })}
+                  />
                 ) : null}
               </>
             ) : form.kind === "oracle" ? (

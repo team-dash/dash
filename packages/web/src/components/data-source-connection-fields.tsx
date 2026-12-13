@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ORACLE_WALLET_PEM_MAX } from "@dash/core";
+import { MYSQL_CA_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import {
   oracleHostPatch,
   oracleWalletPatch,
@@ -360,6 +360,84 @@ export function OracleConnectionFields({
       <p className="text-muted-foreground">
         Oracle Cloud requires TLS and uses port 1522 when the port is omitted. A wallet uses TLS.
         The service name is the Easy Connect service, such as FREEPDB1.
+      </p>
+    </>
+  );
+}
+
+export function MysqlSslFields({
+  ssl,
+  sslCa,
+  acceptSelfSigned,
+  onChange,
+}: {
+  ssl: boolean;
+  sslCa: string;
+  acceptSelfSigned: boolean;
+  onChange: (patch: { mysqlSslCa?: string; sslAcceptSelfSigned?: boolean }) => void;
+}) {
+  const [fileError, setFileError] = useState<string | null>(null);
+  if (!ssl) {
+    return null;
+  }
+  return (
+    <>
+      <Field label="CA certificate file" hint="Upload a PEM file.">
+        <input
+          type="file"
+          accept=".pem,.crt,.cer,text/plain"
+          className="block w-full text-[13px]"
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = "";
+            if (!file) {
+              return;
+            }
+            if (file.size > MYSQL_CA_MAX) {
+              setFileError("The CA certificate file is too large.");
+              return;
+            }
+            void file.text().then(
+              (text) => {
+                setFileError(null);
+                onChange({ mysqlSslCa: text });
+              },
+              () => {
+                setFileError("The CA certificate file could not be read.");
+              },
+            );
+          }}
+        />
+      </Field>
+      <Field
+        label="CA certificate PEM"
+        hint="Leave this empty for the default trust store."
+      >
+        <TextArea
+          value={sslCa}
+          onChange={(event) => {
+            setFileError(null);
+            onChange({ mysqlSslCa: event.target.value });
+          }}
+          placeholder="Paste a PEM certificate"
+          rows={3}
+          spellCheck={false}
+          autoComplete="off"
+          className="min-h-16 font-mono text-[13px]"
+        />
+      </Field>
+      {fileError ? <p className="text-[13px] text-negative">{fileError}</p> : null}
+      <label className="check-row flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={acceptSelfSigned}
+          onChange={(event) => onChange({ sslAcceptSelfSigned: event.target.checked })}
+        />
+        Accept a self-signed server certificate
+      </label>
+      <p className="text-[13px] text-muted-foreground">
+        This option does not check the server certificate. It is less secure.
       </p>
     </>
   );

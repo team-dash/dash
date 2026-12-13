@@ -23,6 +23,9 @@ export interface PostgresConnectionConfig {
   ssl?: boolean;
 }
 
+/** Maximum length of a MySQL CA PEM, in characters. */
+export const MYSQL_CA_MAX = 64 * 1024;
+
 export interface MysqlConnectionConfig {
   kind: "mysql";
   connectionString?: string;
@@ -32,6 +35,16 @@ export interface MysqlConnectionConfig {
   user?: string;
   password?: string;
   ssl?: boolean;
+  /**
+   * PEM certificates for a private CA.
+   * Omit this field to use the default trust store.
+   */
+  sslCa?: string;
+  /**
+   * Skip the server certificate check.
+   * This option is less secure. The default is false.
+   */
+  sslAcceptSelfSigned?: boolean;
 }
 
 export interface MariadbConnectionConfig {
