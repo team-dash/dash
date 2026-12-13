@@ -95,6 +95,34 @@ describe("planSeed", () => {
     expect(plan.sources[0]?.status).toBe("unsupported");
   });
 
+  it("gives finance to Snowflake before BigQuery", () => {
+    const plan = planSeed(
+      [
+        source("bq", "bigquery", "2026-01-03T00:00:00Z"),
+        source("sf", "snowflake", "2026-01-04T00:00:00Z"),
+        source("pg", "postgres", "2026-01-01T00:00:00Z"),
+      ],
+      "small",
+    );
+    expect(plan.assignments.find((item) => item.domain === "finance")).toMatchObject({
+      sourceId: "sf",
+      kind: "snowflake",
+      namespace: "fernway_finance",
+    });
+    expect(plan.assignments.find((item) => item.domain === "product")?.sourceId).toBe("bq");
+    expect(plan.assignments.find((item) => item.domain === "app")?.sourceId).toBe("pg");
+  });
+
+  it("sends every domain to a selected Snowflake source", () => {
+    const only = planSeed([source("sf", "snowflake", "2026-01-07T00:00:00Z")], "small");
+    expect(only.assignments.map((item) => item.domain)).toEqual(["finance"]);
+    expect(only.assignments[0]?.namespace).toBe("fernway_finance");
+    const selected = planSeed([source("sf", "snowflake", "2026-01-07T00:00:00Z")], "small", "sf");
+    expect(selected.assignments).toHaveLength(7);
+    expect(new Set(selected.assignments.map((item) => item.kind))).toEqual(new Set(["snowflake"]));
+    expect(selected.assignments.find((item) => item.domain === "app")?.namespace).toBe("fernway_app");
+  });
+
   it("gives every domain to MySQL when MySQL is the only writer", () => {
     const plan = planSeed([source("sql", "mysql", "2026-01-06T00:00:00Z")], "small");
     expect(plan.assignments).toHaveLength(7);

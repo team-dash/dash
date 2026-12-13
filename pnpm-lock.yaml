@@ -690,6 +690,9 @@ importers:
       '@dash/adapter-postgres':
         specifier: workspace:*
         version: link:../postgres-adapter
+      '@dash/adapter-snowflake':
+        specifier: workspace:*
+        version: link:../snowflake-adapter
       '@dash/core':
         specifier: workspace:*
         version: link:../core
