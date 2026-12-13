@@ -126,7 +126,12 @@ function summarize(config: ConnectionConfig): DataSourceRecord["summary"] {
     return db2PublicSummary(config);
   }
   if (config.kind === "mysql") {
-    return relationalSummary(config, parseMysqlConnectionString, 3306);
+    const summary = relationalSummary(config, parseMysqlConnectionString, 3306);
+    return {
+      ...summary,
+      customCa: Boolean(config.sslCa?.trim()),
+      acceptSelfSigned: config.sslAcceptSelfSigned === true,
+    };
   }
   if (config.kind === "mariadb") {
     return relationalSummary(config, parseMariadbConnectionString, 3306);

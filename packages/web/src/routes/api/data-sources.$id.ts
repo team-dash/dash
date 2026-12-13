@@ -1,4 +1,4 @@
-import { ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
+import { MYSQL_CA_MAX, ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { isResponse, requireUser } from "~/server/guard";
@@ -35,6 +35,8 @@ const patchSchema = z.object({
         user: z.string().optional(),
         password: z.string().optional(),
         ssl: z.boolean().optional(),
+        sslCa: z.string().max(MYSQL_CA_MAX).optional(),
+        sslAcceptSelfSigned: z.boolean().optional(),
       }),
       z.object({
         kind: z.literal("mariadb"),
