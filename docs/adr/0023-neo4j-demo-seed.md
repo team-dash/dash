@@ -49,8 +49,6 @@ You can set `NEO4J_DEMO_DATABASE`. When you omit it, the database name is `neo4j
 
 The scheme `neo4j+s` or `bolt+s` turns on TLS. The driver checks the server certificate. Do not use `neo4j+ssc` or `bolt+ssc`.
 
-Add these Actions secrets for `neo4j-demo-keepalive`: `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`.
-
 The workflow `neo4j-demo-keepalive` runs every day. Aura Free pauses an idle database after 72 hours. The workflow runs one read query, so the database stays awake. When the three secrets are absent, the workflow prints a warning and exits with status 0.
 
 Run the command on your computer:
