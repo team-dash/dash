@@ -206,7 +206,7 @@ NEO4J_DEMO_PASSWORD='<password>' \
 pnpm --filter @dash/seed seed:neo4j-demo
 ```
 
-The workflow `seed-neo4j-demo` runs that command from the Actions tab. The workflow `neo4j-demo-keepalive` runs a read query every day. Add the source in the demo with the name `Neo4j Demo Corp` and the `neo4j+s` URI. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
+The workflow `neo4j-demo-keepalive` runs a read query every day. Add the source in the demo with the name `Neo4j Demo Corp` and the `neo4j+s` URI. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
 
 ### Hosted Oracle demo
 
@@ -221,8 +221,6 @@ ORACLE_DEMO_WALLET_PEM='<pem>' \
 ORACLE_DEMO_WALLET_PASSWORD='<wallet password>' \
 pnpm --filter @dash/seed seed:oracle-demo
 ```
-
-The workflow `seed-oracle-demo` runs that command from the Actions tab. Run it on the `main` branch. Add these Actions secrets: `ORACLE_DEMO_HOST`, `ORACLE_DEMO_SERVICE_NAME`, `ORACLE_DEMO_USER`, `ORACLE_DEMO_PASSWORD`, `ORACLE_DEMO_WALLET_PEM`, and `ORACLE_DEMO_WALLET_PASSWORD`.
 
 Set the user to `ADMIN`. `ORACLE_DEMO_WALLET_PEM` is the text of `ewallet.pem`. You can set `ORACLE_DEMO_PORT`. When you omit it, the port is `1522`.
 
