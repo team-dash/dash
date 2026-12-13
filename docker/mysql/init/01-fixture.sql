@@ -41,3 +41,6 @@ CREATE VIEW paid_orders AS
 SELECT id, total, status, region
 FROM orders
 WHERE status COLLATE utf8mb4_bin = 'paid';
+
+-- The seed writer creates fernway_* databases. The dash user needs that right.
+GRANT CREATE, DROP, ALTER, INDEX, INSERT, SELECT, UPDATE, DELETE, REFERENCES ON *.* TO 'dash'@'%';

@@ -4,7 +4,7 @@ import type { SeedSize } from "./model/types.ts";
 import { DOMAIN_KEYS, type SeedDomainKey } from "./table.ts";
 
 /** Kinds that have a seed writer in this version. */
-export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle"] as const;
+export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle", "mysql"] as const;
 export type SeedableKind = (typeof SEEDABLE_KINDS)[number];
 
 export function isSeedableKind(kind: string): kind is SeedableKind {
@@ -27,12 +27,12 @@ export const DOMAIN_LABELS: Record<SeedDomainKey, string> = {
  */
 export const DOMAIN_PREFERENCES: Record<SeedDomainKey, readonly DataSourceKind[]> = {
   app: ["postgres", "mysql", "oracle", "bigquery", "mongodb", "neo4j"],
-  billing: ["stripe", "postgres", "oracle", "bigquery", "mongodb", "neo4j"],
+  billing: ["stripe", "postgres", "mysql", "oracle", "bigquery", "mongodb", "neo4j"],
   crm: ["mysql", "postgres", "oracle", "bigquery", "mongodb", "neo4j"],
-  finance: ["redshift", "snowflake", "bigquery", "postgres", "oracle", "mongodb", "neo4j"],
-  product: ["bigquery", "databricks", "postgres", "oracle", "mongodb", "neo4j"],
-  marketing: ["bigquery", "postgres", "oracle", "mongodb", "neo4j"],
-  support: ["mongodb", "postgres", "oracle", "bigquery", "neo4j"],
+  finance: ["redshift", "snowflake", "bigquery", "postgres", "mysql", "oracle", "mongodb", "neo4j"],
+  product: ["bigquery", "databricks", "postgres", "mysql", "oracle", "mongodb", "neo4j"],
+  marketing: ["bigquery", "postgres", "mysql", "oracle", "mongodb", "neo4j"],
+  support: ["mongodb", "postgres", "mysql", "oracle", "bigquery", "neo4j"],
 };
 
 /** The SQL schema or dataset of a domain. */
@@ -45,6 +45,7 @@ export function resourceName(kind: SeedableKind, domain: SeedDomainKey, table: s
   if (kind === "mongodb") return `${domain}_${table}`;
   if (kind === "neo4j") return `node.${domain}_${table}`;
   if (kind === "oracle") return `${sqlNamespace(domain)}_${table}`;
+  if (kind === "mysql") return `${sqlNamespace(domain)}.${table}`;
   return `${sqlNamespace(domain)}.${table}`;
 }
 
@@ -53,6 +54,7 @@ export function namespaceLabel(kind: SeedableKind, domain: SeedDomainKey): strin
   if (kind === "mongodb") return `${domain}_* collections`;
   if (kind === "neo4j") return `${domain}_* nodes`;
   if (kind === "oracle") return `${sqlNamespace(domain)}_* tables`;
+  if (kind === "mysql") return sqlNamespace(domain);
   return sqlNamespace(domain);
 }
 
@@ -93,28 +95,47 @@ export interface SeedPlan {
   sources: PlanSourceSummary[];
 }
 
+function assignment(source: PlanSource, domain: SeedDomainKey): PlanAssignment | null {
+  if (!isSeedableKind(source.kind)) return null;
+  return {
+    domain,
+    label: DOMAIN_LABELS[domain],
+    sourceId: source.id,
+    sourceName: source.name,
+    kind: source.kind,
+    namespace: namespaceLabel(source.kind, domain),
+  };
+}
+
 /**
- * Picks a target source for each domain. Each domain takes the first kind
- * on its preference list that has a usable source. When two sources have
- * that kind, the older one wins.
+ * Picks a target source for each domain.
+ * With no source id, each domain takes the first usable kind on its list.
+ * The older source wins when two sources have that kind.
+ * With a source id, every domain uses that source when it is seedable.
  */
-export function planSeed(sources: PlanSource[], size: SeedSize): SeedPlan {
+export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: string): SeedPlan {
   const ordered = [...sources].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const forced = sourceId?.trim() || undefined;
+  const chosen = forced ? ordered.find((source) => source.id === forced) : undefined;
   const usable = ordered.filter((source) => !source.refusal && isSeedableKind(source.kind));
   const assignments: PlanAssignment[] = [];
-  for (const domain of DOMAIN_KEYS) {
-    for (const kind of DOMAIN_PREFERENCES[domain]) {
-      const source = usable.find((item) => item.kind === kind);
-      if (!source || !isSeedableKind(source.kind)) continue;
-      assignments.push({
-        domain,
-        label: DOMAIN_LABELS[domain],
-        sourceId: source.id,
-        sourceName: source.name,
-        kind: source.kind,
-        namespace: namespaceLabel(source.kind, domain),
-      });
-      break;
+  if (forced) {
+    if (chosen && !chosen.refusal) {
+      for (const domain of DOMAIN_KEYS) {
+        const item = assignment(chosen, domain);
+        if (item) assignments.push(item);
+      }
+    }
+  } else {
+    for (const domain of DOMAIN_KEYS) {
+      for (const kind of DOMAIN_PREFERENCES[domain]) {
+        const source = usable.find((item) => item.kind === kind);
+        if (!source) continue;
+        const item = assignment(source, domain);
+        if (!item) continue;
+        assignments.push(item);
+        break;
+      }
     }
   }
   const summaries: PlanSourceSummary[] = ordered.map((source) => {
@@ -124,12 +145,17 @@ export function planSeed(sources: PlanSource[], size: SeedSize): SeedPlan {
       return { id: source.id, name: source.name, kind: source.kind, status: "unsupported", reason: "No seed writer for this kind yet.", domains };
     }
     if (domains.length === 0) {
-      return { id: source.id, name: source.name, kind: source.kind, status: "unused", reason: "An older source of the same kind receives the data.", domains };
+      const forcedOk = Boolean(chosen && !chosen.refusal && isSeedableKind(chosen.kind));
+      const reason = forcedOk
+        ? "The selected source receives every domain."
+        : "An older source of the same kind receives the data.";
+      return { id: source.id, name: source.name, kind: source.kind, status: "unused", reason, domains };
     }
     return { id: source.id, name: source.name, kind: source.kind, status: "target", reason: null, domains };
   });
   const fingerprint = JSON.stringify({
     size,
+    sourceId: forced ?? null,
     assignments: assignments.map((item) => [item.domain, item.sourceId, item.kind]),
     versions: ordered.filter((source) => assignments.some((item) => item.sourceId === source.id)).map((source) => [source.id, source.updatedAt]),
   });

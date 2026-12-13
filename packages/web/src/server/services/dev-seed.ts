@@ -224,10 +224,29 @@ async function planSources(): Promise<{ sources: PlanSource[]; configs: Map<stri
   return { sources, configs };
 }
 
-export async function getDevSeedPlan(size: SeedSize): Promise<SeedPlan> {
+const NO_TARGETS = "Add a Postgres, MongoDB, BigQuery, Neo4j, Oracle, or MySQL data source first.";
+
+function cleanSourceId(sourceId: string | undefined): string | undefined {
+  const trimmed = sourceId?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function assertSeedTarget(seed: SeedModule, sources: PlanSource[], sourceId: string | undefined): void {
+  if (!sourceId) return;
+  const source = sources.find((item) => item.id === sourceId);
+  if (!source) throw new DevSeedError(404, "source_not_found", "That data source does not exist.");
+  if (source.refusal) throw new DevSeedError(400, "source_refused", source.refusal);
+  if (!seed.isSeedableKind(source.kind)) {
+    throw new DevSeedError(400, "source_unsupported", "This data source kind has no seed writer yet.");
+  }
+}
+
+export async function getDevSeedPlan(size: SeedSize, sourceId?: string): Promise<SeedPlan> {
   const seed = await loadSeed();
   const { sources } = await planSources();
-  return seed.planSeed(sources, size);
+  const selected = cleanSourceId(sourceId);
+  assertSeedTarget(seed, sources, selected);
+  return seed.planSeed(sources, size, selected);
 }
 
 let currentRun: Promise<void> | undefined;
@@ -382,16 +401,18 @@ function launch(runId: string, task: (signal: AbortSignal, update: Update) => Pr
  * Starts a seed run. `planId` must match the plan that the admin confirmed,
  * so a changed source list cannot receive data that nobody reviewed.
  */
-export async function startDevSeed(user: PublicUser, planId: string, size: SeedSize): Promise<DevSeedState> {
+export async function startDevSeed(user: PublicUser, planId: string, size: SeedSize, sourceId?: string): Promise<DevSeedState> {
   if (isServerClosing()) throw new ServerClosingError();
   const seed = await loadSeed();
   const { sources, configs } = await planSources();
-  const plan = seed.planSeed(sources, size);
+  const selected = cleanSourceId(sourceId);
+  assertSeedTarget(seed, sources, selected);
+  const plan = seed.planSeed(sources, size, selected);
   if (plan.planId !== planId) {
     throw new DevSeedError(409, "plan_changed", "The data sources changed. Review the plan again.");
   }
   if (plan.assignments.length === 0) {
-    throw new DevSeedError(400, "no_targets", "Add a Postgres, MongoDB, BigQuery, or Neo4j data source first.");
+    throw new DevSeedError(400, "no_targets", NO_TARGETS);
   }
   const asOf = seed.defaultAsOf();
   const steps: DevSeedStep[] = plan.assignments.map((item) => ({
@@ -550,11 +571,65 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
   return getDevSeedState();
 }
 
-/** Starts a run that drops the seeded data and the seeded dashboards. */
-export async function startDevSeedRemoval(user: PublicUser): Promise<DevSeedState> {
+function asOfDate(seed: SeedModule, value: string | null): Date {
+  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(`${value}T00:00:00.000Z`);
+  return seed.defaultAsOf();
+}
+
+/** Replace the seeded dashboards with widgets for the domains that remain. */
+async function replaceSeedDashboards(
+  seed: SeedModule,
+  user: PublicUser,
+  workspaceId: string,
+  asOf: Date,
+  owned: readonly OwnedTarget[],
+  existingIds: readonly string[],
+  update: Update,
+): Promise<void> {
+  const dashboardIds = [...existingIds];
+  for (const id of existingIds) {
+    await deleteDashboard(workspaceId, id);
+    dashboardIds.splice(dashboardIds.indexOf(id), 1);
+    await update({ dashboardIds });
+  }
+  const targets = new Map<SeedDomainKey, OwnedTarget>();
+  for (const item of owned) targets.set(item.domain, item);
+  const specs = seed.buildDashboards(asOf, (domain, table) => {
+    const item = targets.get(domain);
+    if (!item || !seed.isSeedableKind(item.kind)) return null;
+    return { dataSourceId: item.sourceId, resource: seed.resourceName(item.kind, domain, table) };
+  });
+  for (const dashboard of specs) {
+    const created = await createDashboard({
+      workspaceId,
+      name: dashboard.name,
+      description: dashboard.description,
+      widgets: dashboard.widgets,
+      createdBy: user.id,
+    });
+    dashboardIds.push(created.id);
+    await update({ dashboardIds });
+  }
+}
+
+/**
+ * Drops seeded data.
+ * With no source id, it drops every seeded source and the seeded dashboards.
+ * With a source id, it drops only the rows that source owns.
+ */
+export async function startDevSeedRemoval(user: PublicUser, sourceId?: string): Promise<DevSeedState> {
   if (isServerClosing()) throw new ServerClosingError();
+  const selected = cleanSourceId(sourceId);
+  const seed = await loadSeed();
   const current = await readDoc();
-  const steps: DevSeedStep[] = current.owned.map((item) => ({
+  if (selected) {
+    const { sources } = await planSources();
+    if (!current.owned.some((item) => item.sourceId === selected)) {
+      assertSeedTarget(seed, sources, selected);
+    }
+  }
+  const scope = selected ? current.owned.filter((item) => item.sourceId === selected) : current.owned;
+  const steps: DevSeedStep[] = scope.map((item) => ({
     domain: item.domain,
     label: item.label,
     sourceId: item.sourceId,
@@ -567,11 +642,11 @@ export async function startDevSeedRemoval(user: PublicUser): Promise<DevSeedStat
   }));
   const claimed = await claim("remove", user, { steps });
   if (!claimed?.runId) throw new DevSeedError(409, "busy", "A seed run is already in progress.");
-  const seed = await loadSeed();
 
   launch(claimed.runId, async (signal, update) => {
-    const remaining: OwnedTarget[] = [];
-    for (const [index, item] of claimed.owned.entries()) {
+    const failed: OwnedTarget[] = [];
+    const kept = selected ? claimed.owned.filter((item) => item.sourceId !== selected) : [];
+    for (const [index, item] of scope.entries()) {
       await update({ [`steps.${index}.status`]: "running" });
       if (signal.aborted) throw signal.reason;
       // Read the sources again for each step, so an edit during the run is seen.
@@ -585,7 +660,7 @@ export async function startDevSeedRemoval(user: PublicUser): Promise<DevSeedStat
           ? own
           : [...configs.values()].find((candidate) => item.target !== null && seed.seedTarget(candidate) === item.target);
       if (!config) {
-        remaining.push(item);
+        failed.push(item);
         await update({
           [`steps.${index}.status`]: "failed",
           [`steps.${index}.error`]: own
@@ -600,24 +675,32 @@ export async function startDevSeedRemoval(user: PublicUser): Promise<DevSeedStat
         await writer.remove(item.domain);
         await update({ [`steps.${index}.status`]: "done" });
       } catch (error) {
-        remaining.push(item);
+        failed.push(item);
         await update({ [`steps.${index}.status`]: "failed", [`steps.${index}.error`]: message(error) });
       } finally {
         await writer?.close().catch(() => undefined);
       }
     }
-    const dashboardIds = [...claimed.dashboardIds];
-    if (claimed.workspaceId) {
-      for (const id of claimed.dashboardIds) {
-        await deleteDashboard(claimed.workspaceId, id);
-        dashboardIds.splice(dashboardIds.indexOf(id), 1);
-        await update({ dashboardIds });
+    const owned = [...kept, ...failed];
+    const removedAny = owned.length < claimed.owned.length;
+    // Save the ownership record before the dashboard edit. A dashboard error must not restore a dropped source.
+    await update({ owned });
+    if (!selected || (removedAny && owned.length === 0)) {
+      if (claimed.workspaceId) {
+        const dashboardIds = [...claimed.dashboardIds];
+        for (const id of claimed.dashboardIds) {
+          await deleteDashboard(claimed.workspaceId, id);
+          dashboardIds.splice(dashboardIds.indexOf(id), 1);
+          await update({ dashboardIds });
+        }
       }
+    } else if (selected && removedAny && claimed.workspaceId) {
+      await replaceSeedDashboards(seed, user, claimed.workspaceId, asOfDate(seed, claimed.asOf), owned, claimed.dashboardIds, update);
     }
     await update({
-      status: remaining.length ? "failed" : "succeeded",
-      error: remaining.length ? "Some targets could not be removed." : null,
-      owned: remaining,
+      status: failed.length ? "failed" : "succeeded",
+      error: failed.length ? "Some targets could not be removed." : null,
+      owned,
       finishedAt: new Date().toISOString(),
     });
   });

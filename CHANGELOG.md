@@ -4,6 +4,11 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Added
+
+- Settings can seed a MySQL source with the Fernway sample. Each domain is a database named `fernway_<domain>`. The table `dash_seed_manifest` is in that database. The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
+- Sample company data has a Target data source list. All sources keeps the current plan. One source receives every domain. Remove sample data drops only that source. All sources drops every seeded source.
+
 ### Changed
 
 - A MySQL URI `ssl-mode` of `REQUIRED` or `PREFERRED` skips the server certificate check. Before this change, those values turned SSL on and the adapter checked the certificate.

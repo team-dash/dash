@@ -22,12 +22,14 @@
   "dependencies": {
     "@dash/adapter-bigquery": "workspace:*",
     "@dash/adapter-mongodb": "workspace:*",
+    "@dash/adapter-mysql": "workspace:*",
     "@dash/adapter-neo4j": "workspace:*",
     "@dash/adapter-oracle": "workspace:*",
     "@dash/adapter-postgres": "workspace:*",
     "@dash/core": "workspace:*",
     "@faker-js/faker": "10.6.0",
     "mongodb": "7.9.1",
+    "mysql2": "3.24.6",
     "neo4j-driver": "6.3.2",
     "oracledb": "26.0.0",
     "pg": "8.23.1"
