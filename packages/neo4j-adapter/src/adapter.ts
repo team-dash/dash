@@ -176,7 +176,8 @@ function cleanNames(values: readonly string[]): string[] {
   });
 }
 
-function createDriver(target: Neo4jTarget): Driver {
+/** Open a driver from a resolved target. The URI carries the TLS mode. */
+export function createNeo4jDriver(target: Neo4jTarget): Driver {
   return neo4j.driver(target.uri, neo4j.auth.basic(target.user, target.password), {
     connectionTimeout: 10_000,
     connectionAcquisitionTimeout: 10_000,
@@ -203,7 +204,7 @@ export class Neo4jAdapter implements DataAdapter {
 
   static fromConfig(config: Neo4jConnectionConfig): Neo4jAdapter {
     const target = resolveNeo4jTarget(config);
-    return new Neo4jAdapter(createDriver(target), target.database, secretsFrom(config, target.password));
+    return new Neo4jAdapter(createNeo4jDriver(target), target.database, secretsFrom(config, target.password));
   }
 
   async testConnection(): Promise<ConnectionTestResult> {
