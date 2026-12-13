@@ -83,6 +83,23 @@ const KIND_OPTIONS: SelectOption<SourceKind>[] = [
   { value: "elasticsearch", label: "Elasticsearch" },
 ];
 
+function summaryLabel(key: string): string {
+  if (key === "customCa") {
+    return "CA certificate";
+  }
+  if (key === "acceptSelfSigned") {
+    return "Accept self-signed";
+  }
+  return key;
+}
+
+function summaryValue(key: string, value: string | number | boolean | null): string {
+  if ((key === "customCa" || key === "acceptSelfSigned") && typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  return String(value);
+}
+
 const READ_PREFERENCE_OPTIONS: SelectOption<ReadPreference>[] = [
   { value: "primary", label: "primary" },
   { value: "primaryPreferred", label: "primaryPreferred" },
@@ -654,9 +671,9 @@ function DataSourcesPage() {
                 <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2">
                   {Object.entries(source.summary).map(([key, value]) => (
                     <div key={key} className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">{key}</dt>
-                      <dd className="truncate" title={String(value)}>
-                        {String(value)}
+                      <dt className="text-xs text-muted-foreground">{summaryLabel(key)}</dt>
+                      <dd className="truncate" title={summaryValue(key, value)}>
+                        {summaryValue(key, value)}
                       </dd>
                     </div>
                   ))}

@@ -153,7 +153,7 @@ describe("OracleConnectionFields", () => {
 });
 
 describe("MysqlSslFields", () => {
-  it("hides the CA fields when SSL is off", () => {
+  it("keeps the CA fields on screen when SSL is off", () => {
     const html = markup(
       createElement(MysqlSslFields, {
         ssl: false,
@@ -162,7 +162,13 @@ describe("MysqlSslFields", () => {
         onChange: () => undefined,
       }),
     );
-    expect(html).toBe("");
+    expect(html).toContain(">CA certificate file<");
+    expect(html).toContain(">CA certificate PEM<");
+    expect(html).toContain("Paste a PEM certificate");
+    expect(html).toContain("Accept a self-signed server certificate");
+    expect(html).toContain("Turn on Use SSL to set a CA certificate or to accept a self-signed certificate.");
+    expect(html).toContain("disabled");
+    expect(html).not.toContain("checked");
   });
 
   it("shows the CA file, the PEM field, and the self-signed option when SSL is on", () => {
@@ -180,6 +186,8 @@ describe("MysqlSslFields", () => {
     expect(html).toContain("Paste a PEM certificate");
     expect(html).toContain("Accept a self-signed server certificate");
     expect(html).toContain("It is less secure.");
+    expect(html).not.toContain("Turn on Use SSL");
+    expect(html).not.toContain("disabled");
     expect(html).not.toContain("checked");
   });
 
