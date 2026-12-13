@@ -124,6 +124,7 @@ export class MongoSeedWriter implements SeedWriter {
         throwIfAborted(options.signal);
         const docs = table.rows.slice(start, start + BATCH).map((row) => toDocument(table, row));
         await collection.insertMany(docs, { ordered: false });
+        options.onBatch?.(docs.length);
       }
       if (table.rows.length === 0) await db.createCollection(temp);
       const actual = await collection.countDocuments();

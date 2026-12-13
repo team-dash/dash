@@ -1,7 +1,7 @@
 import type { Neo4jConnectionConfig } from "@dash/core";
 import { createNeo4jDriver, resolveNeo4jTarget } from "@dash/adapter-neo4j";
 import neo4j, { type Driver, type Session } from "neo4j-driver";
-import { countSeededNodesCypher, deleteSeededNodesCypher, insertNodesCypher, markerEquals, unwindBatches } from "./neo4j-cypher.ts";
+import { countSeededNodesCypher, deleteBatchFinished, deleteSeededNodesCypher, insertNodesCypher, markerEquals, unwindBatches } from "./neo4j-cypher.ts";
 import { SEED_NAME, SEED_VERSION } from "../company.ts";
 import type { SeedColumn, SeedDomain, SeedDomainKey, SeedRow, SeedTable } from "../table.ts";
 import { deleteCommerceGraph, writeCommerceGraph } from "./neo4j-commerce.ts";
@@ -146,16 +146,23 @@ async function deleteLabel(session: Session, label: string): Promise<void> {
   await session.run(`DROP CONSTRAINT ${quote(`seed_pk_${label}`)} IF EXISTS`);
   for (let guard = 0; guard < 10000; guard += 1) {
     const result = await session.run(deleteSeededNodesCypher(label), { seed: SEED_NAME });
-    if (toCount(result.records[0]?.get("n")) === 0) return;
+    if (deleteBatchFinished(toCount(result.records[0]?.get("n")))) return;
   }
   throw new Error(`Delete did not finish for ${label}`);
 }
 
-async function insertRows(session: Session, label: string, table: SeedTable, signal: AbortSignal | undefined): Promise<void> {
+async function insertRows(
+  session: Session,
+  label: string,
+  table: SeedTable,
+  signal: AbortSignal | undefined,
+  onBatch?: (rows: number) => void,
+): Promise<void> {
   const rows = table.rows.map((row) => nodeProperties(table, row));
   for (const batch of unwindBatches(rows)) {
     throwIfAborted(signal);
     await session.run(insertNodesCypher(label), { rows: batch, seed: SEED_NAME });
+    onBatch?.(batch.length);
   }
 }
 
@@ -306,7 +313,7 @@ export class Neo4jSeedWriter implements SeedWriter {
             `CREATE CONSTRAINT ${quote(`seed_pk_${label}`)} IF NOT EXISTS FOR (n:${quote(label)}) REQUIRE n.${quote(key)} IS UNIQUE`,
           );
         }
-        await insertRows(session, label, table, options.signal);
+        await insertRows(session, label, table, options.signal, options.onBatch);
         const actual = await countLabel(session, label);
         if (actual !== table.rows.length) throw new RowCountError(label, table.rows.length, actual);
         written.push({ table: table.name, rows: actual });

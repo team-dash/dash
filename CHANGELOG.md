@@ -25,6 +25,8 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The BigQuery test emulator waits 30 seconds for its fixture. The start script prints that container log when a cluster stops. Before this change, the wait was 10 seconds and the log stayed hidden.
+- Sample company data starts the run after the Settings request returns. Each insert batch updates the row count. A Postgres lock wait stops after 30 seconds. A Neo4j delete stops when the batch count is missing.
 - The MySQL form shows the CA certificate PEM field and the self-signed option when you choose MySQL. The controls stay off until you turn on Use SSL. Before this change, the form hid both options until Use SSL was on. A saved MySQL source shows the same two choices on its card.
 - The Data sources page reads the MySQL SSL mode from `@dash/core`. The browser bundle does not include `@dash/adapter-mysql`. Before this change, the page imported that package. The browser then showed `Buffer is not defined`.
 - The Add data source form keeps the user field and the password field for a Neo4j URI. The form sends both values with the URI. A URI that already has a user and a password still works. The Oracle form keeps those fields for a connection string. The Couchbase form also keeps the bucket field.

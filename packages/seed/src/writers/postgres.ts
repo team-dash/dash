@@ -94,7 +94,13 @@ async function createTable(client: Queryable, schema: string, table: SeedTable):
   }
 }
 
-async function insertRows(client: Queryable, schema: string, table: SeedTable, signal: AbortSignal | undefined): Promise<void> {
+async function insertRows(
+  client: Queryable,
+  schema: string,
+  table: SeedTable,
+  signal: AbortSignal | undefined,
+  onBatch?: (rows: number) => void,
+): Promise<void> {
   const target = `${quote(schema)}.${quote(table.name)}`;
   const names = table.columns.map((column) => quote(column.name)).join(", ");
   const width = table.columns.length;
@@ -111,6 +117,7 @@ async function insertRows(client: Queryable, schema: string, table: SeedTable, s
       return `(${slots.join(", ")})`;
     });
     await client.query(`INSERT INTO ${target} (${names}) VALUES ${tuples.join(", ")}`, values);
+    onBatch?.(rows.length);
   }
 }
 
@@ -137,6 +144,8 @@ export class PostgresSeedWriter implements SeedWriter {
     const results: TableResult[] = [];
     try {
       await client.query("BEGIN");
+      // Stop the lock wait after 30 seconds. The page can then show the failure.
+      await client.query("SET LOCAL lock_timeout = '30s'");
       // Two runs at once must not both see an absent schema.
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`dash-seed:${schema}`]);
       const state = await inspectWith(client, schema, domain.tables.map((table) => table.name));
@@ -154,7 +163,7 @@ export class PostgresSeedWriter implements SeedWriter {
       for (const table of domain.tables) {
         throwIfAborted(options.signal);
         await createTable(client, schema, table);
-        await insertRows(client, schema, table, options.signal);
+        await insertRows(client, schema, table, options.signal, options.onBatch);
         const target = `${quote(schema)}.${quote(table.name)}`;
         if (table.primaryKey?.length) {
           await client.query(`ALTER TABLE ${target} ADD PRIMARY KEY (${table.primaryKey.map(quote).join(", ")})`);

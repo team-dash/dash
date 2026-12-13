@@ -27,6 +27,34 @@ const STALE_MS = 5 * 60_000;
 /** A running task refreshes its heartbeat this often, apart from progress. */
 const HEARTBEAT_MS = 30_000;
 
+export interface SeedProgress {
+  committed: number;
+  inflight: number;
+}
+
+/**
+ * Row count for one domain.
+ * A batch adds unverified rows. A verified table replaces those rows.
+ */
+export function nextSeedProgress(state: SeedProgress, kind: "batch" | "table", rows: number): SeedProgress & { shown: number } {
+  if (kind === "batch") {
+    const inflight = state.inflight + rows;
+    return { committed: state.committed, inflight, shown: state.committed + inflight };
+  }
+  const committed = state.committed + rows;
+  return { committed, inflight: 0, shown: committed };
+}
+
+/**
+ * Resolves on a later turn, after the current microtasks.
+ * The seed task waits on this so the POST can return first.
+ */
+export function afterRequestTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+}
+
 export type DevSeedStatus = "idle" | "running" | "succeeded" | "failed";
 export type DevSeedAction = "seed" | "remove";
 export type DevSeedStepStatus = "pending" | "running" | "done" | "failed" | "skipped";
@@ -380,11 +408,13 @@ export function seedRunFailed(
 function launch(runId: string, task: (signal: AbortSignal, update: Update) => Promise<void>): void {
   const controller = new AbortController();
   const update = updater(runId, () => controller.abort(new Error("Another seed run took over. This run stopped.")));
-  // A long table load sends no progress, so the heartbeat has its own timer.
+  // A long table still needs a heartbeat between batch updates.
   const heartbeat = setInterval(() => void update({}).catch(() => undefined), HEARTBEAT_MS);
   heartbeat.unref?.();
   currentAbort = controller;
-  currentRun = task(controller.signal, update)
+  // The dataset build is synchronous. Run it on a later turn so this POST can return.
+  currentRun = afterRequestTurn()
+    .then(() => task(controller.signal, update))
     .catch(async (error: unknown) => {
       await update({ status: "failed", error: message(error), finishedAt: new Date().toISOString() }).catch(() => undefined);
     })
@@ -430,6 +460,7 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
   if (!claimed?.runId) throw new DevSeedError(409, "busy", "A seed run is already in progress.");
 
   launch(claimed.runId, async (signal, update) => {
+    if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Seed run stopped");
     const dataset = seed.generateDataset({ asOf, size });
     const writers = new Map<string, NonNullable<ReturnType<SeedModule["createSeedWriter"]>>>();
     try {
@@ -497,21 +528,29 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
           await update({ owned });
         }
         try {
-          let rows = 0;
+          let progressState: SeedProgress = { committed: 0, inflight: 0 };
           let progress = Promise.resolve();
+          const publish = (shown: number) => {
+            progress = progress.then(() => update({ [`steps.${index}.rows`]: shown })).catch(() => undefined);
+          };
           await writers.get(item.sourceId)!.replace(domain, {
             signal,
             size,
             asOf,
+            onBatch: (count) => {
+              const next = nextSeedProgress(progressState, "batch", count);
+              progressState = { committed: next.committed, inflight: next.inflight };
+              publish(next.shown);
+            },
             onTable: (_table, count) => {
-              rows += count;
-              const total = rows;
-              progress = progress.then(() => update({ [`steps.${index}.rows`]: total })).catch(() => undefined);
+              const next = nextSeedProgress(progressState, "table", count);
+              progressState = { committed: next.committed, inflight: next.inflight };
+              publish(next.shown);
             },
           });
           await progress;
           done.add(item.domain);
-          await update({ [`steps.${index}.status`]: "done", [`steps.${index}.rows`]: rows });
+          await update({ [`steps.${index}.status`]: "done", [`steps.${index}.rows`]: progressState.committed });
         } catch (error) {
           if (signal.aborted) throw error;
           // Inspect can read a missing project as an absent dataset. The

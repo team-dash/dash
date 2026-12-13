@@ -35,6 +35,14 @@ export function countSeededNodesCypher(label: string): string {
   return `MATCH (n:${quoted}) WHERE ${markerEquals("n")} RETURN count(n) AS n`;
 }
 
+/**
+ * True when a delete batch removed no nodes.
+ * A missing count is `NaN`. That result must stop the loop.
+ */
+export function deleteBatchFinished(count: number): boolean {
+  return !Number.isFinite(count) || count <= 0;
+}
+
 /** Split rows into UNWIND batches. */
 export function unwindBatches<T>(rows: readonly T[], batch = NEO4J_UNWIND_BATCH): T[][] {
   if (!Number.isInteger(batch) || batch < 1) throw new Error("Unsafe batch size");

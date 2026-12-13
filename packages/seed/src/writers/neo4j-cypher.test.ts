@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NEO4J_UNWIND_BATCH,
   countSeededNodesCypher,
+  deleteBatchFinished,
   deleteSeededNodesCypher,
   insertNodesCypher,
   markerEquals,
@@ -24,6 +25,12 @@ describe("Neo4j seed Cypher", () => {
   it("rejects an unsafe label", () => {
     expect(() => insertNodesCypher("app-accounts")).toThrow(/Unsafe identifier/);
     expect(() => deleteSeededNodesCypher("app accounts")).toThrow(/Unsafe identifier/);
+  });
+
+  it("stops a delete when the batch count is missing or zero", () => {
+    expect(deleteBatchFinished(Number(undefined))).toBe(true);
+    expect(deleteBatchFinished(0)).toBe(true);
+    expect(deleteBatchFinished(1000)).toBe(false);
   });
 
   it("splits a load into batches of 500", () => {

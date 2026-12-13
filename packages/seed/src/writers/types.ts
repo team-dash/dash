@@ -17,7 +17,9 @@ export interface InspectResult {
 
 export interface WriteOptions {
   signal?: AbortSignal;
-  /** Called after each table is written and verified. */
+  /** Called after one insert batch. `rows` is the size of that batch. */
+  onBatch?: (rows: number) => void;
+  /** Called after each table is written and verified. `rows` is the table total. */
   onTable?: (table: string, rows: number) => void;
   size: string;
   asOf: Date;

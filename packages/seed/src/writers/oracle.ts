@@ -404,7 +404,13 @@ export class OracleSeedWriter implements SeedWriter {
     }
   }
 
-  async #insertRows(table: SeedTable, physical: string, kinds: Map<string, StringKind>, signal: AbortSignal | undefined): Promise<void> {
+  async #insertRows(
+    table: SeedTable,
+    physical: string,
+    kinds: Map<string, StringKind>,
+    signal: AbortSignal | undefined,
+    onBatch?: (rows: number) => void,
+  ): Promise<void> {
     if (table.rows.length === 0) return;
     const connection = await this.#connect();
     const names = table.columns.map((column) => quoteOracleIdent(column.name)).join(", ");
@@ -424,6 +430,7 @@ export class OracleSeedWriter implements SeedWriter {
       const binds = slice.map((row) => this.#bindRow(table, row));
       try {
         await connection.executeMany(sql, binds, { autoCommit: false, bindDefs });
+        onBatch?.(slice.length);
       } catch (error) {
         throw scrub(error, this.#secrets);
       }
@@ -498,7 +505,7 @@ export class OracleSeedWriter implements SeedWriter {
         throwIfAborted(options.signal);
         const physical = oraclePhysicalName(domain.key, table.name);
         await this.#createTable(table, physical, kinds);
-        await this.#insertRows(table, physical, kinds, options.signal);
+        await this.#insertRows(table, physical, kinds, options.signal, options.onBatch);
         const count = await execute(connection, this.#secrets, `SELECT COUNT(*) AS n FROM ${quoteOracleIdent(physical)}`);
         const actual = Number(cell(count.rows?.[0], "n"));
         if (actual !== table.rows.length) throw new RowCountError(`${schema}.${table.name}`, table.rows.length, actual);
