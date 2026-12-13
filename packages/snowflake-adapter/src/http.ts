@@ -19,6 +19,8 @@ export interface SnowflakeSessionConfig {
   database?: string;
   schema?: string;
   role?: string;
+  /** Abort each HTTP call after this many milliseconds. */
+  timeoutMs?: number;
 }
 
 interface SnowflakeApiResponse {
@@ -64,6 +66,39 @@ function toBindings(
   return bindings;
 }
 
+function openTimeout(timeoutMs: number | undefined): { signal?: AbortSignal; done: () => void } {
+  if (!timeoutMs || timeoutMs < 1) {
+    return { done: () => undefined };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    done: () => clearTimeout(timer),
+  };
+}
+
+async function snowflakeFetch(
+  url: URL,
+  init: RequestInit,
+  timeoutMs: number | undefined,
+): Promise<Response> {
+  const timeout = openTimeout(timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      ...(timeout.signal ? { signal: timeout.signal } : {}),
+    });
+  } catch (error) {
+    if (timeout.signal?.aborted) {
+      throw new Error("Snowflake request timed out");
+    }
+    throw error;
+  } finally {
+    timeout.done();
+  }
+}
+
 async function readApi(response: Response): Promise<SnowflakeApiResponse> {
   const payload = (await response.json()) as SnowflakeApiResponse;
   if (!response.ok || payload.success === false) {
@@ -91,7 +126,7 @@ export function createSnowflakeHttpClient(config: SnowflakeSessionConfig): SqlCl
       url.searchParams.set("roleName", config.role);
     }
     // nosec
-    const response = await fetch(url, {
+    const response = await snowflakeFetch(url, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -106,7 +141,7 @@ export function createSnowflakeHttpClient(config: SnowflakeSessionConfig): SqlCl
           PASSWORD: config.password,
         },
       }),
-    });
+    }, config.timeoutMs);
     const payload = await readApi(response);
     token = payload.data?.token;
     if (!token) {
@@ -122,7 +157,7 @@ export function createSnowflakeHttpClient(config: SnowflakeSessionConfig): SqlCl
       const url = new URL("/queries/v1/query-request", origin);
       url.searchParams.set("requestId", crypto.randomUUID());
       // nosec
-      const response = await fetch(url, {
+      const response = await snowflakeFetch(url, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -133,7 +168,7 @@ export function createSnowflakeHttpClient(config: SnowflakeSessionConfig): SqlCl
           sqlText: text,
           bindings: toBindings(values),
         }),
-      });
+      }, config.timeoutMs);
       const payload = await readApi(response);
       const fields = (payload.data?.rowtype ?? []).map((column) => ({
         name: column.name ?? "",
@@ -154,13 +189,13 @@ export function createSnowflakeHttpClient(config: SnowflakeSessionConfig): SqlCl
       const url = new URL("/session/logout-request", origin);
       try {
         // nosec
-        await fetch(url, {
+        await snowflakeFetch(url, {
           method: "POST",
           headers: {
             Accept: "application/json",
             Authorization: `Snowflake Token="FAKESECRET_w3x4y5z6a7b8c9d0e1f2"`,
           },
-        });
+        }, config.timeoutMs);
       } finally {
         token = undefined;
       }

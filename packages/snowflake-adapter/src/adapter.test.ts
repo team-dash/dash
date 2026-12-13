@@ -72,7 +72,7 @@ describe("SnowflakeAdapter", () => {
     expect(result.rowCount).toBe(1);
     expect(result.rows[0]?.AMOUNT).toBe(10);
     expect(String(client.query.mock.calls[0]?.[0])).toBe(
-      "SELECT IDENTIFIER(?), IDENTIFIER(?) FROM IDENTIFIER(?) LIMIT ? OFFSET ?",
+      'SELECT IDENTIFIER(?) AS "month", IDENTIFIER(?) AS "amount" FROM IDENTIFIER(?) LIMIT ? OFFSET ?',
     );
     expect(client.query.mock.calls[0]?.[1]).toEqual(["month", "amount", "revenue", 10, 0]);
   });
