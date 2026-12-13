@@ -37,7 +37,7 @@ The hosted database is Oracle Autonomous Database. The tier is Always Free. The 
 Create the database, then seed it:
 
 1. Create an Autonomous Database instance. Use the Always Free tier. Use region `us-sanjose-1` for this demo. Download the wallet. Use the file `ewallet.pem`.
-2. Open the repository settings on GitHub. Add these Actions secrets.
+2. Set these variables for the command below.
    - `ORACLE_DEMO_HOST` is the database host. Do not include a port.
    - `ORACLE_DEMO_SERVICE_NAME` is the service name from the wallet.
    - `ORACLE_DEMO_USER` is `ADMIN`.
@@ -45,14 +45,13 @@ Create the database, then seed it:
    - `ORACLE_DEMO_WALLET_PEM` is the full text of `ewallet.pem`.
    - `ORACLE_DEMO_WALLET_PASSWORD` is the wallet password.
 3. You can also set `ORACLE_DEMO_PORT`. When you omit it, the port is `1522`.
-4. Open the Actions tab.
-5. Run the workflow `seed-oracle-demo` on the `main` branch.
-6. In Dash, add an Oracle source. Set the name to `Oracle Demo Corp`.
-7. Set the host, the port `1522`, and the service name. Set the user to `ADMIN`. Turn TLS on. Paste `ewallet.pem` and the wallet password.
+4. Run the command below on your computer.
+5. In Dash, add an Oracle source. Set the name to `Oracle Demo Corp`.
+6. Set the host, the port `1522`, and the service name. Set the user to `ADMIN`. Turn TLS on. Paste `ewallet.pem` and the wallet password.
 
 Do not commit a password, a wallet, or a host name. The log shows the host and the row counts. The log does not show the password or the wallet.
 
-Run the same command on your computer:
+Run the command on your computer:
 
 ```bash
 ORACLE_DEMO_HOST='<host>' \

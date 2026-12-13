@@ -9,6 +9,10 @@ All notable changes to Dash are documented here.
 - Settings can seed a MySQL source with the Fernway sample. Each domain is a database named `fernway_<domain>`. The table `dash_seed_manifest` is in that database. The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
 - Sample company data has a Target data source list. All sources keeps the current plan. One source receives every domain. Remove sample data drops only that source. All sources drops every seeded source.
 
+### Removed
+
+- This change removes the GitHub Actions workflows `seed-neo4j-demo` and `seed-oracle-demo`. The commands `seed:neo4j-demo` and `seed:oracle-demo` stay. The workflow `neo4j-demo-keepalive` stays.
+
 ### Changed
 
 - A MySQL URI `ssl-mode` of `REQUIRED` or `PREFERRED` skips the server certificate check. Before this change, those values turned SSL on and the adapter checked the certificate.
@@ -45,12 +49,12 @@ All notable changes to Dash are documented here.
 
 ### Added
 
-- A command seeds the Oracle demo. The size is small. The as-of date is `2026-11-01`. It reads `ORACLE_DEMO_HOST`, `ORACLE_DEMO_SERVICE_NAME`, `ORACLE_DEMO_USER`, `ORACLE_DEMO_PASSWORD`, `ORACLE_DEMO_WALLET_PEM`, and `ORACLE_DEMO_WALLET_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-oracle-demo` runs the command. See [ADR 0024](docs/adr/0024-oracle-demo-seed.md).
+- A command seeds the Oracle demo. The size is small. The as-of date is `2026-11-01`. It reads `ORACLE_DEMO_HOST`, `ORACLE_DEMO_SERVICE_NAME`, `ORACLE_DEMO_USER`, `ORACLE_DEMO_PASSWORD`, `ORACLE_DEMO_WALLET_PEM`, and `ORACLE_DEMO_WALLET_PASSWORD`. It does not connect to Postgres or MongoDB. See [ADR 0024](docs/adr/0024-oracle-demo-seed.md).
 - `@dash/seed` has an Oracle seed writer. It stores each Fernway table in the connected schema. The table name is `fernway_<domain>_<table>`. The rows match the other writers for the same seed. See [ADR 0024](docs/adr/0024-oracle-demo-seed.md).
 - An Oracle data source can use a wallet for mutual TLS. The form accepts `ewallet.pem` and an optional wallet password. Dash stores both values with the other secrets. The adapter passes the PEM text to node-oracledb as `walletContent`. A wallet uses TLS. An omitted port uses 1522.
 - A MySQL data source accepts a PEM CA certificate. The form accepts a pasted PEM or a PEM file. Set the self-signed option to skip the server certificate check. That option is less secure and is off by default. A URI `ssl-mode` of `REQUIRED` skips the check. `VERIFY_CA` and `VERIFY_IDENTITY` keep it.
 - The Neo4j adapter accepts a read-only Cypher statement on `statement`. `query_data` and a live chart can send it. The adapter checks the text, runs `EXPLAIN`, and uses a read transaction. It returns at most 10000 rows. The transaction stops after 60 seconds. See the Neo4j adapter README.
-- A command seeds only the Neo4j demo. The size is small and the as-of date is `2026-11-01`. It reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-neo4j-demo` runs the command, and `neo4j-demo-keepalive` runs a daily read. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
+- A command seeds only the Neo4j demo. The size is small and the as-of date is `2026-11-01`. It reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `neo4j-demo-keepalive` runs a daily read. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
 - A Neo4j demo seed writer in `@dash/seed`. It stores each Fernway table as nodes with the label `<domain>_<table>`. Relationships join rows that share an id. Neo4j also stores a commerce graph. The other writers do not store that graph. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md) and [Neo4j seed questions](docs/neo4j-seed-questions.md).
 - Dataset visibility. The creator or a workspace manager can share a dataset with the entire organization or with specific people. The Datasets tab has an **Access** section. A dataset from a different workspace shows a **shared with you** label. `PATCH /api/datasets/:id` changes the visibility from a browser session. See [ADR 0022](docs/adr/0022-dataset-visibility.md).
 - Dataset export to PostgreSQL, MySQL, MariaDB, BigQuery, Redshift, CockroachDB, MongoDB, or DocumentDB. Other adapters return an explicit reason. The default mode is create. Replace deletes rows only when `confirmReplace` is true. `exportTabularDataset` returns an `ExportReport` for a model tool. A merge result with `schema` and `rows` is valid input. See [ADR 0021](docs/adr/0021-dataset-export.md).

@@ -42,10 +42,8 @@ Create the database and seed it:
 
 1. Create an AuraDB Free instance.
 2. Copy the `neo4j+s` URI, the user, and the password. Do not commit a real password. Write the URI as `neo4j+s://<id>.databases.neo4j.io`.
-3. Open the repository settings on GitHub. Add these Actions secrets: `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`.
-4. Open the Actions tab.
-5. Run the workflow `seed-neo4j-demo` on the `main` branch.
-6. In the demo, add a Neo4j source. Set the name to `Neo4j Demo Corp`. Paste the same `neo4j+s` URI.
+3. Run the command below on your computer.
+4. In the demo, add a Neo4j source. Set the name to `Neo4j Demo Corp`. Paste the same `neo4j+s` URI.
 
 You can set `NEO4J_DEMO_DATABASE`. When you omit it, the database name is `neo4j`.
 
@@ -53,7 +51,7 @@ The scheme `neo4j+s` or `bolt+s` turns on TLS. The driver checks the server cert
 
 The workflow `neo4j-demo-keepalive` runs every day. Aura Free pauses an idle database after 72 hours. The workflow runs one read query, so the database stays awake. When the three secrets are absent, the workflow prints a warning and exits with status 0.
 
-Run the same command on your computer:
+Run the command on your computer:
 
 ```bash
 NEO4J_DEMO_URI='neo4j+s://<id>.databases.neo4j.io' \
