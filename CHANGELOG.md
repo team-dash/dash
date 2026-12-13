@@ -25,6 +25,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The dashboard widget test waits 20 seconds. Five seconds was too short while the seed tests run.
 - All sources gives every usable source of the chosen kind each domain. A second source that points at the same database is skipped. Removal of that source leaves the data. The Receives column lists the domains.
 - The BigQuery test emulator waits 30 seconds for its fixture. The start script prints that container log when a cluster stops. Before this change, the wait was 10 seconds and the log stayed hidden.
 - Sample company data starts the run after the Settings request returns. Each insert batch updates the row count. A Postgres lock wait stops after 30 seconds. A Neo4j delete stops when the batch count is missing.
