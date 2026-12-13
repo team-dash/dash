@@ -153,12 +153,13 @@ export class BigQuerySeedWriter implements SeedWriter {
     dataset: string,
     table: Pick<SeedTable, "name" | "description" | "columns">,
     rows: Record<string, unknown>[],
-    options: { signal?: AbortSignal; append?: boolean } = {},
+    options: { signal?: AbortSignal; append?: boolean; onBatch?: (rows: number) => void } = {},
   ): Promise<void> {
     const schema = bigQuerySchema(table);
     const converted = rows.map((row) => toBigQueryRow(table, row));
     if (!this.#streaming) {
       try {
+        if (!options.append) options.onBatch?.(converted.length);
         await this.#client.loadRows(dataset, table.name, { schema, description: table.description, rows: converted });
         return;
       } catch (error) {
@@ -180,7 +181,9 @@ export class BigQuerySeedWriter implements SeedWriter {
     const batch = `${table.name}_${Date.now().toString(36)}`;
     for (let start = 0; start < converted.length; start += INSERT_BATCH) {
       throwIfAborted(options.signal);
-      await this.#client.insertRows(dataset, table.name, converted.slice(start, start + INSERT_BATCH), `${batch}_${start}`);
+      const slice = converted.slice(start, start + INSERT_BATCH);
+      await this.#client.insertRows(dataset, table.name, slice, `${batch}_${start}`);
+      if (!options.append) options.onBatch?.(slice.length);
     }
   }
 
@@ -200,7 +203,7 @@ export class BigQuerySeedWriter implements SeedWriter {
     const results: TableResult[] = [];
     for (const table of domain.tables) {
       throwIfAborted(options.signal);
-      await this.#write(dataset, table, table.rows, { signal: options.signal });
+      await this.#write(dataset, table, table.rows, { signal: options.signal, onBatch: options.onBatch });
       const counted = await this.#client.query(`SELECT COUNT(*) AS n FROM ${this.#table(dataset, table.name)}`, [], 60_000);
       const actual = Number(counted.rows[0]?.n ?? -1);
       if (actual !== table.rows.length) throw new RowCountError(`${dataset}.${table.name}`, table.rows.length, actual);

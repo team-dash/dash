@@ -1,6 +1,6 @@
 import neo4j, { type Session } from "neo4j-driver";
 import { SEED_NAME, SEED_VERSION } from "../company.ts";
-import { deleteSeededNodesCypher, insertNodesCypher, markerEquals, unwindBatches } from "./neo4j-cypher.ts";
+import { deleteBatchFinished, deleteSeededNodesCypher, insertNodesCypher, markerEquals, unwindBatches } from "./neo4j-cypher.ts";
 import { ForeignNamespaceError, MANIFEST, OWNER_NOTE } from "./types.ts";
 
 /**
@@ -326,10 +326,11 @@ async function labelsPresent(session: Session): Promise<Set<string>> {
 
 async function deleteLabel(session: Session, label: string): Promise<void> {
   await session.run(`DROP CONSTRAINT ${quote(`seed_pk_${label}`)} IF EXISTS`);
-  for (;;) {
+  for (let guard = 0; guard < 10000; guard += 1) {
     const result = await session.run(deleteSeededNodesCypher(label), { seed: SEED_NAME });
-    if (toCount(result.records[0]?.get("n")) === 0) return;
+    if (deleteBatchFinished(toCount(result.records[0]?.get("n")))) return;
   }
+  throw new Error(`Delete did not finish for ${label}`);
 }
 
 async function constraint(session: Session, label: string, key: string): Promise<void> {

@@ -235,8 +235,10 @@ describe("MysqlSeedWriter", () => {
     const writer = writerFor(fake);
     const domain = tiny(MYSQL_INSERT_BATCH + 1);
     expect(await writer.inspect(domain)).toEqual({ state: "absent", conflicts: [] });
-    const results = await writer.replace(domain, OPTIONS);
+    const batches: number[] = [];
+    const results = await writer.replace(domain, { ...OPTIONS, onBatch: (rows) => batches.push(rows) });
     expect(results).toEqual([{ table: "plans", rows: MYSQL_INSERT_BATCH + 1 }]);
+    expect(batches).toEqual([MYSQL_INSERT_BATCH, 1]);
     expect(fake.batches.filter((item) => item.table === "plans").map((item) => item.count)).toEqual([MYSQL_INSERT_BATCH, 1]);
     const create = fake.sql.find((sql) => sql.startsWith("CREATE TABLE `fernway_app`.`plans`"));
     expect(create).toContain("`plan_id` VARCHAR(4) NOT NULL");

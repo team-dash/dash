@@ -378,7 +378,13 @@ export class MysqlSeedWriter implements SeedWriter {
     );
   }
 
-  async #insertRows(connection: SqlConnection, database: string, table: SeedTable, signal: AbortSignal | undefined): Promise<void> {
+  async #insertRows(
+    connection: SqlConnection,
+    database: string,
+    table: SeedTable,
+    signal: AbortSignal | undefined,
+    onBatch?: (rows: number) => void,
+  ): Promise<void> {
     if (table.rows.length === 0) return;
     const names = table.columns.map((column) => quoteMysqlIdent(column.name)).join(", ");
     const width = table.columns.length;
@@ -396,6 +402,7 @@ export class MysqlSeedWriter implements SeedWriter {
         return `(${slots.join(", ")})`;
       });
       await this.#query(connection, `INSERT INTO ${target} (${names}) VALUES ${tuples.join(", ")}`, values);
+      onBatch?.(slice.length);
     }
   }
 
@@ -431,7 +438,7 @@ export class MysqlSeedWriter implements SeedWriter {
       for (const table of domain.tables) {
         throwIfAborted(options.signal);
         await this.#createTable(connection, database, table, plans);
-        await this.#insertRows(connection, database, table, options.signal);
+        await this.#insertRows(connection, database, table, options.signal, options.onBatch);
         const actual = await this.#count(connection, database, table.name);
         if (actual !== table.rows.length) throw new RowCountError(`${database}.${table.name}`, table.rows.length, actual);
         results.push({ table: table.name, rows: actual });
