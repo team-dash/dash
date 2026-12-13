@@ -25,6 +25,8 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The Snowflake connection test keeps the session on the host that issued the token. A redirect to another Snowflake host sends the session token again. Before this change, the next request lost the token and Snowflake rejected the session.
+- A locator account sends only the account label in the login request. The host keeps the region. An organization account keeps the full name.
 - The dashboard widget test waits 20 seconds. Five seconds was too short while the seed tests run.
 - All sources gives every usable source of the chosen kind each domain. A second source that points at the same database is skipped. Removal of that source leaves the data. The Receives column lists the domains.
 - The BigQuery test emulator waits 30 seconds for its fixture. The start script prints that container log when a cluster stops. Before this change, the wait was 10 seconds and the log stayed hidden.
