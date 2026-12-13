@@ -20,8 +20,9 @@ trap cleanup EXIT INT TERM
   &
 pid=$!
 
+# CI starts many clusters at once. The emulator can need more than 10 seconds.
 ready=0
-for _ in $(seq 1 50); do
+for _ in $(seq 1 30); do
   if bash /opt/dash/healthcheck.sh orders; then
     ready=1
     break
@@ -30,7 +31,7 @@ for _ in $(seq 1 50); do
     echo "bigquery emulator exited during startup" >&2
     exit 1
   fi
-  sleep 0.2
+  sleep 1
 done
 
 if [[ "${ready}" -ne 1 ]]; then
