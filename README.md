@@ -179,7 +179,7 @@ An Oracle source receives one table `fernway_<domain>_<table>` for each Fernway 
 
 A MySQL source receives one database `fernway_<domain>` for each domain. The table `dash_seed_manifest` is in that database. Dash queries `fernway_<domain>.<table>`. The writer does not create tables in `mysql`, `sys`, `information_schema`, or `performance_schema`. You can point the source at the `mysql` database. The seed still uses the `fernway_<domain>` databases.
 
-A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Dash reads a label as `node.<label>` and a relationship as `relationship.<type>`. A relationship row includes the start node and the end node. For a path or a group, pass read-only Cypher in `statement`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
+A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Each seeded node has the property `_dash_seed`. A second run deletes only those nodes. Dash reads a label as `node.<label>` and a relationship as `relationship.<type>`. A relationship row includes the start node and the end node. For a path or a group, pass read-only Cypher in `statement`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
 
 To seed the local clusters:
 

@@ -1,5 +1,6 @@
 import neo4j, { type Session } from "neo4j-driver";
 import { SEED_NAME, SEED_VERSION } from "../company.ts";
+import { deleteSeededNodesCypher, insertNodesCypher, markerEquals, unwindBatches } from "./neo4j-cypher.ts";
 import { ForeignNamespaceError, MANIFEST, OWNER_NOTE } from "./types.ts";
 
 /**
@@ -324,10 +325,9 @@ async function labelsPresent(session: Session): Promise<Set<string>> {
 }
 
 async function deleteLabel(session: Session, label: string): Promise<void> {
-  const quoted = quote(label);
   await session.run(`DROP CONSTRAINT ${quote(`seed_pk_${label}`)} IF EXISTS`);
   for (;;) {
-    const result = await session.run(`MATCH (n:${quoted}) WITH n LIMIT 1000 DETACH DELETE n RETURN count(*) AS n`);
+    const result = await session.run(deleteSeededNodesCypher(label), { seed: SEED_NAME });
     if (toCount(result.records[0]?.get("n")) === 0) return;
   }
 }
@@ -337,9 +337,8 @@ async function constraint(session: Session, label: string, key: string): Promise
 }
 
 async function createNodes(session: Session, label: string, rows: Record<string, unknown>[]): Promise<void> {
-  const quoted = quote(label);
-  for (let start = 0; start < rows.length; start += 500) {
-    await session.run(`UNWIND $rows AS row CREATE (n:${quoted}) SET n = row`, { rows: rows.slice(start, start + 500) });
+  for (const batch of unwindBatches(rows)) {
+    await session.run(insertNodesCypher(label), { rows: batch, seed: SEED_NAME });
   }
 }
 
@@ -376,7 +375,8 @@ export async function writeCommerceGraph(session: Session): Promise<void> {
   );
 
   const accounts = await session.run(
-    "MATCH (a:app_accounts) RETURN a.account_id AS account_id, a.name AS name, a.segment AS segment, a.status AS status, a.mrr_usd AS mrr_usd",
+    `MATCH (a:app_accounts) WHERE ${markerEquals("a")} RETURN a.account_id AS account_id, a.name AS name, a.segment AS segment, a.status AS status, a.mrr_usd AS mrr_usd`,
+    { seed: SEED_NAME },
   );
   const link = linkedFernwayAccount(accounts.records.map((record) => ({
     account_id: String(record.get("account_id")),
@@ -419,48 +419,62 @@ export async function writeCommerceGraph(session: Session): Promise<void> {
   await session.run(
     `UNWIND $pairs AS pair
      MATCH (s:commerce_supplier {supplier_id: pair.supplier})
+     WHERE ${markerEquals("s")}
      MATCH (c:commerce_component {component_id: pair.component})
+     WHERE ${markerEquals("c")}
      CREATE (s)-[:SUPPLIES]->(c)`,
     {
       pairs: SUPPLIERS.flatMap((supplier) => supplier.components.map((component) => ({ supplier: supplier.id, component }))),
+      seed: SEED_NAME,
     },
   );
   await session.run(
     `UNWIND $pairs AS pair
      MATCH (c:commerce_component {component_id: pair.component})
+     WHERE ${markerEquals("c")}
      MATCH (p:commerce_product {product_id: pair.product})
+     WHERE ${markerEquals("p")}
      CREATE (c)-[:USED_IN]->(p)`,
     {
       pairs: PRODUCTS.flatMap((product) => product.components.map((component) => ({ component, product: product.id }))),
+      seed: SEED_NAME,
     },
   );
   await session.run(
     `UNWIND $rows AS row
      MATCH (c:commerce_customer {customer_id: row.customer})
+     WHERE ${markerEquals("c")}
      MATCH (o:commerce_order {order_id: row.order})
+     WHERE ${markerEquals("o")}
      CREATE (c)-[:PLACED_ORDER]->(o)`,
-    { rows: ORDERS.map((order) => ({ customer: order.customer, order: order.id })) },
+    { rows: ORDERS.map((order) => ({ customer: order.customer, order: order.id })), seed: SEED_NAME },
   );
   await session.run(
     `UNWIND $rows AS row
      MATCH (o:commerce_order {order_id: row.order})
+     WHERE ${markerEquals("o")}
      MATCH (line:commerce_line {line_id: row.line})
+     WHERE ${markerEquals("line")}
      CREATE (o)-[:HAS_LINE]->(line)`,
-    { rows: lines.map((line) => ({ order: line.order_id, line: line.line_id })) },
+    { rows: lines.map((line) => ({ order: line.order_id, line: line.line_id })), seed: SEED_NAME },
   );
   await session.run(
     `UNWIND $rows AS row
      MATCH (line:commerce_line {line_id: row.line})
+     WHERE ${markerEquals("line")}
      MATCH (p:commerce_product {product_id: row.product})
+     WHERE ${markerEquals("p")}
      CREATE (line)-[:FOR_PRODUCT]->(p)`,
-    { rows: lines.map((line) => ({ line: line.line_id, product: line.product_id })) },
+    { rows: lines.map((line) => ({ line: line.line_id, product: line.product_id })), seed: SEED_NAME },
   );
   if (link) {
     await session.run(
       `MATCH (c:commerce_customer {customer_id: $customer})
+       WHERE ${markerEquals("c")}
        MATCH (a:app_accounts {account_id: $account})
+       WHERE ${markerEquals("a")}
        CREATE (c)-[:SAME_ACCOUNT]->(a)`,
-      { customer: WAVE_ID, account: link.account_id },
+      { customer: WAVE_ID, account: link.account_id, seed: SEED_NAME },
     );
   }
 

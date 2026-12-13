@@ -1,6 +1,7 @@
 import type { Neo4jConnectionConfig } from "@dash/core";
-import { resolveNeo4jTarget } from "@dash/adapter-neo4j";
+import { createNeo4jDriver, resolveNeo4jTarget } from "@dash/adapter-neo4j";
 import neo4j, { type Driver, type Session } from "neo4j-driver";
+import { countSeededNodesCypher, deleteSeededNodesCypher, insertNodesCypher, markerEquals, unwindBatches } from "./neo4j-cypher.ts";
 import { SEED_NAME, SEED_VERSION } from "../company.ts";
 import type { SeedColumn, SeedDomain, SeedDomainKey, SeedRow, SeedTable } from "../table.ts";
 import { deleteCommerceGraph, writeCommerceGraph } from "./neo4j-commerce.ts";
@@ -143,25 +144,23 @@ async function labelsPresent(session: Session, wanted: readonly string[]): Promi
 
 async function deleteLabel(session: Session, label: string): Promise<void> {
   await session.run(`DROP CONSTRAINT ${quote(`seed_pk_${label}`)} IF EXISTS`);
-  const quoted = quote(label);
   for (let guard = 0; guard < 10000; guard += 1) {
-    const result = await session.run(`MATCH (n:${quoted}) WITH n LIMIT 1000 DETACH DELETE n RETURN count(*) AS n`);
+    const result = await session.run(deleteSeededNodesCypher(label), { seed: SEED_NAME });
     if (toCount(result.records[0]?.get("n")) === 0) return;
   }
   throw new Error(`Delete did not finish for ${label}`);
 }
 
 async function insertRows(session: Session, label: string, table: SeedTable, signal: AbortSignal | undefined): Promise<void> {
-  const quoted = quote(label);
-  for (let start = 0; start < table.rows.length; start += 500) {
+  const rows = table.rows.map((row) => nodeProperties(table, row));
+  for (const batch of unwindBatches(rows)) {
     throwIfAborted(signal);
-    const rows = table.rows.slice(start, start + 500).map((row) => nodeProperties(table, row));
-    await session.run(`UNWIND $rows AS row CREATE (n:${quoted}) SET n = row`, { rows });
+    await session.run(insertNodesCypher(label), { rows: batch, seed: SEED_NAME });
   }
 }
 
 async function countLabel(session: Session, label: string): Promise<number> {
-  const result = await session.run(`MATCH (n:${quote(label)}) RETURN count(n) AS n`);
+  const result = await session.run(countSeededNodesCypher(label), { seed: SEED_NAME });
   return toCount(result.records[0]?.get("n"));
 }
 
@@ -194,19 +193,23 @@ async function createOutgoing(session: Session, table: SeedTable, link: LinkSpec
       await session.run(
         `UNWIND $rows AS row
          MATCH (a:${from} {${fromKey}: row.fromId})
+         WHERE ${markerEquals("a")}
          MATCH (b:${to} {${toKey}: row.toId})
+         WHERE ${markerEquals("b")}
          CREATE (a)-[:${type}]->(b)`,
-        { rows: batch },
+        { rows: batch, seed: SEED_NAME },
       );
       continue;
     }
     await session.run(
       `UNWIND $rows AS row
        MATCH (a:${from} {${fromKey}: row.fromId})
+       WHERE ${markerEquals("a")}
        MATCH (b:${to} {${toKey}: row.toId})
+       WHERE ${markerEquals("b")}
        CREATE (a)-[r:${type}]->(b)
        SET r = row.props`,
-      { rows: batch },
+      { rows: batch, seed: SEED_NAME },
     );
   }
 }
@@ -221,12 +224,14 @@ async function repairIncoming(session: Session, link: LinkSpec): Promise<void> {
   for (let guard = 0; guard < 10000; guard += 1) {
     const result = await session.run(
       `MATCH (a:${from})
-       WHERE a.${fk} IS NOT NULL AND NOT (a)-[:${type}]->(:${to})
+       WHERE ${markerEquals("a")} AND a.${fk} IS NOT NULL AND NOT (a)-[:${type}]->(:${to})
        MATCH (b:${to} {${toKey}: a.${fk}})
+       WHERE ${markerEquals("b")}
        WITH a, b LIMIT 500
        CREATE (a)-[r:${type}]->(b)
        ${set}
        RETURN count(r) AS n`,
+      { seed: SEED_NAME },
     );
     if (toCount(result.records[0]?.get("n")) === 0) return;
   }
@@ -235,8 +240,8 @@ async function repairIncoming(session: Session, link: LinkSpec): Promise<void> {
 
 /**
  * Writes Fernway tables as nodes and relationships.
- * The label of a table is `domain_table`.
- * A second replace deletes those nodes and creates them again.
+ * The label of a table is `domain_table`. Dash reads it as `node.domain_table`.
+ * Each node has `_dash_seed`. A second run deletes only those nodes.
  * Only this writer stores the commerce graph.
  */
 export class Neo4jSeedWriter implements SeedWriter {
@@ -247,12 +252,7 @@ export class Neo4jSeedWriter implements SeedWriter {
   constructor(config: Neo4jConnectionConfig) {
     const target = resolveNeo4jTarget(config);
     this.#database = target.database;
-    this.#driver = neo4j.driver(target.uri, neo4j.auth.basic(target.user, target.password), {
-      connectionTimeout: 10_000,
-      maxConnectionPoolSize: 4,
-      telemetryDisabled: true,
-      userAgent: "dash-seed",
-    });
+    this.#driver = createNeo4jDriver(target);
   }
 
   namespace(domain: SeedDomainKey): string {
