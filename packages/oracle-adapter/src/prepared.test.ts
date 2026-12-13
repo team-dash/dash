@@ -1,7 +1,22 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { QueryValidationError } from "@dash/core";
 import oracledb from "oracledb";
-import { OracleAdapter } from "./adapter.ts";
+import { OracleAdapter, oracleDriverConfig } from "./adapter.ts";
+import { oracleSession } from "./connection.ts";
+
+const WALLET_BODY = "bm90LWEtcmVhbC13YWxsZXQ=";
+const WALLET_PASSWORD = "wallet-pass-marker";
+
+function walletPem(): string {
+  return [
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+    WALLET_BODY,
+    "-----END ENCRYPTED PRIVATE KEY-----",
+    "-----BEGIN CERTIFICATE-----",
+    "Q0VSVElGSUNBVEVCT0RZ",
+    "-----END CERTIFICATE-----",
+  ].join("\n");
+}
 
 const execute = vi.hoisted(() => vi.fn());
 const closeConnection = vi.hoisted(() => vi.fn());
@@ -120,6 +135,96 @@ it("uses TCPS for Oracle Cloud and keeps the password out of the connect string"
   );
   const config = createPool.mock.calls.at(-1)?.[0] as { connectString: string };
   expect(config.connectString).not.toContain("super-secret");
+  expect(config).not.toHaveProperty("walletContent");
+  expect(config).not.toHaveProperty("walletPassword");
+  expect(config).not.toHaveProperty("walletLocation");
+});
+
+it("passes walletContent for a wallet and omits it when the wallet is absent", async () => {
+  const pem = walletPem();
+  const withWallet = oracleDriverConfig(
+    oracleSession({
+      kind: "oracle",
+      host: "db.internal",
+      database: "FREEPDB1",
+      user: "reader",
+      password: "s3cret",
+      walletPem: pem,
+      walletPassword: WALLET_PASSWORD,
+    }),
+  );
+  expect(withWallet.walletContent).toBe(pem);
+  expect(withWallet.walletPassword).toBe(WALLET_PASSWORD);
+  expect(withWallet.connectString).toBe(
+    "tcps://db.internal:1522/FREEPDB1?ssl_server_dn_match=yes",
+  );
+  expect(withWallet).not.toHaveProperty("walletLocation");
+  expect(withWallet.connectString).not.toContain(WALLET_BODY);
+  expect(withWallet.connectString).not.toContain(WALLET_PASSWORD);
+
+  const plain = oracleDriverConfig(
+    oracleSession({
+      kind: "oracle",
+      host: "db.internal",
+      port: 1521,
+      database: "FREEPDB1",
+      user: "reader",
+      password: "s3cret",
+      ssl: true,
+    }),
+  );
+  expect(plain.connectString).toBe("tcps://db.internal:1521/FREEPDB1?ssl_server_dn_match=yes");
+  expect(plain).not.toHaveProperty("walletContent");
+  expect(plain).not.toHaveProperty("walletPassword");
+
+  const adapter = OracleAdapter.fromConfig({
+    kind: "oracle",
+    connectionString: "oracle://reader:s3cret@10.0.0.8:2484/APP",
+    walletPem: pem,
+    walletPassword: WALLET_PASSWORD,
+  });
+  try {
+    await adapter.testConnection();
+  } finally {
+    await adapter.close();
+  }
+  expect(createPool).toHaveBeenCalledWith(
+    expect.objectContaining({
+      user: "reader",
+      connectString: "tcps://10.0.0.8:2484/APP?ssl_server_dn_match=yes",
+      walletContent: pem,
+      walletPassword: WALLET_PASSWORD,
+    }),
+  );
+  const sent = createPool.mock.calls.at(-1)?.[0] as { connectString: string };
+  expect(sent.connectString).not.toContain("s3cret");
+  expect(sent.connectString).not.toContain(WALLET_BODY);
+});
+
+it("redacts the wallet text and the wallet password from a connection error", async () => {
+  const pem = walletPem();
+  createPool.mockResolvedValue({
+    getConnection: vi
+      .fn()
+      .mockRejectedValue(new Error(`login failed ${WALLET_BODY} and ${WALLET_PASSWORD}`)),
+    close: closePool,
+  });
+  const adapter = OracleAdapter.fromConfig({
+    kind: "oracle",
+    host: "db.internal",
+    database: "FREEPDB1",
+    user: "reader",
+    password: "s3cret",
+    walletPem: pem,
+    walletPassword: WALLET_PASSWORD,
+  });
+  const result = await adapter.testConnection();
+  expect(result.ok).toBe(false);
+  expect(result.message).toContain("***");
+  expect(result.message).not.toContain(WALLET_BODY);
+  expect(result.message).not.toContain(WALLET_PASSWORD);
+  expect(result.message).not.toContain("s3cret");
+  expect(result.message).not.toContain("BEGIN");
 });
 
 it("does not open another pool after close", async () => {

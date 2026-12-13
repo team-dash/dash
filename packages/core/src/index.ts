@@ -118,6 +118,7 @@ export type {
   OracleConnectionConfig,
   DynamoDbConnectionConfig,
 } from "./datasource.ts";
+export { ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "./datasource.ts";
 
 export type {
   ApiTokenKind,

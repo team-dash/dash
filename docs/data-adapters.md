@@ -108,6 +108,10 @@ environment overrides. When an
 engine can run locally, add it to that Compose file and point the package
 tests at it.
 
+Oracle mutual TLS uses a wallet. Download the wallet from the Autonomous Database console. Use the file `ewallet.pem`. Dash stores the PEM text and the wallet password with the other secrets.
+
+The adapter passes the PEM text to node-oracledb. The property name is `walletContent`. A wallet uses TLS. An omitted port uses 1522. One-way TLS keeps the current host rules.
+
 ## Export
 
 `@dash/export` writes a dataset to a destination. The Datasets tab calls `exportWorkspaceDataset`. A model tool can call `exportTabularDataset` with no UI. Both functions return an `ExportReport` with the destination, the table, the row count, and the error text.

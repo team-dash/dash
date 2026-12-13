@@ -286,6 +286,12 @@ export interface CassandraConnectionConfig {
   ssl?: boolean;
 }
 
+/** Maximum length of an Oracle wallet PEM. The text is ewallet.pem. */
+export const ORACLE_WALLET_PEM_MAX = 256 * 1024;
+
+/** Maximum length of an Oracle wallet password. */
+export const ORACLE_WALLET_PASSWORD_MAX = 1024;
+
 export interface OracleConnectionConfig {
   kind: "oracle";
   connectionString?: string;
@@ -295,8 +301,18 @@ export interface OracleConnectionConfig {
   database?: string;
   user?: string;
   password?: string;
-  /** Use TLS. Oracle Cloud hosts require it. */
+  /** Use TLS. Oracle Cloud hosts require it. A wallet also requires it. */
   ssl?: boolean;
+  /**
+   * PEM text from ewallet.pem.
+   * Dash stores this text with the other secrets.
+   */
+  walletPem?: string;
+  /**
+   * Password for the wallet.
+   * Dash stores this text with the other secrets.
+   */
+  walletPassword?: string;
 }
 
 export interface BigQueryConnectionConfig {

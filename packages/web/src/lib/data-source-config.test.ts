@@ -6,10 +6,22 @@ import {
   couchbaseConnectionConfig,
   neo4jConnectionConfig,
   oracleConnectionConfig,
+  oracleHostPatch,
+  oracleWalletPatch,
   type CouchbaseFormInput,
   type Neo4jFormInput,
   type OracleFormInput,
 } from "./data-source-config.ts";
+
+const WALLET_BODY = "bm90LWEtcmVhbC13YWxsZXQ=";
+const WALLET_PEM = [
+  "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+  WALLET_BODY,
+  "-----END ENCRYPTED PRIVATE KEY-----",
+  "-----BEGIN CERTIFICATE-----",
+  "Q0VSVElGSUNBVEVCT0RZ",
+  "-----END CERTIFICATE-----",
+].join("\n");
 
 const NEO4J_URI = "neo4j+s://example.databases.neo4j.io";
 const ORACLE_DESCRIPTOR =
@@ -40,6 +52,8 @@ function oracleForm(patch: Partial<OracleFormInput> = {}): OracleFormInput {
     user: "reader",
     password: "test-password",
     ssl: true,
+    walletPem: "",
+    walletPassword: "",
     ...patch,
   };
 }
@@ -165,6 +179,71 @@ describe("oracleConnectionConfig", () => {
       user: "reader",
       password: "test-password",
     });
+  });
+
+  it("sends the wallet with a URI and with host fields", () => {
+    const uri = oracleConnectionConfig(
+      oracleForm({ walletPem: `  ${WALLET_PEM}  `, walletPassword: "wallet-pass-marker", ssl: false }),
+    );
+    expect(uri).toMatchObject({
+      kind: "oracle",
+      ssl: true,
+      walletPem: WALLET_PEM,
+      walletPassword: "wallet-pass-marker",
+    });
+    expect(JSON.stringify(uri)).toContain(WALLET_BODY);
+
+    const host = oracleConnectionConfig(
+      oracleForm({
+        useConnectionString: false,
+        host: "db.internal",
+        port: "1522",
+        database: "FREEPDB1",
+        walletPem: WALLET_PEM,
+        walletPassword: "wallet-pass-marker",
+      }),
+    );
+    expect(host).toEqual({
+      kind: "oracle",
+      host: "db.internal",
+      port: 1522,
+      database: "FREEPDB1",
+      user: "reader",
+      password: "test-password",
+      ssl: true,
+      walletPem: WALLET_PEM,
+      walletPassword: "wallet-pass-marker",
+    });
+  });
+
+  it("omits an empty wallet and an empty wallet password", () => {
+    const config = oracleConnectionConfig(oracleForm());
+    expect(config).not.toHaveProperty("walletPem");
+    expect(config).not.toHaveProperty("walletPassword");
+  });
+
+  it("turns TLS on and selects port 1522 when the wallet is set", () => {
+    expect(
+      oracleWalletPatch(
+        { useConnectionString: false, port: "1521" },
+        WALLET_PEM,
+      ),
+    ).toEqual({ walletPem: WALLET_PEM, ssl: true, port: "1522" });
+    expect(
+      oracleWalletPatch({ useConnectionString: true, port: "1521" }, WALLET_PEM),
+    ).toEqual({ walletPem: WALLET_PEM, ssl: true });
+    expect(oracleWalletPatch({ useConnectionString: true, port: "1521" }, "  ")).toEqual({
+      walletPem: "  ",
+    });
+    expect(
+      oracleHostPatch(
+        { port: "1522", ssl: true, walletPem: WALLET_PEM },
+        "db.internal",
+      ),
+    ).toEqual({ host: "db.internal", port: "1522", ssl: true });
+    expect(
+      oracleHostPatch({ port: "1522", ssl: true, walletPem: "" }, "db.internal"),
+    ).toEqual({ host: "db.internal", port: "1521", ssl: true });
   });
 });
 

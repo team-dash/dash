@@ -1,3 +1,4 @@
+import { ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { isResponse, requireUser } from "~/server/guard";
@@ -93,6 +94,8 @@ const configSchema = z.discriminatedUnion("kind", [
     user: z.string().optional(),
     password: z.string().optional(),
     ssl: z.boolean().optional(),
+    walletPem: z.string().max(ORACLE_WALLET_PEM_MAX).optional(),
+    walletPassword: z.string().max(ORACLE_WALLET_PASSWORD_MAX).optional(),
   }),
   z.object({
     kind: z.literal("clickhouse"),

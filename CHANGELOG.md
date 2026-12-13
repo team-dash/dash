@@ -37,6 +37,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- An Oracle data source can use a wallet for mutual TLS. The form accepts `ewallet.pem` and an optional wallet password. Dash stores both values with the other secrets. The adapter passes the PEM text to node-oracledb as `walletContent`. A wallet uses TLS. An omitted port uses 1522.
 - The Neo4j adapter accepts a read-only Cypher statement on `statement`. `query_data` and a live chart can send it. The adapter checks the text, runs `EXPLAIN`, and uses a read transaction. It returns at most 10000 rows. The transaction stops after 60 seconds. See the Neo4j adapter README.
 - A command seeds only the Neo4j demo. The size is small and the as-of date is `2026-11-01`. It reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-neo4j-demo` runs the command, and `neo4j-demo-keepalive` runs a daily read. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
 - A Neo4j demo seed writer in `@dash/seed`. It stores each Fernway table as nodes with the label `<domain>_<table>`. Relationships join rows that share an id. Neo4j also stores a commerce graph. The other writers do not store that graph. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md) and [Neo4j seed questions](docs/neo4j-seed-questions.md).
