@@ -4,13 +4,11 @@ import { oracleSession } from "@dash/adapter-oracle";
 import { describe, expect, it } from "vitest";
 import {
   couchbaseConnectionConfig,
-  mysqlConnectionConfig,
   neo4jConnectionConfig,
   oracleConnectionConfig,
   oracleHostPatch,
   oracleWalletPatch,
   type CouchbaseFormInput,
-  type MysqlFormInput,
   type Neo4jFormInput,
   type OracleFormInput,
 } from "./data-source-config.ts";
@@ -289,91 +287,5 @@ describe("couchbaseConnectionConfig", () => {
       password: "test-password",
       bucket: "analytics",
     });
-  });
-});
-
-function mysqlForm(patch: Partial<MysqlFormInput> = {}): MysqlFormInput {
-  return {
-    useConnectionString: false,
-    connectionString: "mysql://reader:test-password@db.example:3306/analytics",
-    host: "db.example",
-    port: "3306",
-    database: "analytics",
-    user: "reader",
-    password: "test-password",
-    ssl: true,
-    mysqlSslCa: "",
-    sslAcceptSelfSigned: false,
-    ...patch,
-  };
-}
-
-describe("mysqlConnectionConfig", () => {
-  const ca = "-----BEGIN CERTIFICATE-----\nTVlTUUxDQU1BUktFUg==\n-----END CERTIFICATE-----";
-
-  it("sends the CA and the self-signed flag with host fields", () => {
-    expect(
-      mysqlConnectionConfig(
-        mysqlForm({
-          mysqlSslCa: `  ${ca}  `,
-          sslAcceptSelfSigned: true,
-        }),
-      ),
-    ).toEqual({
-      kind: "mysql",
-      host: "db.example",
-      port: 3306,
-      database: "analytics",
-      user: "reader",
-      password: "test-password",
-      ssl: true,
-      sslCa: ca,
-      sslAcceptSelfSigned: true,
-    });
-  });
-
-  it("sends the CA and the self-signed flag with a URI", () => {
-    expect(
-      mysqlConnectionConfig(
-        mysqlForm({
-          useConnectionString: true,
-          mysqlSslCa: ca,
-          sslAcceptSelfSigned: false,
-        }),
-      ),
-    ).toEqual({
-      kind: "mysql",
-      connectionString: "mysql://reader:test-password@db.example:3306/analytics",
-      ssl: true,
-      sslCa: ca,
-      sslAcceptSelfSigned: false,
-    });
-  });
-
-  it("omits the CA and the flag when SSL is off", () => {
-    const config = mysqlConnectionConfig(
-      mysqlForm({
-        ssl: false,
-        mysqlSslCa: ca,
-        sslAcceptSelfSigned: true,
-      }),
-    );
-    expect(config).toEqual({
-      kind: "mysql",
-      host: "db.example",
-      port: 3306,
-      database: "analytics",
-      user: "reader",
-      password: "test-password",
-      ssl: false,
-    });
-    expect(config).not.toHaveProperty("sslCa");
-    expect(config).not.toHaveProperty("sslAcceptSelfSigned");
-  });
-
-  it("omits an empty CA when SSL is on", () => {
-    const config = mysqlConnectionConfig(mysqlForm({ mysqlSslCa: "  " }));
-    expect(config).not.toHaveProperty("sslCa");
-    expect(config).toMatchObject({ ssl: true, sslAcceptSelfSigned: false });
   });
 });

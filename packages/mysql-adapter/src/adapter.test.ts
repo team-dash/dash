@@ -20,26 +20,16 @@ describe("parseMysqlConnectionString", () => {
     });
   });
 
-  it.each([
-    ["ssl=TRUE", true, undefined],
-    ["ssl=1", true, undefined],
-    ["ssl-mode=REQUIRED", true, "required"],
-    ["ssl-mode=PREFERRED", true, "required"],
-    ["sslMode=VERIFY_CA", true, "verify-ca"],
-    ["sslMode=VERIFY_IDENTITY", true, "verify-identity"],
-    ["ssl=FALSE", false, undefined],
-    ["ssl=0", false, undefined],
-    ["ssl-mode=DISABLED", false, undefined],
-    ["ssl-mode=DISABLE", false, undefined],
-  ] as const)("maps %s to ssl %s and verify %s", (query, ssl, verify) => {
-    const parsed = parseMysqlConnectionString(
-      `mysql://reader@mysql.internal/analytics?${query}&charset=utf8mb4`,
-    );
-    expect(parsed.ssl).toBe(ssl);
-    expect(parsed.verify).toBe(verify);
-    expect(parsed.host).toBe("mysql.internal");
-    expect(parsed.database).toBe("analytics");
-    expect(parsed).not.toHaveProperty("charset");
+  it("maps ssl-mode onto the ssl flag and ignores other query keys", () => {
+    expect(
+      parseMysqlConnectionString(
+        "mysql://reader@mysql.internal/analytics?ssl-mode=REQUIRED&charset=utf8mb4",
+      ),
+    ).toMatchObject({
+      host: "mysql.internal",
+      database: "analytics",
+      ssl: true,
+    });
   });
 
   it("rejects a non-mysql scheme", () => {

@@ -112,14 +112,6 @@ Oracle mutual TLS uses a wallet. Download the wallet from the Autonomous Databas
 
 The adapter passes the PEM text to node-oracledb. The property name is `walletContent`. A wallet uses TLS. An omitted port uses 1522. One-way TLS keeps the current host rules.
 
-## MySQL TLS
-
-The MySQL adapter checks the server certificate when SSL is on. Put a PEM CA certificate in `sslCa` to trust a private CA. That certificate replaces the default trust store. Dash stores the PEM with the other connection secrets. The API summary does not return the PEM. Dataset export uses these same TLS options.
-
-Set `sslAcceptSelfSigned` to true to skip the certificate check. This option is less secure. The default is false. The form shows the option only when SSL is on. Paste a PEM file or upload one. The driver does not use an IP address as a TLS server name.
-
-A URI can set `ssl-mode` or `sslMode`. `REQUIRED` and `PREFERRED` encrypt the session and skip the check. `VERIFY_CA` checks the certificate chain. `VERIFY_IDENTITY` checks the chain and the host name. `ssl=true` checks the host name. The form checkbox overrides `REQUIRED` when you clear it.
-
 ## Export
 
 `@dash/export` writes a dataset to a destination. The Datasets tab calls `exportWorkspaceDataset`. A model tool can call `exportTabularDataset` with no UI. Both functions return an `ExportReport` with the destination, the table, the row count, and the error text.

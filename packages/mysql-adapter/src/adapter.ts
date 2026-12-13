@@ -9,7 +9,7 @@ import {
 } from "@dash/core";
 import { createPool, type Pool, type PoolOptions, type RowDataPacket } from "mysql2/promise";
 import { INTROSPECT_SQL, compileSelect } from "./sql.ts";
-import { assertMysqlCa, mysqlTls, type MysqlVerify } from "./tls.ts";
+import { mysqlTls } from "./tls.ts";
 
 export interface SqlQueryResult {
   rows: Record<string, unknown>[];
@@ -21,8 +21,6 @@ export interface SqlClient {
   end(): Promise<void>;
 }
 
-export type MysqlUriVerify = "required" | "verify-ca" | "verify-identity";
-
 export interface ParsedMysqlUri {
   host?: string;
   port?: number;
@@ -30,16 +28,14 @@ export interface ParsedMysqlUri {
   user?: string;
   password?: string;
   ssl?: boolean;
-  /** Present when the URI names a certificate check. Absent means the default check. */
-  verify?: MysqlUriVerify;
 }
 
 const MAX_URI_LENGTH = 2048;
 
-function sslFromSearch(params: URLSearchParams): { ssl?: boolean; verify?: MysqlUriVerify } {
+function sslFromSearch(params: URLSearchParams): boolean | undefined {
   const raw = params.get("ssl") ?? params.get("ssl-mode") ?? params.get("sslMode");
   if (raw == null || raw === "") {
-    return {};
+    return undefined;
   }
   const normalized = raw.trim().toUpperCase();
   if (
@@ -48,19 +44,17 @@ function sslFromSearch(params: URLSearchParams): { ssl?: boolean; verify?: Mysql
     normalized === "DISABLED" ||
     normalized === "DISABLE"
   ) {
-    return { ssl: false };
+    return false;
   }
-  if (normalized === "TRUE" || normalized === "1") {
-    return { ssl: true };
-  }
-  if (normalized === "REQUIRED" || normalized === "PREFERRED") {
-    return { ssl: true, verify: "required" };
-  }
-  if (normalized === "VERIFY_CA") {
-    return { ssl: true, verify: "verify-ca" };
-  }
-  if (normalized === "VERIFY_IDENTITY") {
-    return { ssl: true, verify: "verify-identity" };
+  if (
+    normalized === "TRUE" ||
+    normalized === "1" ||
+    normalized === "REQUIRED" ||
+    normalized === "PREFERRED" ||
+    normalized === "VERIFY_CA" ||
+    normalized === "VERIFY_IDENTITY"
+  ) {
+    return true;
   }
   throw new Error("Invalid MySQL SSL option");
 }
@@ -94,71 +88,18 @@ export function parseMysqlConnectionString(connectionString: string): ParsedMysq
   if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
     throw new Error("MySQL port is invalid");
   }
-  const ssl = sslFromSearch(url.searchParams);
   return {
     host: url.hostname || undefined,
     port,
     database: database || undefined,
     user: url.username ? decodeURIComponent(url.username) : undefined,
     password: url.password ? decodeURIComponent(url.password) : undefined,
-    ssl: ssl.ssl,
-    ...(ssl.verify ? { verify: ssl.verify } : {}),
+    ssl: sslFromSearch(url.searchParams),
   };
 }
 
-/**
- * Read SSL from a connection URI.
- * Return undefined when the URI has no SSL key or the URI is not valid.
- */
-export function mysqlSslFromUri(
-  connectionString: string,
-): { ssl: boolean; acceptSelfSigned: boolean } | undefined {
-  const trimmed = connectionString.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  try {
-    const parsed = parseMysqlConnectionString(trimmed);
-    if (parsed.ssl === undefined) {
-      return undefined;
-    }
-    return {
-      ssl: parsed.ssl,
-      acceptSelfSigned: parsed.verify === "required",
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function resolveVerify(config: MysqlConnectionConfig, parsed?: ParsedMysqlUri): MysqlVerify {
-  if (config.sslAcceptSelfSigned === true) {
-    return "none";
-  }
-  if (config.sslAcceptSelfSigned === false) {
-    return parsed?.verify === "verify-ca" ? "ca" : "identity";
-  }
-  if (parsed?.verify === "required") {
-    return "none";
-  }
-  if (parsed?.verify === "verify-ca") {
-    return "ca";
-  }
-  return "identity";
-}
-
-function sslOptions(config: MysqlConnectionConfig, parsed?: ParsedMysqlUri): PoolOptions["ssl"] {
-  if (!config.ssl && !parsed?.ssl) {
-    return undefined;
-  }
-  const verify = resolveVerify(config, parsed);
-  const raw = config.sslCa?.trim();
-  const ca = raw ? assertMysqlCa(raw) : undefined;
-  return mysqlTls({
-    enabled: true,
-    verify,
-    ca: verify === "none" ? undefined : ca,
-  });
+function usesSsl(config: MysqlConnectionConfig, parsed?: ParsedMysqlUri): boolean {
+  return Boolean(config.ssl || parsed?.ssl);
 }
 
 /** Pool settings for a connection config. Dataset export reuses them. */
@@ -178,7 +119,7 @@ export function mysqlPoolConfig(config: MysqlConnectionConfig): PoolOptions {
     dateStrings: true,
     supportBigNumbers: true,
     flags: ["-LOCAL_FILES"],
-    ssl: sslOptions(config, parsed),
+    ssl: mysqlTls(usesSsl(config, parsed)),
   };
 }
 

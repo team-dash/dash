@@ -37,23 +37,6 @@ describe("testConnectionConfig", () => {
     expect(result.message).not.toContain("super-secret");
   });
 
-  it("reports an invalid MySQL CA without the certificate text", async () => {
-    const marker = "MYSQLCAMARKER";
-    const result = await testConnectionConfig({
-      kind: "mysql",
-      host: "db.example",
-      database: "analytics",
-      user: "reader",
-      password: "super-secret",
-      ssl: true,
-      sslCa: `not a certificate ${marker}`,
-    });
-    expect(result.ok).toBe(false);
-    expect(result.message).toBe("Invalid MySQL CA certificate");
-    expect(result.message).not.toContain(marker);
-    expect(result.message).not.toContain("super-secret");
-  });
-
   it("reports an invalid Oracle wallet without the wallet text", async () => {
     const marker = "bm90LWEtcmVhbC13YWxsZXQ=";
     const result = await testConnectionConfig({

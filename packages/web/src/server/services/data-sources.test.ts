@@ -1,7 +1,3 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUser } from "../auth.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
@@ -100,8 +96,6 @@ describe("data source records", () => {
       database: "analytics",
       user: "reader",
       ssl: true,
-      customCa: false,
-      acceptSelfSigned: false,
     });
     expect(JSON.stringify(created.summary)).not.toContain("super-secret");
 
@@ -120,8 +114,6 @@ describe("data source records", () => {
       database: "analytics",
       user: "reader",
       ssl: false,
-      customCa: false,
-      acceptSelfSigned: false,
     });
     expect(JSON.stringify(fromUri.summary)).not.toContain("super-secret");
 
@@ -139,76 +131,8 @@ describe("data source records", () => {
       database: "",
       user: "",
       ssl: false,
-      customCa: false,
-      acceptSelfSigned: false,
     });
     expect(JSON.stringify(malformed.summary)).not.toContain("secret");
-  });
-
-  it("stores a MySQL CA and omits it from the summary", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "dash-mysql-ca-"));
-    const certPath = join(dir, "ca.pem");
-    let sslCa = "";
-    try {
-      execFileSync(
-        "openssl",
-        [
-          "req",
-          "-x509",
-          "-newkey",
-          "rsa:2048",
-          "-keyout",
-          join(dir, "ca.key"),
-          "-out",
-          certPath,
-          "-days",
-          "1",
-          "-nodes",
-          "-subj",
-          "/CN=dash-mysql-test",
-        ],
-        { stdio: "ignore" },
-      );
-      sslCa = readFileSync(certPath, "utf8");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-    const marker = sslCa.split("\n").find((line) => /^[A-Za-z0-9+/=]{40,}$/.test(line));
-    expect(marker).toBeTruthy();
-    const admin = await createUser({
-      email: "mysql-ca-admin@example.com",
-      name: "Admin",
-      password: "password123",
-      role: "admin",
-    });
-    const created = await createDataSource({
-      name: "MySQL CA",
-      description: "Private CA",
-      config: {
-        kind: "mysql",
-        host: "db.example",
-        port: 3306,
-        database: "analytics",
-        user: "reader",
-        password: "super-secret",
-        ssl: true,
-        sslCa,
-        sslAcceptSelfSigned: true,
-      },
-      createdBy: admin.id,
-    });
-    expect(created.summary).toMatchObject({
-      host: "db.example",
-      ssl: true,
-      customCa: true,
-      acceptSelfSigned: true,
-    });
-    const listed = JSON.stringify(await listDataSources());
-    expect(listed).not.toContain(marker);
-    expect(listed).not.toContain("BEGIN CERTIFICATE");
-    expect(listed).not.toContain("super-secret");
-    const stored = await getDataSourceConfig(created.id);
-    expect(stored).toMatchObject({ sslCa, sslAcceptSelfSigned: true, password: "super-secret" });
   });
 
   it("summarizes a Db2 source without the password", async () => {

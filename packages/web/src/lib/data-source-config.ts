@@ -1,6 +1,5 @@
 import type {
   CouchbaseConnectionConfig,
-  MysqlConnectionConfig,
   Neo4jConnectionConfig,
   OracleConnectionConfig,
 } from "@dash/core";
@@ -160,67 +159,6 @@ export function oracleConnectionConfig(form: OracleFormInput): OracleConnectionC
     password: form.password,
     ssl,
     ...wallet,
-  };
-}
-
-export interface MysqlFormInput {
-  useConnectionString: boolean;
-  connectionString: string;
-  host: string;
-  port: string;
-  database: string;
-  user: string;
-  password: string;
-  ssl: boolean;
-  mysqlSslCa: string;
-  sslAcceptSelfSigned: boolean;
-}
-
-/**
- * Build a MySQL config.
- * When SSL is on, include the CA and the self-signed flag.
- * When SSL is off, omit both.
- */
-export function mysqlConnectionConfig(form: MysqlFormInput): MysqlConnectionConfig {
-  if (!form.ssl) {
-    if (form.useConnectionString) {
-      return {
-        kind: "mysql",
-        connectionString: form.connectionString.trim(),
-        ssl: false,
-      };
-    }
-    return {
-      kind: "mysql",
-      host: form.host,
-      port: Number(form.port),
-      database: form.database,
-      user: form.user,
-      password: form.password,
-      ssl: false,
-    };
-  }
-  const sslCa = filled(form.mysqlSslCa);
-  const tls = {
-    ssl: true as const,
-    sslAcceptSelfSigned: form.sslAcceptSelfSigned,
-    ...(sslCa ? { sslCa } : {}),
-  };
-  if (form.useConnectionString) {
-    return {
-      kind: "mysql",
-      connectionString: form.connectionString.trim(),
-      ...tls,
-    };
-  }
-  return {
-    kind: "mysql",
-    host: form.host,
-    port: Number(form.port),
-    database: form.database,
-    user: form.user,
-    password: form.password,
-    ...tls,
   };
 }
 

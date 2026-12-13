@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { MYSQL_CA_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
+import { ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import type { OracleFormInput } from "~/lib/data-source-config";
 import {
   CouchbaseConnectionFields,
-  MysqlSslFields,
   Neo4jConnectionFields,
   OracleConnectionFields,
 } from "./data-source-connection-fields.tsx";
@@ -146,74 +145,6 @@ describe("OracleConnectionFields", () => {
     });
     expect(patches).toEqual([]);
     expect(container.textContent).toContain("The wallet file is too large.");
-    await act(async () => {
-      root.unmount();
-    });
-  });
-});
-
-describe("MysqlSslFields", () => {
-  it("hides the CA fields when SSL is off", () => {
-    const html = markup(
-      createElement(MysqlSslFields, {
-        ssl: false,
-        sslCa: "",
-        acceptSelfSigned: false,
-        onChange: () => undefined,
-      }),
-    );
-    expect(html).toBe("");
-  });
-
-  it("shows the CA file, the PEM field, and the self-signed option when SSL is on", () => {
-    const html = markup(
-      createElement(MysqlSslFields, {
-        ssl: true,
-        sslCa: "",
-        acceptSelfSigned: false,
-        onChange: () => undefined,
-      }),
-    );
-    expect(html).toContain(">CA certificate file<");
-    expect(html).toContain(">CA certificate PEM<");
-    expect(html).toContain('type="file"');
-    expect(html).toContain("Paste a PEM certificate");
-    expect(html).toContain("Accept a self-signed server certificate");
-    expect(html).toContain("It is less secure.");
-    expect(html).not.toContain("checked");
-  });
-
-  it("loads a CA file and rejects a file that is too large", async () => {
-    const pem = "-----BEGIN CERTIFICATE-----\nTVlTUUxDQU1BUktFUg==\n-----END CERTIFICATE-----";
-    const patches: Array<{ mysqlSslCa?: string; sslAcceptSelfSigned?: boolean }> = [];
-    const container = document.createElement("div");
-    const root = createRoot(container);
-    await act(async () => {
-      root.render(
-        createElement(MysqlSslFields, {
-          ssl: true,
-          sslCa: "",
-          acceptSelfSigned: false,
-          onChange: (patch) => patches.push(patch),
-        }),
-      );
-    });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File([pem], "ca.pem", { type: "text/plain" });
-    Object.defineProperty(input, "files", { configurable: true, value: [file] });
-    await act(async () => {
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(patches.at(-1)).toEqual({ mysqlSslCa: pem });
-
-    patches.length = 0;
-    const huge = new File([new Uint8Array(MYSQL_CA_MAX + 1)], "ca.pem");
-    Object.defineProperty(input, "files", { configurable: true, value: [huge] });
-    await act(async () => {
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(patches).toEqual([]);
-    expect(container.textContent).toContain("The CA certificate file is too large.");
     await act(async () => {
       root.unmount();
     });
