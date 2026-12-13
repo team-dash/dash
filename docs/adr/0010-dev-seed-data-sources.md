@@ -19,7 +19,7 @@ A Dash query reads one resource. It has columns, filters, sort order, and a limi
   - The generator uses `@faker-js/faker` pinned to exactly `10.6.0`. npm published that version on 2026-08-14, so it passes the seven-day `minimumReleaseAge`. It has no dependencies and has provenance attestations, so it passes `trustPolicy: no-downgrade`. A seeded randomizer makes the output a pure function of the seed, the as-of date, and the size.
   - Email addresses use the reserved `.example` TLD (RFC 2606).
 - The seeder writes into the data sources that an administrator configured. It does not start its own engines.
-  - Each domain has a list of kinds in order of preference. It goes to the oldest source of the first kind on its list that has a writer.
+  - Each domain has a list of kinds in order of preference. Every usable source of the first kind on that list receives the domain. Older sources are written first. A second source that points at the same database is not written again.
   - This version has writers for Postgres, MongoDB, and BigQuery. The lists already name MySQL, Redshift, Snowflake, Databricks, and Stripe, so a new writer needs no change to the plan logic.
 - Ownership:
   - Postgres and BigQuery receive one `fernway_<domain>` schema or dataset for each domain. MongoDB receives `<domain>_<table>` collections.

@@ -23,7 +23,7 @@ interface PlanResponse {
     asOf: string | null;
     finishedAt: string | null;
     error: string | null;
-    steps: { domain: string; label: string; sourceName: string; namespace: string; status: StepStatus; rows: number; error: string | null }[];
+    steps: { domain: string; label: string; sourceId: string; sourceName: string; namespace: string; status: StepStatus; rows: number; error: string | null }[];
     workspaceId: string | null;
     dashboards: { id: string; name: string }[];
     hasSeedData: boolean;
@@ -233,7 +233,7 @@ export function DevSeedPanel() {
           <p>Dash will create or replace these targets. It refuses any target that holds data it did not create.</p>
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             {plan.assignments.map((item) => (
-              <li key={item.domain}>
+              <li key={`${item.domain}-${item.sourceId}`}>
                 <span className="text-foreground">{item.label}</span>: <code>{item.namespace}</code> in {item.sourceName}
               </li>
             ))}
@@ -286,7 +286,7 @@ export function DevSeedPanel() {
           </h3>
           <ul className="space-y-1.5">
             {state.steps.map((step) => (
-              <li key={`${step.domain}-${step.namespace}`} className="flex items-start gap-2">
+              <li key={`${step.sourceId}-${step.domain}-${step.namespace}`} className="flex items-start gap-2">
                 <span className="mt-0.5"><StepIcon status={step.status} /></span>
                 <span>
                   <span className="text-foreground">{step.label}</span>
