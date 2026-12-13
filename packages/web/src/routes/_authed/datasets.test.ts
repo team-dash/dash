@@ -65,17 +65,16 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     Link: ({
       to,
       search,
-      className,
       children,
+      ...rest
     }: {
       to: string;
       search?: (previous: Record<string, unknown>) => Record<string, unknown>;
-      className?: string;
       children?: ReactNode;
     }) => {
       const params = search ? search({}) : {};
       const id = typeof params.dataset === "string" ? params.dataset : "";
-      return createElement("a", { href: id ? `${to}?dataset=${id}` : to, className }, children);
+      return createElement("a", { ...rest, href: id ? `${to}?dataset=${id}` : to }, children);
     },
   };
 });
@@ -129,20 +128,30 @@ afterEach(() => {
 });
 
 describe("Datasets page", () => {
-  it("shows name-only tiles that link to the details page", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ members: [] })));
+  it("shows rows that link to the details page and name the creator", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        json({
+          members: [{ id: "ada", name: "Ada", email: "ada@example.com", role: "admin", createdAt: "2026-01-01T00:00:00.000Z" }],
+        }),
+      ),
+    );
     const mounted = await mountPage();
-    await expect.poll(() => document.body.textContent ?? "").toContain(fixture.record.name);
-    const tile = document.getElementById("dataset-tile-ds1");
-    const link = tile?.querySelector("a");
+    await expect.poll(() => document.getElementById("dataset-meta-ds1")?.textContent ?? "").toContain("Ada · ");
+    const row = document.getElementById("dataset-row-ds1");
+    const link = row?.querySelector("a");
     expect(link?.getAttribute("href")).toBe("/datasets?dataset=ds1");
-    expect(link?.textContent).toBe(fixture.record.name);
-    expect(tile?.textContent).not.toContain("merged");
-    expect(tile?.textContent).not.toContain("Postgres Demo Corp");
-    expect(tile?.textContent).not.toContain("19");
+    expect(document.getElementById(link?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
+      fixture.record.name,
+    );
+    expect(document.getElementById(link?.getAttribute("aria-describedby") ?? "")?.textContent).toContain(
+      "19 rows · 2 columns",
+    );
+    expect(row?.textContent).toContain("Postgres Demo Corp (postgres) and Mongo Demo Corp (mongodb)");
+    expect(row?.textContent).not.toContain("merged");
+    expect(document.body.textContent).toContain("1 dataset");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    link?.focus();
-    expect(document.activeElement).toBe(link);
     await act(async () => {
       mounted.root.unmount();
     });
@@ -173,7 +182,7 @@ describe("Datasets page", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ members: [] })));
     const mounted = await mountPage();
     await expect.poll(() => document.body.textContent ?? "").toContain("No datasets yet.");
-    expect(document.getElementById("dataset-tile-ds1")).toBeNull();
+    expect(document.getElementById("dataset-row-ds1")).toBeNull();
     await act(async () => {
       mounted.root.unmount();
     });

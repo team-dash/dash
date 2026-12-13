@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Users } from "lucide-react";
 import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord, type PublicUser } from "@dash/core";
-import { AccessForm, visibilitySummary, type DatasetAccessState } from "~/components/dataset-access";
+import { AccessForm, personName, visibilitySummary, type DatasetAccessState } from "~/components/dataset-access";
 import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
 import { cn } from "~/lib/cn";
 
@@ -18,6 +18,14 @@ function formatTime(value: string): string {
   return date.toLocaleString();
 }
 
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return DATE_FORMAT.format(date);
+}
+
 function formatCell(value: unknown): string {
   if (value == null) return "—";
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
@@ -26,6 +34,10 @@ function formatCell(value: unknown): string {
 
 function formatCount(value: number): string {
   return value.toLocaleString("en-US");
+}
+
+function countLabel(value: number, one: string, many: string): string {
+  return `${formatCount(value)} ${value === 1 ? one : many}`;
 }
 
 function numericType(type: string): boolean {
@@ -37,14 +49,29 @@ function sourceNames(dataset: DatasetRecord): string | undefined {
   return sourceA && sourceB ? `${sourceA.name} and ${sourceB.name}` : undefined;
 }
 
+/** The two sources with their kinds, for example "Sales (postgres) and Support (mongodb)". */
+function sourceSummary(dataset: DatasetRecord): string | undefined {
+  const [sourceA, sourceB] = dataset.provenance.sources;
+  return sourceA && sourceB ? `${sourceA.name} (${sourceA.kind}) and ${sourceB.name} (${sourceB.kind})` : undefined;
+}
+
 /**
  * The labels of one dataset: merged, partial, and who can see it.
  * A dataset of a different workspace than `workspaceId` shows a shared label.
+ * The list omits the merged label, because each dataset is a merged dataset.
  */
-function DatasetBadges({ dataset, workspaceId }: { dataset: DatasetRecord; workspaceId: string | undefined }) {
+function DatasetBadges({
+  dataset,
+  workspaceId,
+  merged = true,
+}: {
+  dataset: DatasetRecord;
+  workspaceId: string | undefined;
+  merged?: boolean;
+}) {
   return (
     <>
-      <Badge>merged</Badge>
+      {merged ? <Badge>merged</Badge> : null}
       {dataset.truncated ? <Badge tone="warning">partial</Badge> : null}
       {dataset.visibility.kind === "organization" ? <Badge>organization</Badge> : null}
       {dataset.visibility.kind === "people" ? <Badge>specific people</Badge> : null}
@@ -53,33 +80,90 @@ function DatasetBadges({ dataset, workspaceId }: { dataset: DatasetRecord; works
   );
 }
 
-/** A grid of dataset tiles. A tile shows the name only. The link opens the details page. */
+/** The newest dataset first. Datasets with the same time sort by name. */
+function newestFirst(a: DatasetRecord, b: DatasetRecord): number {
+  const time = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  return Number.isNaN(time) || time === 0 ? a.name.localeCompare(b.name) : time;
+}
+
+/**
+ * A list of datasets, the newest first. Each row is one link to the details page.
+ * A row shows the name, the labels, the sources, the size, the creator, and the date.
+ */
 export function DatasetList({
   datasets,
+  workspaceId,
+  members,
   renderLink,
 }: {
   datasets: readonly DatasetRecord[];
-  /** The selected workspace. A tile does not show it. The details page does. */
+  /** The selected workspace. A dataset of a different workspace shows a shared label. */
   workspaceId?: string;
-  /** Makes the link that opens one dataset. The route supplies the router link. */
-  renderLink: (dataset: DatasetRecord, children: ReactNode) => ReactNode;
+  /** The members give the name of the creator. Without them, a row shows only the date. */
+  members?: readonly PublicUser[];
+  /**
+   * Makes the link that opens one dataset. The route supplies the router link.
+   * The link gets the ids of the name and the details for its accessible name and description.
+   */
+  renderLink: (
+    dataset: DatasetRecord,
+    children: ReactNode,
+    labels: { labelledBy: string; describedBy: string },
+  ) => ReactNode;
 }) {
   if (datasets.length === 0) {
     return <EmptyState title="No datasets yet.">An import adds a merged dataset to this list.</EmptyState>;
   }
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
-      {datasets.map((dataset) => (
-        <div key={dataset.id} id={`dataset-tile-${dataset.id}`} className="min-w-0">
-          {renderLink(
-            dataset,
-            <span className="card flex aspect-square items-center justify-center overflow-hidden p-3 text-center hover:bg-row-hover">
-              <span className="line-clamp-4 break-words text-sm font-semibold leading-snug">{dataset.name}</span>
-            </span>,
-          )}
-        </div>
-      ))}
-    </div>
+    <ul className="card card-list overflow-hidden">
+      {[...datasets].sort(newestFirst).map((dataset) => {
+        const nameId = `dataset-name-${dataset.id}`;
+        const metaId = `dataset-meta-${dataset.id}`;
+        const sources = sourceSummary(dataset) ?? (dataset.description || undefined);
+        return (
+          <li key={dataset.id} id={`dataset-row-${dataset.id}`} className="min-w-0">
+            {renderLink(
+              dataset,
+              <span className="flex items-center gap-3 px-4 py-3">
+                <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span id={nameId} className="line-clamp-2 min-w-0 break-words font-medium">
+                        {dataset.name}
+                      </span>
+                      <DatasetBadges dataset={dataset} workspaceId={workspaceId} merged={false} />
+                    </span>
+                    {sources ? (
+                      <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">{sources}</span>
+                    ) : null}
+                  </span>
+                  <span id={metaId} className="tabular shrink-0 text-xs text-muted-foreground sm:text-right">
+                    <span className="sm:block sm:text-[13px] sm:text-foreground">
+                      {countLabel(dataset.rowCount, "row", "rows")} ·{" "}
+                      {countLabel(dataset.schema.length, "column", "columns")}
+                    </span>
+                    <span className="sm:hidden" aria-hidden="true">
+                      {" · "}
+                    </span>
+                    <span className="sm:mt-0.5 sm:block sm:max-w-56 sm:truncate">
+                      {members ? `${personName(members, dataset.createdBy)} · ` : null}
+                      <time dateTime={dataset.createdAt}>{formatDate(dataset.createdAt)}</time>
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight
+                  size={16}
+                  strokeWidth={ICON_STROKE}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground"
+                />
+              </span>,
+              { labelledBy: nameId, describedBy: metaId },
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
