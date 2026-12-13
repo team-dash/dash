@@ -59,6 +59,19 @@ describe("planSeed", () => {
     expect(planSeed([...sources, source("mongo", "mongodb", "2026-01-02T00:00:00Z")], "standard").planId).not.toBe(base);
   });
 
+  it("gives every domain to Oracle when Oracle is the only writer", () => {
+    const plan = planSeed([source("ora", "oracle", "2026-01-05T00:00:00Z")], "small");
+    expect(plan.assignments).toHaveLength(7);
+    expect(new Set(plan.assignments.map((item) => item.kind))).toEqual(new Set(["oracle"]));
+    expect(plan.assignments.find((item) => item.domain === "app")?.namespace).toBe("fernway_app_* tables");
+    const both = planSeed(
+      [source("pg", "postgres", "2026-01-01T00:00:00Z"), source("ora", "oracle", "2026-01-05T00:00:00Z")],
+      "small",
+    );
+    expect(both.assignments.every((item) => item.kind === "postgres")).toBe(true);
+    expect(both.sources.find((item) => item.id === "ora")?.status).toBe("unused");
+  });
+
   it("gives every domain to Neo4j when Neo4j is the only writer", () => {
     const plan = planSeed([source("graph", "neo4j", "2026-01-04T00:00:00Z")], "small");
     expect(plan.assignments).toHaveLength(7);

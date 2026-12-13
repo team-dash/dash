@@ -22,3 +22,5 @@ pnpm --filter @dash/adapter-oracle test
 ```
 
 Default URL: `oracle://dash:Dash_test1@127.0.0.1:15219/FREEPDB1`. Fixture tables `ORDERS`, `REVENUE`, and `METRICS`, plus the `PAID_ORDERS` view, are created unquoted in the `DASH` schema by `docker/oracle/init`. Queries can still use `orders`.
+
+The Fernway seed uses the `FERNWAY` user in that cluster. It does not change the `DASH` tables. A hosted demo uses a wallet. See [ADR 0024](../../docs/adr/0024-oracle-demo-seed.md).

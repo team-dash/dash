@@ -2,6 +2,7 @@ import type { ConnectionConfig } from "@dash/core";
 import { bigQueryEndpoint } from "@dash/adapter-bigquery";
 import { resolveMongoTarget } from "@dash/adapter-mongodb";
 import { resolveNeo4jTarget } from "@dash/adapter-neo4j";
+import { oracleSession } from "@dash/adapter-oracle";
 import { postgresPoolConfig } from "@dash/adapter-postgres";
 
 function hostPart(uri: string): string {
@@ -38,6 +39,10 @@ export function seedTarget(config: ConnectionConfig): string | null {
     case "neo4j": {
       const neo = resolveNeo4jTarget(config);
       return `${neo.uri}/${neo.database}`;
+    }
+    case "oracle": {
+      const session = oracleSession(config);
+      return `oracle://${session.host}:${session.port}/${session.service ?? session.sid ?? ""}`;
     }
     default:
       return null;

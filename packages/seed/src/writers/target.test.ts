@@ -10,6 +10,15 @@ describe("seedTarget", () => {
       seedTarget({ kind: "bigquery", projectId: "acme", apiEndpoint: "http://127.0.0.1:9059" }),
       seedTarget({ kind: "neo4j", host: "DB.example.com", port: 7687, database: "analytics", user: "neo4j", password: "s3cret" }),
       seedTarget({ kind: "neo4j", connectionString: "bolt://neo4j:s3cret@db.example.com:7687/analytics" }),
+      seedTarget({
+        kind: "oracle",
+        host: "DB.adb.example.oraclecloud.com",
+        database: "demo_high",
+        user: "ADMIN",
+        password: "s3cret",
+        walletPem: "-----BEGIN CERTIFICATE-----\nQ0VSVElGSUNBVEVCT0RZ\n-----END CERTIFICATE-----",
+        walletPassword: "wallet-secret",
+      }),
     ];
     expect(targets).toEqual([
       "postgres://db.example.com:6543/fernway",
@@ -18,8 +27,13 @@ describe("seedTarget", () => {
       "bigquery://127.0.0.1:9059/acme",
       "bolt://DB.example.com:7687/analytics",
       "bolt://db.example.com:7687/analytics",
+      "oracle://db.adb.example.oraclecloud.com:1522/demo_high",
     ]);
-    for (const target of targets) expect(target).not.toContain("s3cret");
+    for (const target of targets) {
+      expect(target).not.toContain("s3cret");
+      expect(target).not.toContain("wallet-secret");
+      expect(target).not.toContain("CERTIFICATE");
+    }
   });
 
   it("changes when a source points at another database or project", () => {

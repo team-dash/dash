@@ -4,7 +4,7 @@ import type { SeedSize } from "./model/types.ts";
 import { DOMAIN_KEYS, type SeedDomainKey } from "./table.ts";
 
 /** Kinds that have a seed writer in this version. */
-export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j"] as const;
+export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle"] as const;
 export type SeedableKind = (typeof SEEDABLE_KINDS)[number];
 
 export function isSeedableKind(kind: string): kind is SeedableKind {
@@ -26,13 +26,13 @@ export const DOMAIN_LABELS: Record<SeedDomainKey, string> = {
  * a writer yet are in the lists, so a new writer needs no change here.
  */
 export const DOMAIN_PREFERENCES: Record<SeedDomainKey, readonly DataSourceKind[]> = {
-  app: ["postgres", "mysql", "bigquery", "mongodb", "neo4j"],
-  billing: ["stripe", "postgres", "bigquery", "mongodb", "neo4j"],
-  crm: ["mysql", "postgres", "bigquery", "mongodb", "neo4j"],
-  finance: ["redshift", "snowflake", "bigquery", "postgres", "mongodb", "neo4j"],
-  product: ["bigquery", "databricks", "postgres", "mongodb", "neo4j"],
-  marketing: ["bigquery", "postgres", "mongodb", "neo4j"],
-  support: ["mongodb", "postgres", "bigquery", "neo4j"],
+  app: ["postgres", "mysql", "oracle", "bigquery", "mongodb", "neo4j"],
+  billing: ["stripe", "postgres", "oracle", "bigquery", "mongodb", "neo4j"],
+  crm: ["mysql", "postgres", "oracle", "bigquery", "mongodb", "neo4j"],
+  finance: ["redshift", "snowflake", "bigquery", "postgres", "oracle", "mongodb", "neo4j"],
+  product: ["bigquery", "databricks", "postgres", "oracle", "mongodb", "neo4j"],
+  marketing: ["bigquery", "postgres", "oracle", "mongodb", "neo4j"],
+  support: ["mongodb", "postgres", "oracle", "bigquery", "neo4j"],
 };
 
 /** The SQL schema or dataset of a domain. */
@@ -44,6 +44,7 @@ export function sqlNamespace(domain: SeedDomainKey): string {
 export function resourceName(kind: SeedableKind, domain: SeedDomainKey, table: string): string {
   if (kind === "mongodb") return `${domain}_${table}`;
   if (kind === "neo4j") return `node.${domain}_${table}`;
+  if (kind === "oracle") return `${sqlNamespace(domain)}_${table}`;
   return `${sqlNamespace(domain)}.${table}`;
 }
 
@@ -51,6 +52,7 @@ export function resourceName(kind: SeedableKind, domain: SeedDomainKey, table: s
 export function namespaceLabel(kind: SeedableKind, domain: SeedDomainKey): string {
   if (kind === "mongodb") return `${domain}_* collections`;
   if (kind === "neo4j") return `${domain}_* nodes`;
+  if (kind === "oracle") return `${sqlNamespace(domain)}_* tables`;
   return sqlNamespace(domain);
 }
 

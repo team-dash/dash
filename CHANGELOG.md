@@ -37,6 +37,8 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- A command seeds the Oracle demo. The size is small. The as-of date is `2026-11-01`. It reads `ORACLE_DEMO_HOST`, `ORACLE_DEMO_SERVICE_NAME`, `ORACLE_DEMO_USER`, `ORACLE_DEMO_PASSWORD`, `ORACLE_DEMO_WALLET_PEM`, and `ORACLE_DEMO_WALLET_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-oracle-demo` runs the command. See [ADR 0024](docs/adr/0024-oracle-demo-seed.md).
+- `@dash/seed` has an Oracle seed writer. It stores each Fernway table in the connected schema. The table name is `fernway_<domain>_<table>`. The rows match the other writers for the same seed. See [ADR 0024](docs/adr/0024-oracle-demo-seed.md).
 - An Oracle data source can use a wallet for mutual TLS. The form accepts `ewallet.pem` and an optional wallet password. Dash stores both values with the other secrets. The adapter passes the PEM text to node-oracledb as `walletContent`. A wallet uses TLS. An omitted port uses 1522.
 - The Neo4j adapter accepts a read-only Cypher statement on `statement`. `query_data` and a live chart can send it. The adapter checks the text, runs `EXPLAIN`, and uses a read transaction. It returns at most 10000 rows. The transaction stops after 60 seconds. See the Neo4j adapter README.
 - A command seeds only the Neo4j demo. The size is small and the as-of date is `2026-11-01`. It reads `NEO4J_DEMO_URI`, `NEO4J_DEMO_USER`, and `NEO4J_DEMO_PASSWORD`. It does not connect to Postgres or MongoDB. The workflow `seed-neo4j-demo` runs the command, and `neo4j-demo-keepalive` runs a daily read. See [ADR 0023](docs/adr/0023-neo4j-demo-seed.md).
