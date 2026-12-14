@@ -13,6 +13,7 @@ import {
   manifestRow,
   throwIfAborted,
   type InspectResult,
+  type SeedRemoveOptions,
   type SeedWriter,
   type TableResult,
   type WriteOptions,
@@ -451,7 +452,7 @@ export class MysqlSeedWriter implements SeedWriter {
     }
   }
 
-  async remove(domain: SeedDomainKey): Promise<boolean> {
+  async remove(domain: SeedDomainKey, options?: SeedRemoveOptions): Promise<boolean> {
     const database = mysqlDatabaseName(domain);
     const connection = await this.#connection();
     try {
@@ -464,12 +465,26 @@ export class MysqlSeedWriter implements SeedWriter {
       const left = await this.#query(connection, "SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?", [database]);
       if (Number(cell(left[0], "n")) === 0) {
         await this.#query(connection, `DROP DATABASE IF EXISTS ${quoteMysqlIdent(database)}`);
+      } else if (options?.retainOwnership) {
+        await this.#writeEmptyManifest(connection, database, domain);
       }
       return true;
     } finally {
       await this.#unlock(connection, database);
       connection.release();
     }
+  }
+
+  /** Write a marker that lists no tables. User tables stay in the database. */
+  async #writeEmptyManifest(connection: SqlConnection, database: string, domain: SeedDomainKey): Promise<void> {
+    await this.#createManifest(connection, database);
+    const target = qualified(database, MANIFEST);
+    const written = new Date().toISOString().slice(0, 23).replace("T", " ");
+    await this.#query(
+      connection,
+      `INSERT INTO ${target} (${quoteMysqlIdent("seed")}, ${quoteMysqlIdent("version")}, ${quoteMysqlIdent("domain")}, ${quoteMysqlIdent("tables")}, ${quoteMysqlIdent("size")}, ${quoteMysqlIdent("as_of")}, ${quoteMysqlIdent("written_at")}) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [SEED_NAME, SEED_VERSION, domain, "[]", "", "1970-01-01", written],
+    );
   }
 
   async close(): Promise<void> {

@@ -5,9 +5,11 @@ import { error, json, readJson } from "~/server/http";
 import {
   DevSeedError,
   devSeedEnabled,
+  getDevSeedErasePreview,
   getDevSeedPlan,
   getDevSeedState,
   startDevSeed,
+  startDevSeedFresh,
   startDevSeedRemoval,
 } from "~/server/services/dev-seed";
 import { ServerClosingError } from "~/server/shutdown";
@@ -18,6 +20,7 @@ const startSchema = z.object({
   planId: z.string().min(1).max(64),
   size: sizeSchema,
   sourceId: sourceIdSchema.optional(),
+  fresh: z.boolean().optional(),
 });
 
 function sourceIdFrom(request: Request): { ok: true; sourceId?: string } | { ok: false } {
@@ -54,7 +57,8 @@ export const Route = createFileRoute("/api/dev-seed")({
         if (!selected.ok) return error(400, "Invalid seed request", "invalid_body");
         const size = sizeSchema.catch("standard").parse(new URL(request.url).searchParams.get("size") ?? "standard");
         try {
-          return json({ plan: await getDevSeedPlan(size, selected.sourceId), state: await getDevSeedState() });
+          const plan = await getDevSeedPlan(size, selected.sourceId);
+          return json({ plan, state: await getDevSeedState(), erase: await getDevSeedErasePreview(selected.sourceId) });
         } catch (cause) {
           return failure(cause);
         }
@@ -66,7 +70,8 @@ export const Route = createFileRoute("/api/dev-seed")({
         const parsed = startSchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) return error(400, "Invalid seed request", "invalid_body");
         try {
-          return json({ state: await startDevSeed(auth.user, parsed.data.planId, parsed.data.size, parsed.data.sourceId) }, { status: 202 });
+          const start = parsed.data.fresh ? startDevSeedFresh : startDevSeed;
+          return json({ state: await start(auth.user, parsed.data.planId, parsed.data.size, parsed.data.sourceId) }, { status: 202 });
         } catch (cause) {
           return failure(cause);
         }
