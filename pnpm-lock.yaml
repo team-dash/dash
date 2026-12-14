@@ -436,6 +436,9 @@ importers:
       '@dash/adapter-redshift':
         specifier: workspace:*
         version: link:../redshift-adapter
+      '@dash/adapter-snowflake':
+        specifier: workspace:*
+        version: link:../snowflake-adapter
       '@dash/core':
         specifier: workspace:*
         version: link:../core
