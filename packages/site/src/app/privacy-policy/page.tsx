@@ -312,13 +312,12 @@ export default function PrivacyPolicyPage() {
             MongoDB, BigQuery, Neo4j, Oracle, and Snowflake.
           </Para>
           <Para>
-            Each seeded area has an ownership record named <code>dash_seed_manifest</code>. Postgres,
-            MySQL, and Snowflake use a table with that name in the <code>fernway_</code> database or
-            schema.
-            Oracle uses the table <code>fernway_&lt;domain&gt;_dash_seed_manifest</code>. BigQuery
-            uses that table in the <code>fernway_</code> dataset. MongoDB uses a collection with
-            that name. Neo4j uses a node with that label, and each seed node has the property{" "}
-            <code>_dash_seed</code>.
+            Each seeded area has an ownership record named <code>dash_seed_manifest</code>.
+            Postgres, MySQL, and Snowflake use a table with that name in the <code>fernway_</code>{" "}
+            database or schema. Oracle uses the table{" "}
+            <code>fernway_&lt;domain&gt;_dash_seed_manifest</code>. BigQuery uses that table in the{" "}
+            <code>fernway_</code> dataset. MongoDB uses a collection with that name. Neo4j uses a
+            node with that label, and each seed node has the property <code>_dash_seed</code>.
           </Para>
           <Para>
             A removal drops only the objects that the manifest lists. The manifest note says that
