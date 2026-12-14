@@ -95,7 +95,7 @@ database `admin`). Databricks SQL listens on `http://127.0.0.1:14439` (token
 stand-in listens on `127.0.0.1:54399`
 (`redshift://dash:dash@127.0.0.1:54399/dash`). Stripe listens on
 `http://127.0.0.1:12119`. OpenSearch listens on `http://127.0.0.1:9209`. Elasticsearch listens on
-`http://127.0.0.1:9219` (`dash` / `dash_test`).
+`http://127.0.0.1:9219` (`dash` / `dash_test`). Dataset export tests use the `elastic` user. The user `dash` cannot create an index.
 The DocumentDB stand-in listens on
 `127.0.0.1:27099` (`mongodb://dash:dash@127.0.0.1:27099/dash?authSource=admin`, TLS).
 Amazon DocumentDB has no local image. The stand-in speaks the MongoDB wire protocol.
@@ -150,14 +150,14 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `stripe` | No | Stripe is read-only. Dash cannot export a dataset to Stripe. |
 | `db2` | Yes | table |
 | `hana` | Yes | table |
-| `opensearch` | No | OpenSearch export is not available. |
-| `couchbase` | No | Couchbase export is not available. |
+| `opensearch` | Yes | index |
+| `couchbase` | Yes | collection |
 | `neo4j` | Yes | node |
 | `cassandra` | Yes | table |
 | `oracle` | Yes | table |
 | `clickhouse` | Yes | table |
 | `dynamodb` | Yes | table |
-| `elasticsearch` | No | Elasticsearch export is not available. |
+| `elasticsearch` | Yes | index |
 
 An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write. A kind with no writer is not supported.
 
@@ -218,6 +218,38 @@ A DynamoDB export writes a table in the saved region. Each row is one item. The 
 A target name has no schema. DynamoDB has no schema. The name needs 3 to 255 characters. The principal needs `CreateTable`, `DeleteTable`, `DescribeTable`, `Scan`, and `BatchWriteItem` on the table.
 
 The adapter reads the items back. A string, a date, and a timestamp are strings. A boolean is a boolean. JSON is a map or a list. A decimal comes back as a number when JavaScript can store it.
+
+### Elasticsearch and OpenSearch
+
+Dash writes one index for each dataset. The index name is the target name. Use lowercase letters, digits, `_`, and `-`. Start the name with a letter. Do not add a schema to the target name.
+
+The index has no replica. One node can store the index. Add replicas after the export when the cluster has more nodes.
+
+Dash uses these field types:
+
+- Text uses `keyword`.
+- JSON uses `keyword`. The value is JSON text.
+- An integer uses `long`. Dash rejects a value that does not fit in `long`.
+- A decimal uses `double`.
+- A boolean uses `boolean`.
+- A date uses `date`.
+- A timestamp uses `date`.
+
+Dash omits a null field. A search index does not store null.
+
+Create makes a new index. Append adds documents when the field names match. Replace writes a new index, deletes the old index, and copies the rows. Replace deletes the old index only after the new index has the rows.
+
+The Elasticsearch user needs `create_index`, `write`, `delete_index`, and `view_index_metadata` on the index. The local user `dash` cannot create an index. The export test uses the `elastic` user. OpenSearch needs permission to create, write, and delete the index. The local test cluster does not use the security plugin.
+
+### Couchbase
+
+Dash writes one collection for each dataset. The collection is in the saved bucket. An omitted schema uses the scope from the connection. A schema in the target name selects that scope. Dash does not create the scope.
+
+Each column is one field. Dash stores null. A decimal stays text. JSON stays a JSON value. An integer is a number. A boolean is a boolean. A date is text. A timestamp is text.
+
+Create makes a new collection and a primary index. Append adds documents when the field names match. Replace writes a new collection, drops the old collection, and writes the rows again. Replace drops the old collection only after the new collection has the rows.
+
+The user needs permission to create a collection and to write documents. The local test uses a bucket named `dash_export`. That bucket is not the fixture bucket.
 
 ### ClickHouse
 
