@@ -41,6 +41,9 @@ A Dash query reads one resource. It has columns, filters, sort order, and a limi
   - The workspace id and each dashboard id are saved as soon as they exist, so a failed run leaves nothing that removal cannot find.
   - Each ownership record keeps the engine, host, and database or project of its target, with no credentials. Removal refuses a source that now points somewhere else and keeps the record.
   - The server close hook stops a run and closes the writer clients.
+  - Start fresh erases the recorded sample data for the chosen target. Then it seeds that target in the same run.
+  - The erase uses the same removal as a delete. It drops only objects that the manifest lists.
+  - One source does not erase rows that another source owns. All sources erases every owned target.
 - The web app loads `@dash/seed` with a dynamic import, so the generator loads only for a development run.
 - The `demo` adapter and the `demo` kind are removed.
   - Dash does not create a demo admin account. The first account is created at `/register`.

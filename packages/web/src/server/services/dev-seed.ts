@@ -17,6 +17,8 @@ import { createWorkspace } from "./workspaces.ts";
  * The run happens in this process after the request returns. The state
  * document in `settings` holds the progress, so the Settings page can poll
  * it and a second run cannot start at the same time.
+ *
+ * Start fresh erases the recorded sample data, then seeds the same target.
  */
 
 export const DEV_SEED_WORKSPACE = "Fernway";
@@ -56,7 +58,8 @@ export function afterRequestTurn(): Promise<void> {
 }
 
 export type DevSeedStatus = "idle" | "running" | "succeeded" | "failed";
-export type DevSeedAction = "seed" | "remove";
+export type DevSeedAction = "seed" | "remove" | "fresh";
+export type DevSeedPhase = "erasing" | "seeding";
 export type DevSeedStepStatus = "pending" | "running" | "done" | "failed" | "skipped";
 
 export interface DevSeedStep {
@@ -69,6 +72,8 @@ export interface DevSeedStep {
   status: DevSeedStepStatus;
   rows: number;
   error: string | null;
+  /** Erase steps come before seed steps in one fresh run. */
+  phase?: "erase" | "seed";
 }
 
 interface OwnedTarget {
@@ -88,6 +93,8 @@ interface DevSeedDoc {
   runId: string | null;
   status: DevSeedStatus;
   action: DevSeedAction | null;
+  /** The active half of a fresh run. Null for a seed or a removal. */
+  phase: DevSeedPhase | null;
   size: SeedSize | null;
   asOf: string | null;
   startedBy: string | null;
@@ -104,6 +111,7 @@ interface DevSeedDoc {
 export interface DevSeedState {
   status: DevSeedStatus;
   action: DevSeedAction | null;
+  phase: DevSeedPhase | null;
   size: SeedSize | null;
   asOf: string | null;
   startedAt: string | null;
@@ -150,6 +158,7 @@ function emptyDoc(): DevSeedDoc {
     runId: null,
     status: "idle",
     action: null,
+    phase: null,
     size: null,
     asOf: null,
     startedBy: null,
@@ -182,6 +191,7 @@ export async function getDevSeedState(): Promise<DevSeedState> {
   return {
     status,
     action: doc.action,
+    phase: doc.phase ?? null,
     size: doc.size,
     asOf: doc.asOf,
     startedAt: doc.startedAt,
@@ -277,12 +287,36 @@ export async function getDevSeedPlan(size: SeedSize, sourceId?: string): Promise
   return seed.planSeed(sources, size, selected);
 }
 
+/** The sample data a fresh start erases for the chosen target. */
+export async function getDevSeedErasePreview(sourceId?: string): Promise<DevSeedErasePreview> {
+  const selected = cleanSourceId(sourceId);
+  const doc = await readDoc();
+  let selectedTarget: string | null = null;
+  if (selected) {
+    const seed = await loadSeed();
+    const { configs } = await planSources();
+    const config = configs.get(selected);
+    selectedTarget = config ? seed.seedTarget(config) : null;
+  }
+  const plan = freshErasePlan(doc.owned, selected, selectedTarget);
+  return {
+    targets: plan.targets.map((item) => ({
+      sourceId: item.sourceId,
+      sourceName: item.sourceName,
+      domain: item.domain,
+      label: item.label,
+      namespace: item.namespace,
+    })),
+    kept: plan.kept,
+  };
+}
+
 let currentRun: Promise<void> | undefined;
 let currentAbort: AbortController | undefined;
 
 /**
- * True while a seed or removal run is active. Data source edits wait for it,
- * so a run never acts on a connection that changed under it.
+ * True while a seed run, a fresh start, or a removal is active.
+ * Data source edits wait for it, so a run never acts on a connection that changed under it.
  */
 export async function isDevSeedRunning(): Promise<boolean> {
   if (!devSeedEnabled()) return false;
@@ -320,6 +354,7 @@ async function claim(action: DevSeedAction, user: PublicUser, patch: Partial<Dev
         heartbeatAt: now,
         finishedAt: null,
         error: null,
+        phase: null,
         ...patch,
       },
     },
@@ -413,9 +448,98 @@ export function seedRunFailed(
   unavailable: ReadonlySet<string>,
   done: ReadonlySet<string>,
   writeFailures: ReadonlySet<string>,
+  excused: ReadonlySet<string> = new Set(),
 ): boolean {
   if (writeFailures.size > 0) return true;
-  return assignments.some((item) => !unavailable.has(item.sourceId) && !done.has(item.domain));
+  return assignments.some((item) => !unavailable.has(item.sourceId) && !done.has(item.domain) && !excused.has(`${item.sourceId}\0${item.domain}`));
+}
+
+/** The first record for one engine, host, and database owns the rows. A nameless target stays with its source. */
+export function physicalSeedKey(domain: string, target: string | null, sourceId: string): string {
+  return `${domain}\0${target ?? `source:${sourceId}`}`;
+}
+
+/** Records whose source is the owner of that physical target. With no source id, every owner is in scope. */
+export function ownedSeedTargets<T extends { sourceId: string; domain: string; target: string | null }>(
+  owned: readonly T[],
+  sourceId?: string,
+): T[] {
+  const ownerByKey = new Map<string, string>();
+  for (const item of owned) {
+    const key = physicalSeedKey(item.domain, item.target, item.sourceId);
+    if (!ownerByKey.has(key)) ownerByKey.set(key, item.sourceId);
+  }
+  const inScope = sourceId ? owned.filter((item) => item.sourceId === sourceId) : owned;
+  return inScope.filter((item) => ownerByKey.get(physicalSeedKey(item.domain, item.target, item.sourceId)) === item.sourceId);
+}
+
+/** True when an earlier source owns this domain on the same engine, host, and database. */
+export function otherSourceOwnsTarget(
+  owned: readonly { sourceId: string; domain: string; target: string | null }[],
+  domain: string,
+  target: string | null,
+  sourceId: string,
+): boolean {
+  if (target === null) return false;
+  for (const item of owned) {
+    if (item.domain !== domain || item.target !== target) continue;
+    return item.sourceId !== sourceId;
+  }
+  return false;
+}
+
+export interface FreshEraseKept {
+  label: string;
+  ownerName: string;
+}
+
+export interface DevSeedErasePreview {
+  targets: { sourceId: string; sourceName: string; domain: SeedDomainKey; label: string; namespace: string }[];
+  kept: FreshEraseKept[];
+}
+
+/** What a fresh start erases, and which domains another source owns. */
+export function freshErasePlan<T extends OwnedTarget>(
+  owned: readonly T[],
+  sourceId: string | undefined,
+  selectedTarget: string | null,
+): { targets: T[]; kept: FreshEraseKept[] } {
+  const targets = ownedSeedTargets(owned, sourceId);
+  const kept: FreshEraseKept[] = [];
+  if (sourceId && selectedTarget) {
+    const seen = new Set<string>();
+    for (const item of ownedSeedTargets(owned)) {
+      if (item.sourceId === sourceId || item.target !== selectedTarget) continue;
+      const key = `${item.domain}\0${item.sourceId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      kept.push({ label: item.label, ownerName: item.sourceName });
+    }
+  }
+  return { targets, kept };
+}
+
+/**
+ * Ownership after an erase.
+ * A removed physical target drops every record for that target.
+ * A selected source also drops its own records when it does not own the rows.
+ * A failed target stays.
+ */
+export function ownedAfterErase<T extends { sourceId: string; domain: string; target: string | null }>(
+  owned: readonly T[],
+  removed: readonly T[],
+  failed: readonly T[],
+  sourceId?: string,
+): T[] {
+  const removedKeys = new Set(removed.map((item) => physicalSeedKey(item.domain, item.target, item.sourceId)));
+  const failedKeys = new Set(failed.map((item) => physicalSeedKey(item.domain, item.target, item.sourceId)));
+  return owned.filter((item) => {
+    const key = physicalSeedKey(item.domain, item.target, item.sourceId);
+    if (removedKeys.has(key)) return false;
+    if (failedKeys.has(key)) return true;
+    if (sourceId) return item.sourceId !== sourceId;
+    return false;
+  });
 }
 
 function launch(runId: string, task: (signal: AbortSignal, update: Update) => Promise<void>): void {
@@ -468,170 +592,227 @@ export async function startDevSeed(user: PublicUser, planId: string, size: SeedS
     status: "pending",
     rows: 0,
     error: null,
+    phase: "seed",
   }));
   const claimed = await claim("seed", user, { size, asOf: asOf.toISOString().slice(0, 10), steps });
   if (!claimed?.runId) throw new DevSeedError(409, "busy", "A seed run is already in progress.");
 
-  launch(claimed.runId, async (signal, update) => {
-    if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Seed run stopped");
-    const dataset = seed.generateDataset({ asOf, size });
-    const writers = new Map<string, NonNullable<ReturnType<SeedModule["createSeedWriter"]>>>();
-    try {
-      for (const item of plan.assignments) {
-        if (writers.has(item.sourceId)) continue;
-        const writer = seed.createSeedWriter(configs.get(item.sourceId)!);
-        if (!writer) throw new Error(`No seed writer for ${item.kind}`);
-        writers.set(item.sourceId, writer);
-      }
-      // Check every target before the first write. A database that is not
-      // there is skipped. A timeout on a live source fails that source.
-      // The other sources still receive data.
-      const unavailable = new Set<string>();
-      const failedSources = new Set<string>();
-      const writeFailures = new Set<SeedDomainKey>();
-      const conflicts: string[] = [];
-      for (const [index, item] of plan.assignments.entries()) {
-        if (signal.aborted) throw signal.reason;
-        if (unavailable.has(item.sourceId)) {
-          await update({ [`steps.${index}.status`]: "skipped", [`steps.${index}.error`]: UNAVAILABLE_STEP });
-          continue;
-        }
-        if (failedSources.has(item.sourceId)) {
-          writeFailures.add(item.domain);
-          await update({ [`steps.${index}.status`]: "failed", [`steps.${index}.error`]: "This data source did not answer." });
-          continue;
-        }
-        const domain = dataset.domains.find((entry) => entry.key === item.domain)!;
-        try {
-          const state = await writers.get(item.sourceId)!.inspect(domain);
-          if (state.state === "foreign") conflicts.push(`${item.sourceName}: ${state.conflicts.join(", ")}`);
-        } catch (error) {
-          if (signal.aborted) throw error;
-          if (isDatabaseUnavailable(error)) {
-            unavailable.add(item.sourceId);
-            await update({ [`steps.${index}.status`]: "skipped", [`steps.${index}.error`]: UNAVAILABLE_STEP });
-            continue;
-          }
-          failedSources.add(item.sourceId);
-          writeFailures.add(item.domain);
-          await update({ [`steps.${index}.status`]: "failed", [`steps.${index}.error`]: message(error) });
-        }
-      }
-      if (conflicts.length > 0) {
-        throw new Error(`Nothing was written. These targets hold data that Dash did not create: ${conflicts.join("; ")}.`);
-      }
-      if (unavailable.size > 0 && unavailable.size === new Set(plan.assignments.map((item) => item.sourceId)).size) {
-        throw new Error("No data source database is available.");
-      }
+  launch(claimed.runId, (signal, update) => executeSeed({
+    user, seed, plan, size, asOf, configs, signal, update,
+    stepOffset: 0,
+    respectOtherOwners: false,
+    keepDashboardsWhenIdle: false,
+    startingOwned: claimed.owned,
+    workspaceId: claimed.workspaceId,
+    dashboardIds: claimed.dashboardIds,
+  }));
+  return getDevSeedState();
+}
 
-      const owned = [...claimed.owned];
-      const done = new Set<SeedDomainKey>();
-      const succeeded = new Set<string>();
-      const reserved = new Set<string>();
-      for (const [index, item] of plan.assignments.entries()) {
-        if (signal.aborted) throw signal.reason;
-        if (unavailable.has(item.sourceId)) {
-          await update({ [`steps.${index}.status`]: "skipped", [`steps.${index}.error`]: UNAVAILABLE_STEP });
-          continue;
-        }
-        if (failedSources.has(item.sourceId)) continue;
-        const domain = dataset.domains.find((entry) => entry.key === item.domain)!;
-        const target = seed.seedTarget(configs.get(item.sourceId)!);
-        if (!reserveSeedTarget(reserved, item.domain, target, item.sourceId)) {
-          await update({ [`steps.${index}.status`]: "skipped", [`steps.${index}.error`]: SAME_TARGET_STEP });
-          continue;
-        }
-        await update({ [`steps.${index}.status`]: "running" });
-        if (!owned.some((entry) => entry.sourceId === item.sourceId && entry.domain === item.domain && entry.target === target)) {
-          owned.push({ sourceId: item.sourceId, sourceName: item.sourceName, kind: item.kind, domain: item.domain, label: item.label, namespace: item.namespace, target });
-          await update({ owned });
-        }
-        try {
-          let progressState: SeedProgress = { committed: 0, inflight: 0 };
-          let progress = Promise.resolve();
-          const publish = (shown: number) => {
-            progress = progress.then(() => update({ [`steps.${index}.rows`]: shown })).catch(() => undefined);
-          };
-          await writers.get(item.sourceId)!.replace(domain, {
-            signal,
-            size,
-            asOf,
-            onBatch: (count) => {
-              const next = nextSeedProgress(progressState, "batch", count);
-              progressState = { committed: next.committed, inflight: next.inflight };
-              publish(next.shown);
-            },
-            onTable: (_table, count) => {
-              const next = nextSeedProgress(progressState, "table", count);
-              progressState = { committed: next.committed, inflight: next.inflight };
-              publish(next.shown);
-            },
-          });
-          await progress;
-          done.add(item.domain);
-          succeeded.add(`${item.sourceId}\0${item.domain}`);
-          await update({ [`steps.${index}.status`]: "done", [`steps.${index}.rows`]: progressState.committed });
-        } catch (error) {
-          if (signal.aborted) throw error;
-          // Inspect can read a missing project as an absent dataset. The
-          // create call then reports the missing project. Skip that source.
-          if (isDatabaseUnavailable(error)) {
-            unavailable.add(item.sourceId);
-            await update({ [`steps.${index}.status`]: "skipped", [`steps.${index}.error`]: UNAVAILABLE_STEP });
-            continue;
-          }
-          writeFailures.add(item.domain);
-          await update({ [`steps.${index}.status`]: "failed", [`steps.${index}.error`]: message(error) });
-        }
-      }
-      if (done.size === 0 && plan.assignments.length > 0 && plan.assignments.every((item) => unavailable.has(item.sourceId))) {
-        throw new Error("No data source database is available.");
-      }
+interface SeedRunInput {
+  user: PublicUser;
+  seed: SeedModule;
+  plan: SeedPlan;
+  size: SeedSize;
+  asOf: Date;
+  configs: Map<string, ConnectionConfig>;
+  signal: AbortSignal;
+  update: Update;
+  stepOffset: number;
+  respectOtherOwners: boolean;
+  keepDashboardsWhenIdle: boolean;
+  startingOwned: OwnedTarget[];
+  workspaceId: string | null;
+  dashboardIds: string[];
+}
 
-      // Dashboards on the domains that were written. Each id is saved as soon
-      // as it exists, so a failure part way leaves nothing untracked.
-      const targets = new Map<SeedDomainKey, (typeof plan.assignments)[number]>();
-      for (const item of plan.assignments) {
-        if (!succeeded.has(`${item.sourceId}\0${item.domain}`)) continue;
-        if (!targets.has(item.domain)) targets.set(item.domain, item);
+async function executeSeed(input: SeedRunInput): Promise<void> {
+  const {
+    user, seed, plan, size, asOf, configs, signal, update, stepOffset,
+    respectOtherOwners, keepDashboardsWhenIdle, startingOwned,
+  } = input;
+  let runWorkspaceId = input.workspaceId;
+  let runDashboardIds = input.dashboardIds;
+  if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Seed run stopped");
+  const dataset = seed.generateDataset({ asOf, size });
+  const writers = new Map<string, NonNullable<ReturnType<SeedModule["createSeedWriter"]>>>();
+  try {
+    for (const item of plan.assignments) {
+      if (writers.has(item.sourceId)) continue;
+      const writer = seed.createSeedWriter(configs.get(item.sourceId)!);
+      if (!writer) throw new Error(`No seed writer for ${item.kind}`);
+      writers.set(item.sourceId, writer);
+    }
+    // Check every target before the first write. A database that is not
+    // there is skipped. A timeout on a live source fails that source.
+    // The other sources still receive data.
+    const unavailable = new Set<string>();
+    const failedSources = new Set<string>();
+    const writeFailures = new Set<SeedDomainKey>();
+    const conflicts: string[] = [];
+    const blocked = new Set<number>();
+    const excused = new Set<string>();
+    for (const [index, item] of plan.assignments.entries()) {
+      if (signal.aborted) throw signal.reason;
+      const at = index + stepOffset;
+      if (unavailable.has(item.sourceId)) {
+        await update({ [`steps.${at}.status`]: "skipped", [`steps.${at}.error`]: UNAVAILABLE_STEP });
+        continue;
       }
-      const specs = seed.buildDashboards(asOf, (domain, table) => {
-        const item = targets.get(domain);
-        return item ? { dataSourceId: item.sourceId, resource: seed.resourceName(item.kind, domain, table) } : null;
-      });
-      let workspaceId = claimed.workspaceId;
-      if (!workspaceId || !(await (await workspaces()).findOne({ _id: workspaceId, kind: "shared" }))) {
-        workspaceId = (await createWorkspace(user, DEV_SEED_WORKSPACE)).id;
-        await update({ workspaceId });
+      if (failedSources.has(item.sourceId)) {
+        writeFailures.add(item.domain);
+        await update({ [`steps.${at}.status`]: "failed", [`steps.${at}.error`]: "This data source did not answer." });
+        continue;
       }
-      const dashboardIds = [...claimed.dashboardIds];
-      for (const id of claimed.dashboardIds) {
-        await deleteDashboard(claimed.workspaceId ?? workspaceId, id);
-        dashboardIds.splice(dashboardIds.indexOf(id), 1);
-        await update({ dashboardIds });
+      const sourceConfig = configs.get(item.sourceId);
+      const ownedTarget = sourceConfig ? seed.seedTarget(sourceConfig) : null;
+      // A fresh start must not replace rows that another source owns.
+      if (respectOtherOwners && otherSourceOwnsTarget(startingOwned, item.domain, ownedTarget, item.sourceId)) {
+        blocked.add(index);
+        excused.add(`${item.sourceId}\0${item.domain}`);
+        await update({ [`steps.${at}.status`]: "skipped", [`steps.${at}.error`]: SAME_TARGET_STEP });
+        continue;
       }
-      for (const dashboard of specs) {
-        const created = await createDashboard({
-          workspaceId,
-          name: dashboard.name,
-          description: dashboard.description,
-          widgets: dashboard.widgets,
-          createdBy: user.id,
+      const domain = dataset.domains.find((entry) => entry.key === item.domain)!;
+      try {
+        const state = await writers.get(item.sourceId)!.inspect(domain);
+        if (state.state === "foreign") conflicts.push(`${item.sourceName}: ${state.conflicts.join(", ")}`);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        if (isDatabaseUnavailable(error)) {
+          unavailable.add(item.sourceId);
+          await update({ [`steps.${index + stepOffset}.status`]: "skipped", [`steps.${index + stepOffset}.error`]: UNAVAILABLE_STEP });
+          continue;
+        }
+        failedSources.add(item.sourceId);
+        writeFailures.add(item.domain);
+        await update({ [`steps.${index + stepOffset}.status`]: "failed", [`steps.${index + stepOffset}.error`]: message(error) });
+      }
+    }
+    if (conflicts.length > 0) {
+      throw new Error(`Nothing was written. These targets hold data that Dash did not create: ${conflicts.join("; ")}.`);
+    }
+    if (unavailable.size > 0 && unavailable.size === new Set(plan.assignments.map((item) => item.sourceId)).size) {
+      throw new Error("No data source database is available.");
+    }
+
+    const owned = [...startingOwned];
+    const done = new Set<SeedDomainKey>();
+    const succeeded = new Set<string>();
+    const reserved = new Set<string>();
+    for (const [index, item] of plan.assignments.entries()) {
+      if (signal.aborted) throw signal.reason;
+      if (blocked.has(index)) continue;
+      if (unavailable.has(item.sourceId)) {
+        await update({ [`steps.${index + stepOffset}.status`]: "skipped", [`steps.${index + stepOffset}.error`]: UNAVAILABLE_STEP });
+        continue;
+      }
+      if (failedSources.has(item.sourceId)) continue;
+      const domain = dataset.domains.find((entry) => entry.key === item.domain)!;
+      const target = seed.seedTarget(configs.get(item.sourceId)!);
+      if (!reserveSeedTarget(reserved, item.domain, target, item.sourceId)) {
+        await update({ [`steps.${index + stepOffset}.status`]: "skipped", [`steps.${index + stepOffset}.error`]: SAME_TARGET_STEP });
+        continue;
+      }
+      await update({ [`steps.${index + stepOffset}.status`]: "running" });
+      if (!owned.some((entry) => entry.sourceId === item.sourceId && entry.domain === item.domain && entry.target === target)) {
+        owned.push({ sourceId: item.sourceId, sourceName: item.sourceName, kind: item.kind, domain: item.domain, label: item.label, namespace: item.namespace, target });
+        await update({ owned });
+      }
+      try {
+        let progressState: SeedProgress = { committed: 0, inflight: 0 };
+        let progress = Promise.resolve();
+        const publish = (shown: number) => {
+          progress = progress.then(() => update({ [`steps.${index + stepOffset}.rows`]: shown })).catch(() => undefined);
+        };
+        await writers.get(item.sourceId)!.replace(domain, {
+          signal,
+          size,
+          asOf,
+          onBatch: (count) => {
+            const next = nextSeedProgress(progressState, "batch", count);
+            progressState = { committed: next.committed, inflight: next.inflight };
+            publish(next.shown);
+          },
+          onTable: (_table, count) => {
+            const next = nextSeedProgress(progressState, "table", count);
+            progressState = { committed: next.committed, inflight: next.inflight };
+            publish(next.shown);
+          },
         });
-        dashboardIds.push(created.id);
-        await update({ dashboardIds });
+        await progress;
+        done.add(item.domain);
+        succeeded.add(`${item.sourceId}\0${item.domain}`);
+        await update({ [`steps.${index + stepOffset}.status`]: "done", [`steps.${index + stepOffset}.rows`]: progressState.committed });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        // Inspect can read a missing project as an absent dataset. The
+        // create call then reports the missing project. Skip that source.
+        if (isDatabaseUnavailable(error)) {
+          unavailable.add(item.sourceId);
+          await update({ [`steps.${index + stepOffset}.status`]: "skipped", [`steps.${index + stepOffset}.error`]: UNAVAILABLE_STEP });
+          continue;
+        }
+        writeFailures.add(item.domain);
+        await update({ [`steps.${index + stepOffset}.status`]: "failed", [`steps.${index + stepOffset}.error`]: message(error) });
       }
-      const failed = seedRunFailed(plan.assignments, unavailable, done, writeFailures);
+    }
+    if (done.size === 0 && plan.assignments.length > 0 && plan.assignments.every((item) => unavailable.has(item.sourceId))) {
+      throw new Error("No data source database is available.");
+    }
+
+    // Dashboards on the domains that were written. Each id is saved as soon
+    // as it exists, so a failure part way leaves nothing untracked.
+    const targets = new Map<SeedDomainKey, (typeof plan.assignments)[number]>();
+    for (const item of plan.assignments) {
+      if (!succeeded.has(`${item.sourceId}\0${item.domain}`)) continue;
+      if (!targets.has(item.domain)) targets.set(item.domain, item);
+    }
+    const specs = seed.buildDashboards(asOf, (domain, table) => {
+      const item = targets.get(domain);
+      return item ? { dataSourceId: item.sourceId, resource: seed.resourceName(item.kind, domain, table) } : null;
+    });
+    if (keepDashboardsWhenIdle && done.size === 0) {
+      const idleFailed = seedRunFailed(plan.assignments, unavailable, done, writeFailures, excused);
       await update({
-        status: failed ? "failed" : "succeeded",
-        error: failed ? "Some domains failed. The dashboards show the domains that were written." : null,
+        status: idleFailed ? "failed" : "succeeded",
+        error: idleFailed ? "Some domains failed. The dashboards show the domains that were written." : null,
         finishedAt: new Date().toISOString(),
       });
-    } finally {
-      await Promise.allSettled([...writers.values()].map((writer) => writer.close()));
+      return;
     }
-  });
-  return getDevSeedState();
+    let workspaceId = runWorkspaceId;
+    if (!workspaceId || !(await (await workspaces()).findOne({ _id: workspaceId, kind: "shared" }))) {
+      workspaceId = (await createWorkspace(user, DEV_SEED_WORKSPACE)).id;
+      runWorkspaceId = workspaceId;
+      await update({ workspaceId });
+    }
+    const dashboardIds = [...runDashboardIds];
+    for (const id of runDashboardIds) {
+      await deleteDashboard(runWorkspaceId ?? workspaceId, id);
+      dashboardIds.splice(dashboardIds.indexOf(id), 1);
+      await update({ dashboardIds });
+    }
+    for (const dashboard of specs) {
+      const created = await createDashboard({
+        workspaceId,
+        name: dashboard.name,
+        description: dashboard.description,
+        widgets: dashboard.widgets,
+        createdBy: user.id,
+      });
+      dashboardIds.push(created.id);
+      await update({ dashboardIds });
+    }
+    const failed = seedRunFailed(plan.assignments, unavailable, done, writeFailures, excused);
+    await update({
+      status: failed ? "failed" : "succeeded",
+      error: failed ? "Some domains failed. The dashboards show the domains that were written." : null,
+      finishedAt: new Date().toISOString(),
+    });
+  } finally {
+    await Promise.allSettled([...writers.values()].map((writer) => writer.close()));
+  }
 }
 
 function asOfDate(seed: SeedModule, value: string | null): Date {
@@ -677,6 +858,96 @@ async function replaceSeedDashboards(
   }
 }
 
+function pendingSteps(
+  items: readonly { domain: SeedDomainKey; label: string; sourceId: string; sourceName: string; kind: string; namespace: string }[],
+  phase: "erase" | "seed",
+): DevSeedStep[] {
+  return items.map((item) => ({
+    domain: item.domain,
+    label: item.label,
+    sourceId: item.sourceId,
+    sourceName: item.sourceName,
+    kind: item.kind,
+    namespace: item.namespace,
+    status: "pending",
+    rows: 0,
+    error: null,
+    phase,
+  }));
+}
+
+interface RemovalRun {
+  user: PublicUser;
+  seed: SeedModule;
+  scope: OwnedTarget[];
+  selected: string | undefined;
+  claimed: DevSeedDoc;
+  signal: AbortSignal;
+  update: Update;
+  /** Keep the ownership marker when user tables remain, so the seed can write. */
+  retainOwnership: boolean;
+}
+
+/** Drops the owned targets in scope. It saves the ownership record before it edits dashboards. */
+async function executeRemoval(input: RemovalRun): Promise<{ owned: OwnedTarget[]; failed: OwnedTarget[] }> {
+  const { user, seed, scope, selected, claimed, signal, update, retainOwnership } = input;
+  const failed: OwnedTarget[] = [];
+  const removed: OwnedTarget[] = [];
+  for (const [index, item] of scope.entries()) {
+    await update({ [`steps.${index}.status`]: "running" });
+    if (signal.aborted) throw signal.reason;
+    // Read the sources again for each step, so an edit during the run is seen.
+    const { configs } = await planSources();
+    // Act only on the target that received the data. The source that
+    // seeded it comes first. Another source with the same target also
+    // works, for example a source that someone deleted and added again.
+    const own = configs.get(item.sourceId);
+    const config =
+      own && seed.seedTarget(own) === item.target
+        ? own
+        : [...configs.values()].find((candidate) => item.target !== null && seed.seedTarget(candidate) === item.target);
+    if (!config) {
+      failed.push(item);
+      await update({
+        [`steps.${index}.status`]: "failed",
+        [`steps.${index}.error`]: own
+          ? `This data source now points somewhere else. Restore its connection to ${item.target ?? "the seeded target"}, then remove again.`
+          : `No data source points at ${item.target ?? "the seeded target"} now. Add one, then remove again.`,
+      });
+      continue;
+    }
+    const writer = seed.createSeedWriter(config);
+    try {
+      if (!writer) throw new Error(`No seed writer for ${config.kind}`);
+      await writer.remove(item.domain, retainOwnership ? { retainOwnership: true } : undefined);
+      removed.push(item);
+      await update({ [`steps.${index}.status`]: "done" });
+    } catch (error) {
+      failed.push(item);
+      await update({ [`steps.${index}.status`]: "failed", [`steps.${index}.error`]: message(error) });
+    } finally {
+      await writer?.close().catch(() => undefined);
+    }
+  }
+  const owned = ownedAfterErase(claimed.owned, removed, failed, selected);
+  const removedAny = owned.length < claimed.owned.length;
+  // Save the ownership record before the dashboard edit. A dashboard error must not restore a dropped source.
+  await update({ owned });
+  if (!selected || (removedAny && owned.length === 0)) {
+    if (claimed.workspaceId) {
+      const dashboardIds = [...claimed.dashboardIds];
+      for (const id of claimed.dashboardIds) {
+        await deleteDashboard(claimed.workspaceId, id);
+        dashboardIds.splice(dashboardIds.indexOf(id), 1);
+        await update({ dashboardIds });
+      }
+    }
+  } else if (selected && removedAny && claimed.workspaceId) {
+    await replaceSeedDashboards(seed, user, claimed.workspaceId, asOfDate(seed, claimed.asOf), owned, claimed.dashboardIds, update);
+  }
+  return { owned, failed };
+}
+
 /**
  * Drops seeded data.
  * With no source id, it drops every seeded source and the seeded dashboards.
@@ -693,80 +964,71 @@ export async function startDevSeedRemoval(user: PublicUser, sourceId?: string): 
       assertSeedTarget(seed, sources, selected);
     }
   }
-  const scope = selected ? current.owned.filter((item) => item.sourceId === selected) : current.owned;
-  const steps: DevSeedStep[] = scope.map((item) => ({
-    domain: item.domain,
-    label: item.label,
-    sourceId: item.sourceId,
-    sourceName: item.sourceName,
-    kind: item.kind,
-    namespace: item.namespace,
-    status: "pending",
-    rows: 0,
-    error: null,
-  }));
+  const scope = ownedSeedTargets(current.owned, selected);
+  const steps = pendingSteps(scope, "erase");
   const claimed = await claim("remove", user, { steps });
   if (!claimed?.runId) throw new DevSeedError(409, "busy", "A seed run is already in progress.");
 
   launch(claimed.runId, async (signal, update) => {
-    const failed: OwnedTarget[] = [];
-    const kept = selected ? claimed.owned.filter((item) => item.sourceId !== selected) : [];
-    for (const [index, item] of scope.entries()) {
-      await update({ [`steps.${index}.status`]: "running" });
-      if (signal.aborted) throw signal.reason;
-      // Read the sources again for each step, so an edit during the run is seen.
-      const { configs } = await planSources();
-      // Act only on the target that received the data. The source that
-      // seeded it comes first. Another source with the same target also
-      // works, for example a source that someone deleted and added again.
-      const own = configs.get(item.sourceId);
-      const config =
-        own && seed.seedTarget(own) === item.target
-          ? own
-          : [...configs.values()].find((candidate) => item.target !== null && seed.seedTarget(candidate) === item.target);
-      if (!config) {
-        failed.push(item);
-        await update({
-          [`steps.${index}.status`]: "failed",
-          [`steps.${index}.error`]: own
-            ? `This data source now points somewhere else. Restore its connection to ${item.target ?? "the seeded target"}, then remove again.`
-            : `No data source points at ${item.target ?? "the seeded target"} now. Add one, then remove again.`,
-        });
-        continue;
-      }
-      const writer = seed.createSeedWriter(config);
-      try {
-        if (!writer) throw new Error(`No seed writer for ${config.kind}`);
-        await writer.remove(item.domain);
-        await update({ [`steps.${index}.status`]: "done" });
-      } catch (error) {
-        failed.push(item);
-        await update({ [`steps.${index}.status`]: "failed", [`steps.${index}.error`]: message(error) });
-      } finally {
-        await writer?.close().catch(() => undefined);
-      }
-    }
-    const owned = [...kept, ...failed];
-    const removedAny = owned.length < claimed.owned.length;
-    // Save the ownership record before the dashboard edit. A dashboard error must not restore a dropped source.
-    await update({ owned });
-    if (!selected || (removedAny && owned.length === 0)) {
-      if (claimed.workspaceId) {
-        const dashboardIds = [...claimed.dashboardIds];
-        for (const id of claimed.dashboardIds) {
-          await deleteDashboard(claimed.workspaceId, id);
-          dashboardIds.splice(dashboardIds.indexOf(id), 1);
-          await update({ dashboardIds });
-        }
-      }
-    } else if (selected && removedAny && claimed.workspaceId) {
-      await replaceSeedDashboards(seed, user, claimed.workspaceId, asOfDate(seed, claimed.asOf), owned, claimed.dashboardIds, update);
-    }
+    const result = await executeRemoval({ user, seed, scope, selected, claimed, signal, update, retainOwnership: false });
     await update({
-      status: failed.length ? "failed" : "succeeded",
-      error: failed.length ? "Some targets could not be removed." : null,
-      owned,
+      status: result.failed.length ? "failed" : "succeeded",
+      error: result.failed.length ? "Some targets could not be removed." : null,
+      owned: result.owned,
       finishedAt: new Date().toISOString(),
+    });
+  });
+  return getDevSeedState();
+}
+
+/**
+ * Erases the recorded sample data for the chosen target, then seeds that target.
+ * One job holds the lock for both phases. A second start waits until this job ends.
+ */
+export async function startDevSeedFresh(user: PublicUser, planId: string, size: SeedSize, sourceId?: string): Promise<DevSeedState> {
+  if (isServerClosing()) throw new ServerClosingError();
+  const seed = await loadSeed();
+  const { sources, configs } = await planSources();
+  const selected = cleanSourceId(sourceId);
+  assertSeedTarget(seed, sources, selected);
+  const plan = seed.planSeed(sources, size, selected);
+  if (plan.planId !== planId) {
+    throw new DevSeedError(409, "plan_changed", "The data sources changed. Review the plan again.");
+  }
+  if (plan.assignments.length === 0) {
+    throw new DevSeedError(400, "no_targets", NO_TARGETS);
+  }
+  const asOf = seed.defaultAsOf();
+  const current = await readDoc();
+  const scope = ownedSeedTargets(current.owned, selected);
+  const steps = pendingSteps(scope, "erase");
+  const claimed = await claim("fresh", user, { size, asOf: asOf.toISOString().slice(0, 10), steps, phase: "erasing" });
+  if (!claimed?.runId) throw new DevSeedError(409, "busy", "A seed run is already in progress.");
+  const runId = claimed.runId;
+
+  launch(runId, async (signal, update) => {
+    const erased = await executeRemoval({ user, seed, scope, selected, claimed, signal, update, retainOwnership: true });
+    if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Seed run stopped");
+    if (erased.failed.length > 0) {
+      await update({
+        status: "failed",
+        error: "Some targets could not be removed. Dash did not seed.",
+        owned: erased.owned,
+        finishedAt: new Date().toISOString(),
+      });
+      return;
+    }
+    const mid = await readDoc();
+    if (mid.runId !== runId) throw new Error("Another seed run took over. This run stopped.");
+    await update({ phase: "seeding", steps: [...mid.steps, ...pendingSteps(plan.assignments, "seed")] });
+    await executeSeed({
+      user, seed, plan, size, asOf, configs, signal, update,
+      stepOffset: mid.steps.length,
+      respectOtherOwners: Boolean(selected),
+      keepDashboardsWhenIdle: true,
+      startingOwned: erased.owned,
+      workspaceId: mid.workspaceId,
+      dashboardIds: mid.dashboardIds,
     });
   });
   return getDevSeedState();

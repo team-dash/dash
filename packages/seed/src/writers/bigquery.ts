@@ -19,6 +19,7 @@ import {
   manifestRow,
   throwIfAborted,
   type InspectResult,
+  type SeedRemoveOptions,
   type SeedWriter,
   type TableResult,
   type WriteOptions,
@@ -218,7 +219,7 @@ export class BigQuerySeedWriter implements SeedWriter {
     return results;
   }
 
-  async remove(domain: SeedDomainKey): Promise<boolean> {
+  async remove(domain: SeedDomainKey, options?: SeedRemoveOptions): Promise<boolean> {
     const dataset = sqlNamespace(domain);
     const state = await this.#ownership(dataset, []);
     if (state.state === "absent") return false;
@@ -226,9 +227,23 @@ export class BigQuerySeedWriter implements SeedWriter {
     for (const name of [...state.tables, MANIFEST]) {
       await this.#client.deleteTable(dataset, name);
     }
+    const left = await this.#client.listTables(dataset);
     // Drop the dataset only when nothing else is in it.
-    if ((await this.#client.listTables(dataset)).length === 0) {
+    if (left.length === 0) {
       await this.#client.deleteDataset(dataset);
+      return true;
+    }
+    if (options?.retainOwnership) {
+      const manifestTable = { name: MANIFEST, description: OWNER_NOTE, columns: MANIFEST_TABLE.columns };
+      await this.#write(dataset, manifestTable, [{
+        seed: SEED_NAME,
+        version: SEED_VERSION,
+        domain,
+        tables: [],
+        size: "",
+        as_of: "1970-01-01",
+        written_at: new Date(),
+      }], { append: true });
     }
     return true;
   }

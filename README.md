@@ -199,6 +199,10 @@ To seed the local clusters:
 
 All sources keeps the preference list. One source receives every domain. **Remove sample data** drops the chosen source. All sources drops every seeded source.
 
+**Start fresh** erases the recorded sample data for the chosen target. Then Dash seeds that target. Dash asks you to confirm. You cannot undo the erase.
+
+The erase drops only objects that the manifest lists. One source does not erase rows that another source owns. All sources erases every seeded target.
+
 Do not point a source at the `dash` fixture database. The adapter tests expect only their fixture tables there. The Postgres cluster creates an empty `fernway` database for this purpose. Use the **Small** size with the BigQuery emulator, because the emulator keeps all data in its 1 GiB of memory.
 
 The Neo4j community image has one database. The adapter fixture uses that database too. The fixture script deletes every node when the container starts. Remove the sample data before you run the adapter tests. The question list is [Neo4j seed questions](docs/neo4j-seed-questions.md). The published answers use size **Small** and as-of `2026-11-01`.
