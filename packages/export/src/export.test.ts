@@ -15,6 +15,7 @@ const SUPPORTED = [
   "bigquery",
   "redshift",
   "cockroachdb",
+  "snowflake",
   "mongodb",
   "documentdb",
   "neo4j",
@@ -334,6 +335,15 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
       return { kind, host: "127.0.0.1", port: 1, database: "neo4j", user: "neo4j", password: "dash" };
     case "oracle":
       return { kind, ...sql, database: "FREEPDB1", password: "Dash_test1", ssl: false };
+    case "snowflake":
+      return {
+        kind,
+        account: "xy12345",
+        user: "analyst",
+        password: "dash-secret",
+        warehouse: "COMPUTE_WH",
+        database: "ANALYTICS",
+      };
     default:
       throw new Error(`No writer config for ${kind}`);
   }

@@ -4,6 +4,7 @@ import { ExportUnsupportedError } from "./errors.ts";
 import type { DatasetExporter } from "./job.ts";
 import { openDocumentDbExporter, openMongoExporter } from "./mongo.ts";
 import { openNeo4jExporter } from "./neo4j.ts";
+import { openSnowflakeExporter } from "./snowflake.ts";
 import { openSqlExporter } from "./sql-open.ts";
 import { exportSupport } from "./support.ts";
 
@@ -11,6 +12,9 @@ import { exportSupport } from "./support.ts";
 export function createDatasetExporter(config: ConnectionConfig): DatasetExporter {
   if (config.kind === "bigquery") {
     return openBigQueryExporter(config);
+  }
+  if (config.kind === "snowflake") {
+    return openSnowflakeExporter(config);
   }
   if (config.kind === "mongodb") {
     return openMongoExporter(config);

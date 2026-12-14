@@ -143,7 +143,7 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `cockroachdb` | Yes | table |
 | `mongodb` | Yes | collection |
 | `documentdb` | Yes | collection |
-| `snowflake` | No | Snowflake export is not available. |
+| `snowflake` | Yes | table |
 | `databricks` | No | Databricks export is not available. |
 | `stripe` | No | Stripe is read-only. Dash cannot export a dataset to Stripe. |
 | `db2` | No | Db2 export is not available. |
@@ -158,6 +158,12 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `elasticsearch` | No | Elasticsearch export is not available. |
 
 An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write. A kind with no writer is not supported.
+
+### Snowflake
+
+A Snowflake export writes a table in the saved database. The writer sends SQL through the Snowflake SQL API. Create makes a new table. Append adds rows when the columns match. Replace writes a new table, drops the old table, and renames the new table.
+
+The role needs USAGE on the warehouse and the database. The role needs CREATE SCHEMA when the target name has a schema. The role needs CREATE TABLE, INSERT, SELECT, and DROP on the schema. The writer does not create a warehouse.
 
 ### Neo4j
 

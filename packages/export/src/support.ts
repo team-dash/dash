@@ -20,6 +20,7 @@ const SUPPORTED = new Set<DataSourceKind>([
   "mysql",
   "mariadb",
   "bigquery",
+  "snowflake",
   "mongodb",
   "documentdb",
   "neo4j",
@@ -27,7 +28,6 @@ const SUPPORTED = new Set<DataSourceKind>([
 ]);
 
 const REASONS: Record<string, string> = {
-  snowflake: "Snowflake export is not available.",
   databricks: "Databricks export is not available.",
   stripe: "Stripe is read-only. Dash cannot export a dataset to Stripe.",
   db2: "Db2 export is not available.",

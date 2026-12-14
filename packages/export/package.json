@@ -35,6 +35,7 @@
     "@dash/adapter-oracle": "workspace:*",
     "@dash/adapter-postgres": "workspace:*",
     "@dash/adapter-redshift": "workspace:*",
+    "@dash/adapter-snowflake": "workspace:*",
     "@dash/core": "workspace:*",
     "@dash/merge": "workspace:*",
     "mariadb": "^3.5.5",
