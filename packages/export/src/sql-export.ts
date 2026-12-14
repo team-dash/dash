@@ -86,7 +86,11 @@ export async function runSqlExport(
   }
   if (request.mode === "append" && exists) {
     const actual = await destinationColumns(dialect, sql, request.target, secrets);
-    const mismatch = columnMismatch(prepared.columns, actual);
+    const expected =
+      dialect.foldNames === "upper"
+        ? prepared.columns.map((column) => ({ ...column, name: column.name.toUpperCase() }))
+        : prepared.columns;
+    const mismatch = columnMismatch(expected, actual);
     if (mismatch) {
       throw new ExportSchemaError(mismatch);
     }
@@ -128,7 +132,7 @@ export async function runSqlExport(
     }
     const batches = await insertPrepared(dialect, sql, writeQualified, prepared, options, report);
     if (temp) {
-      await sql.query(`DROP TABLE IF EXISTS ${qualified}`);
+      await sql.query(dropTable(dialect, qualified));
       originalDropped = true;
       await sql.query(dialect.rename(writeQualified, qualified, request.target.name));
     }
@@ -144,7 +148,7 @@ export async function runSqlExport(
     };
   } catch (cause) {
     if (created && !originalDropped) {
-      await sql.query(`DROP TABLE IF EXISTS ${writeQualified}`).catch(() => undefined);
+      await sql.query(dropTable(dialect, writeQualified)).catch(() => undefined);
     }
     if (originalDropped) {
       throw new ExportFailedError(
@@ -201,8 +205,7 @@ async function insertPrepared(
   if (sizes.length === 0) {
     return 0;
   }
-  const transactional = true;
-  if (transactional) {
+  if (dialect.explicitTransaction) {
     await sql.query("BEGIN");
   }
   let written = 0;
@@ -211,21 +214,27 @@ async function insertPrepared(
     for (const size of sizes) {
       throwIfAborted(options.signal);
       const slice = prepared.rows.slice(offset, offset + size);
-      await sql.query(insertSql(dialect, qualified, prepared.columns, slice), bindRows(dialect, prepared.columns, slice));
+      const statement = dialect.insert
+        ? dialect.insert(qualified, prepared.columns, slice)
+        : {
+            text: insertSql(dialect, qualified, prepared.columns, slice),
+            values: bindRows(dialect, prepared.columns, slice),
+          };
+      await sql.query(statement.text, statement.values);
       offset += size;
       written += size;
       report("write", written, `Dash wrote ${written} of ${prepared.rows.length} rows.`);
     }
-    if (transactional) {
-      await sql.query("COMMIT");
-    }
+    await sql.query("COMMIT");
     return sizes.length;
   } catch (cause) {
-    if (transactional) {
-      await sql.query("ROLLBACK").catch(() => undefined);
-    }
+    await sql.query("ROLLBACK").catch(() => undefined);
     throw cause;
   }
+}
+
+function dropTable(dialect: SqlDialect, qualified: string): string {
+  return dialect.drop ? dialect.drop(qualified) : `DROP TABLE IF EXISTS ${qualified}`;
 }
 
 function insertSql(

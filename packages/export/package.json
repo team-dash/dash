@@ -31,6 +31,8 @@
     "@dash/adapter-mariadb": "workspace:*",
     "@dash/adapter-mongodb": "workspace:*",
     "@dash/adapter-mysql": "workspace:*",
+    "@dash/adapter-neo4j": "workspace:*",
+    "@dash/adapter-oracle": "workspace:*",
     "@dash/adapter-postgres": "workspace:*",
     "@dash/adapter-redshift": "workspace:*",
     "@dash/adapter-snowflake": "workspace:*",
@@ -39,10 +41,13 @@
     "mariadb": "^3.5.5",
     "mongodb": "7.9.1",
     "mysql2": "^3.24.6",
+    "neo4j-driver": "6.3.2",
+    "oracledb": "26.0.0",
     "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "@types/oracledb": "26.0.1",
     "@types/pg": "^8.15.6",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

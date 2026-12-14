@@ -1,11 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DATA_SOURCE_KINDS } from "@dash/core";
+import { DATA_SOURCE_KINDS, type ConnectionConfig, type DataSourceKind } from "@dash/core";
 import { createDatasetExporter } from "./exporter.ts";
 import { ExportSchemaError, ExportUnsupportedError, scrubMessage } from "./errors.ts";
 import { assertTargetPattern, resolveTargetName, sanitizeIdentifier } from "./names.ts";
 import { planExport, resolveExportPlan } from "./plan.ts";
 import { exportSupport, exportSupportMatrix } from "./support.ts";
-import { batchSizes, canonicalType, columnMismatch, datasetFromMerge, prepareDataset } from "./values.ts";
+import { batchSizes, canonicalType, columnMismatch, datasetFromMerge, prepareDataset, readDestinationType } from "./values.ts";
 
 const SUPPORTED = [
   "postgres",
@@ -17,6 +18,8 @@ const SUPPORTED = [
   "snowflake",
   "mongodb",
   "documentdb",
+  "neo4j",
+  "oracle",
 ] as const;
 
 describe("export support", () => {
@@ -35,11 +38,45 @@ describe("export support", () => {
     }
     expect(exportSupport("mongodb").object).toBe("collection");
     expect(exportSupport("postgres").object).toBe("table");
+    expect(exportSupport("neo4j").object).toBe("node");
+    expect(exportSupport("oracle").object).toBe("table");
     expect(exportSupport("stripe").reason).toMatch(/read-only/);
+    const unknown = exportSupport("not-a-kind" as DataSourceKind);
+    expect(unknown.supported).toBe(false);
+    expect(unknown.reason.length).toBeGreaterThan(10);
+  });
+
+  it("gives every supported kind a writer branch", async () => {
+    const source = [
+      readFileSync(new URL("./exporter.ts", import.meta.url), "utf8"),
+      readFileSync(new URL("./sql-open.ts", import.meta.url), "utf8"),
+    ].join("\n");
+    const branches = new Set<string>();
+    for (const match of source.matchAll(/\bcase "([a-z0-9]+)":|\bkind === "([a-z0-9]+)"/g)) {
+      const kind = match[1] ?? match[2];
+      if (kind) {
+        branches.add(kind);
+      }
+    }
+    const supported = DATA_SOURCE_KINDS.filter((kind) => exportSupport(kind).supported);
+    expect([...branches].sort()).toEqual([...supported].sort());
+    const opened = [];
+    try {
+      for (const kind of supported) {
+        const exporter = createDatasetExporter(writerConfig(kind));
+        opened.push(exporter);
+        expect(exporter.kind).toBe(kind);
+      }
+    } finally {
+      await Promise.all(opened.map((exporter) => exporter.close()));
+    }
   });
 
   it("refuses an unsupported provider before it opens a connection", () => {
     expect(() => createDatasetExporter({ kind: "stripe", apiKey: "sk_test_example" })).toThrow(
+      ExportUnsupportedError,
+    );
+    expect(() => createDatasetExporter({ kind: "not-a-kind" } as unknown as ConnectionConfig)).toThrow(
       ExportUnsupportedError,
     );
     try {
@@ -250,12 +287,67 @@ describe("values", () => {
     ).toBeNull();
   });
 
+  it("maps Oracle column types", () => {
+    expect(readDestinationType("NUMBER", "number(38,0)", null)).toBe("integer");
+    expect(readDestinationType("NUMBER", "number", null)).toBe("decimal");
+    expect(readDestinationType("CLOB", "clob", null)).toBe("string");
+    expect(readDestinationType("CLOB", "clob", "dash:json")).toBe("json");
+    expect(readDestinationType("VARCHAR2", "varchar2", null)).toBe("string");
+    expect(readDestinationType("BOOLEAN", "boolean", null)).toBe("boolean");
+    expect(readDestinationType("DATE", "date", null)).toBe("date");
+    expect(readDestinationType("TIMESTAMP(6) WITH TIME ZONE", "timestamp(6) with time zone", null)).toBe(
+      "timestamp",
+    );
+  });
+
   it("splits batches on the parameter limit", () => {
     expect(batchSizes(10, 3, { maxParameters: 10, maxRows: 100 })).toEqual([3, 3, 3, 1]);
     expect(batchSizes(5, 1, { maxParameters: 100, maxRows: 2 })).toEqual([2, 2, 1]);
     expect(batchSizes(0, 2, { maxParameters: 10, maxRows: 2 })).toEqual([]);
   });
 });
+
+function writerConfig(kind: DataSourceKind): ConnectionConfig {
+  const sql = {
+    host: "127.0.0.1",
+    port: 1,
+    database: "dash",
+    user: "dash",
+    password: "dash",
+  };
+  switch (kind) {
+    case "postgres":
+      return { kind, ...sql };
+    case "cockroachdb":
+      return { kind, ...sql, ssl: false };
+    case "redshift":
+      return { kind, ...sql, ssl: false };
+    case "mysql":
+    case "mariadb":
+      return { kind, ...sql };
+    case "bigquery":
+      return { kind, projectId: "dash", apiEndpoint: "http://127.0.0.1:9" };
+    case "mongodb":
+      return { kind, ...sql };
+    case "documentdb":
+      return { kind, ...sql };
+    case "neo4j":
+      return { kind, host: "127.0.0.1", port: 1, database: "neo4j", user: "neo4j", password: "dash" };
+    case "oracle":
+      return { kind, ...sql, database: "FREEPDB1", password: "Dash_test1", ssl: false };
+    case "snowflake":
+      return {
+        kind,
+        account: "xy12345",
+        user: "analyst",
+        password: "dash-secret",
+        warehouse: "COMPUTE_WH",
+        database: "ANALYTICS",
+      };
+    default:
+      throw new Error(`No writer config for ${kind}`);
+  }
+}
 
 describe("secret scrub", () => {
   it("removes a password and a user info segment", () => {

@@ -20,7 +20,10 @@ A user exports a dataset to a destination provider. The Datasets tab can start t
 - A saved dataset can store `columns` or the merge `schema`. Export reads either field.
 - The merge type `number` becomes a decimal. A `date` value with a time becomes a timestamp.
 - MongoDB and DocumentDB check field names on append. They do not store column types.
-- Each adapter kind has a support row. An unsupported kind returns `export_unsupported` and a reason. Dash does not write.
+- Each adapter kind has a support row. An unsupported kind returns `export_unsupported` and a reason. Dash does not write. A kind with no writer is not supported.
+- Neo4j export writes one node for each row. The label is the target name. The resource is `node.<label>`.
+- Oracle export writes one table. The table name and the column names are uppercase.
+- Snowflake export writes one table. The writer sends SQL through the Snowflake SQL API.
 
 ## Consequences
 

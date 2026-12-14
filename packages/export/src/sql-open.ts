@@ -1,11 +1,18 @@
 import { cockroachPoolConfig } from "@dash/adapter-cockroachdb";
 import { mariadbPoolConfig } from "@dash/adapter-mariadb";
 import { mysqlPoolConfig } from "@dash/adapter-mysql";
+import { oracleDriverConfig, oracleSession } from "@dash/adapter-oracle";
 import { postgresPoolConfig } from "@dash/adapter-postgres";
 import { redshiftPoolConfig } from "@dash/adapter-redshift";
-import type { ConnectionConfig, MariadbConnectionConfig, MysqlConnectionConfig } from "@dash/core";
+import type {
+  ConnectionConfig,
+  MariadbConnectionConfig,
+  MysqlConnectionConfig,
+  OracleConnectionConfig,
+} from "@dash/core";
 import { createPool as createMariadbPool, type Pool as MariadbPool } from "mariadb";
 import { createPool as createMysqlPool, type Pool as MysqlPool } from "mysql2/promise";
+import oracledb from "oracledb";
 import pg from "pg";
 import {
   cockroachDialect,
@@ -15,6 +22,7 @@ import {
   redshiftDialect,
   type SqlDialect,
 } from "./dialect.ts";
+import { isOracleClob, oracleDialect } from "./oracle-sql.ts";
 import type { DatasetExporter } from "./job.ts";
 import { runSqlExport, type SqlBatch } from "./sql-export.ts";
 
@@ -56,6 +64,8 @@ function sqlSource(config: ConnectionConfig): SqlSource | undefined {
       return mysqlSource(config);
     case "mariadb":
       return mariadbSource(config);
+    case "oracle":
+      return oracleSource(config);
     default:
       return undefined;
   }
@@ -128,6 +138,79 @@ function mariadbSource(config: MariadbConnectionConfig): SqlSource {
     },
     async close() {
       await pool.end();
+    },
+  };
+}
+
+const ORACLE_SESSION_SQL = "ALTER SESSION SET TIME_ZONE = 'UTC' NLS_DATE_FORMAT = 'YYYY-MM-DD'";
+
+function oracleSource(config: OracleConnectionConfig): SqlSource {
+  const session = oracleSession(config);
+  const attributes = { ...oracleDriverConfig(session), poolMin: 0, poolMax: 2, connectTimeout: 30 };
+  let poolPromise: Promise<oracledb.Pool> | undefined;
+  const secrets = [
+    session.password,
+    config.connectionString,
+    session.walletPassword,
+    session.walletPem,
+  ].filter((value): value is string => typeof value === "string" && value.length >= 4);
+  const openOraclePool = (): Promise<oracledb.Pool> => {
+    poolPromise ??= oracledb.createPool(attributes).catch((error: unknown) => {
+      poolPromise = undefined;
+      throw error;
+    });
+    return poolPromise;
+  };
+  return {
+    dialect: oracleDialect,
+    secrets,
+    async connect() {
+      const pool = await openOraclePool();
+      const connection = await pool.getConnection();
+      try {
+        connection.callTimeout = 60_000;
+        await connection.execute(ORACLE_SESSION_SQL);
+      } catch (error) {
+        await connection.close().catch(() => undefined);
+        throw error;
+      }
+      return {
+        async query(text, values) {
+          const binds: oracledb.BindParameters = {};
+          for (const [index, value] of (values ?? []).entries()) {
+            binds[`p${index}`] = isOracleClob(value)
+              ? { type: oracledb.DB_TYPE_CLOB, val: value.clob }
+              : (value as oracledb.BindParameter);
+          }
+          const result = await connection.execute(text, binds, {
+            outFormat: oracledb.OUT_FORMAT_OBJECT,
+            autoCommit: false,
+            fetchTypeHandler(metaData) {
+              if (
+                metaData.dbType === oracledb.DB_TYPE_CLOB ||
+                metaData.dbType === oracledb.DB_TYPE_NCLOB
+              ) {
+                return { type: oracledb.DB_TYPE_VARCHAR };
+              }
+              return undefined;
+            },
+          });
+          const rows = Array.isArray(result.rows) ? (result.rows as Record<string, unknown>[]) : [];
+          return { rows };
+        },
+        release() {
+          return connection.close();
+        },
+      };
+    },
+    async close() {
+      const pending = poolPromise;
+      poolPromise = undefined;
+      if (!pending) {
+        return;
+      }
+      const pool = await pending.catch(() => undefined);
+      await pool?.close(0);
     },
   };
 }

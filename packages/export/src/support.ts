@@ -3,22 +3,38 @@ import { DATA_SOURCE_KINDS, type DataSourceKind } from "@dash/core";
 export interface ExportSupport {
   kind: DataSourceKind;
   supported: boolean;
-  /** `table` for a SQL engine. `collection` for a document engine. */
-  object: "table" | "collection";
+  /** `table` for a SQL engine. `collection` for a document engine. `node` for Neo4j. */
+  object: "table" | "collection" | "node";
   /** Empty when export is supported. */
   reason: string;
 }
 
-const UNSUPPORTED: Record<string, string> = {
+/**
+ * Kinds that have a writer. A kind outside this set is not supported.
+ * `export.test.ts` checks that each kind here has a writer branch.
+ */
+const SUPPORTED = new Set<DataSourceKind>([
+  "postgres",
+  "cockroachdb",
+  "redshift",
+  "mysql",
+  "mariadb",
+  "bigquery",
+  "snowflake",
+  "mongodb",
+  "documentdb",
+  "neo4j",
+  "oracle",
+]);
+
+const REASONS: Record<string, string> = {
   databricks: "Databricks export is not available.",
   stripe: "Stripe is read-only. Dash cannot export a dataset to Stripe.",
   db2: "Db2 export is not available.",
   hana: "SAP HANA export is not available.",
   opensearch: "OpenSearch export is not available.",
   couchbase: "Couchbase export is not available.",
-  neo4j: "Neo4j export is not available.",
   cassandra: "Cassandra export is not available.",
-  oracle: "Oracle export is not available.",
   clickhouse: "ClickHouse export is not available.",
   dynamodb: "DynamoDB export is not available.",
   elasticsearch: "Elasticsearch export is not available.",
@@ -26,14 +42,15 @@ const UNSUPPORTED: Record<string, string> = {
 
 const COLLECTIONS = new Set<DataSourceKind>(["mongodb", "documentdb"]);
 
-/** Every adapter kind has one row. Unsupported kinds name the reason. */
+/** Every adapter kind has one row. A kind with no writer is not supported. */
 export function exportSupport(kind: DataSourceKind): ExportSupport {
-  const reason = UNSUPPORTED[kind] ?? "";
+  const known = (DATA_SOURCE_KINDS as readonly string[]).includes(kind);
+  const supported = known && SUPPORTED.has(kind);
   return {
     kind,
-    supported: reason.length === 0,
-    object: COLLECTIONS.has(kind) ? "collection" : "table",
-    reason,
+    supported,
+    object: kind === "neo4j" ? "node" : COLLECTIONS.has(kind) ? "collection" : "table",
+    reason: supported ? "" : (REASONS[kind] ?? "Export is not available for this provider."),
   };
 }
 
