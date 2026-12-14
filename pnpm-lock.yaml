@@ -412,9 +412,18 @@ importers:
 
   packages/export:
     dependencies:
+      '@clickhouse/client':
+        specifier: 1.25.0
+        version: 1.25.0
       '@dash/adapter-bigquery':
         specifier: workspace:*
         version: link:../bigquery-adapter
+      '@dash/adapter-cassandra':
+        specifier: workspace:*
+        version: link:../cassandra-adapter
+      '@dash/adapter-clickhouse':
+        specifier: workspace:*
+        version: link:../clickhouse-adapter
       '@dash/adapter-cockroachdb':
         specifier: workspace:*
         version: link:../cockroachdb-adapter
@@ -460,6 +469,9 @@ importers:
       '@dash/merge':
         specifier: workspace:*
         version: link:../merge
+      cassandra-driver:
+        specifier: 4.10.0
+        version: 4.10.0
       couchbase:
         specifier: 4.8.0
         version: 4.8.0(supports-color@10.2.2)

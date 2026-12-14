@@ -23,6 +23,8 @@ const SUPPORTED = [
   "elasticsearch",
   "opensearch",
   "couchbase",
+  "clickhouse",
+  "cassandra",
 ] as const;
 
 describe("export support", () => {
@@ -46,6 +48,8 @@ describe("export support", () => {
     expect(exportSupport("elasticsearch").object).toBe("index");
     expect(exportSupport("opensearch").object).toBe("index");
     expect(exportSupport("couchbase").object).toBe("collection");
+    expect(exportSupport("clickhouse").object).toBe("table");
+    expect(exportSupport("cassandra").object).toBe("table");
     expect(exportSupport("stripe").reason).toMatch(/read-only/);
     const unknown = exportSupport("not-a-kind" as DataSourceKind);
     expect(unknown.supported).toBe(false);
@@ -86,11 +90,11 @@ describe("export support", () => {
       ExportUnsupportedError,
     );
     try {
-      createDatasetExporter({ kind: "clickhouse", host: "127.0.0.1" });
+      createDatasetExporter({ kind: "dynamodb", region: "us-east-1" });
     } catch (error) {
       expect(error).toBeInstanceOf(ExportUnsupportedError);
-      expect((error as ExportUnsupportedError).kind).toBe("clickhouse");
-      expect((error as ExportUnsupportedError).message).toMatch(/ClickHouse/);
+      expect((error as ExportUnsupportedError).kind).toBe("dynamodb");
+      expect((error as ExportUnsupportedError).message).toMatch(/DynamoDB/);
     }
   });
 });
@@ -347,6 +351,18 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
       return { kind, node: "http://127.0.0.1:9" };
     case "couchbase":
       return { kind, host: "127.0.0.1", port: 1, user: "dash", password: "dashdash", bucket: "dash" };
+    case "clickhouse":
+      return { kind, host: "127.0.0.1", port: 1, database: "dash", user: "dash", password: "dash", ssl: false };
+    case "cassandra":
+      return {
+        kind,
+        host: "127.0.0.1",
+        port: 1,
+        keyspace: "dash",
+        localDataCenter: "datacenter1",
+        user: "dash",
+        password: "dash",
+      };
     case "snowflake":
       return {
         kind,

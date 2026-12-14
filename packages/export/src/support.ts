@@ -28,6 +28,8 @@ const SUPPORTED = new Set<DataSourceKind>([
   "elasticsearch",
   "opensearch",
   "couchbase",
+  "clickhouse",
+  "cassandra",
 ]);
 
 const REASONS: Record<string, string> = {
@@ -35,8 +37,6 @@ const REASONS: Record<string, string> = {
   stripe: "Stripe is read-only. Dash cannot export a dataset to Stripe.",
   db2: "Db2 export is not available.",
   hana: "SAP HANA export is not available.",
-  cassandra: "Cassandra export is not available.",
-  clickhouse: "ClickHouse export is not available.",
   dynamodb: "DynamoDB export is not available.",
 };
 

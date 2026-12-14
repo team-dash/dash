@@ -1,5 +1,7 @@
 import type { ConnectionConfig } from "@dash/core";
 import { openBigQueryExporter } from "./bigquery.ts";
+import { openCassandraExporter } from "./cassandra.ts";
+import { openClickHouseExporter } from "./clickhouse.ts";
 import { openCouchbaseExporter } from "./couchbase.ts";
 import { openElasticsearchExporter } from "./elasticsearch.ts";
 import { ExportUnsupportedError } from "./errors.ts";
@@ -36,6 +38,12 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "couchbase") {
     return openCouchbaseExporter(config);
+  }
+  if (config.kind === "clickhouse") {
+    return openClickHouseExporter(config);
+  }
+  if (config.kind === "cassandra") {
+    return openCassandraExporter(config);
   }
   const sql = openSqlExporter(config);
   if (sql) {
