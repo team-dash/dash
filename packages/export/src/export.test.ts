@@ -14,6 +14,7 @@ const SUPPORTED = [
   "bigquery",
   "redshift",
   "cockroachdb",
+  "snowflake",
   "mongodb",
   "documentdb",
 ] as const;
