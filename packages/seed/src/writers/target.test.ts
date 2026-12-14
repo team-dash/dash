@@ -29,6 +29,16 @@ describe("seedTarget", () => {
         ssl: true,
         sslAcceptSelfSigned: true,
       }),
+      seedTarget({
+        kind: "snowflake",
+        account: "XY12345.us-east-1",
+        user: "analyst",
+        password: "s3cret",
+        warehouse: "DASH_WH",
+        database: "dash_demo",
+        schema: "PUBLIC",
+        role: "DASH_ROLE",
+      }),
     ];
     expect(targets).toEqual([
       "postgres://db.example.com:6543/fernway",
@@ -39,6 +49,7 @@ describe("seedTarget", () => {
       "bolt://db.example.com:7687/analytics",
       "oracle://db.adb.example.oraclecloud.com:1522/demo_high",
       "mysql://db.example.com:3307/analytics",
+      "snowflake://xy12345.us-east-1/DASH_DEMO",
     ]);
     for (const target of targets) {
       expect(target).not.toContain("s3cret");
@@ -55,6 +66,16 @@ describe("seedTarget", () => {
     expect(seedTarget({ kind: "mysql", host: "127.0.0.1", database: "analytics" })).not.toBe(
       seedTarget({ kind: "mysql", host: "127.0.0.1", database: "other" }),
     );
+    expect(seedTarget({ kind: "snowflake", account: "xy12345", user: "analyst", database: "dash_demo", password: "s3cret" })).not.toBe(
+      seedTarget({ kind: "snowflake", account: "xy12345", user: "analyst", database: "other", password: "s3cret" }),
+    );
+    expect(
+      seedTarget({
+        kind: "snowflake",
+        connectionString: "snowflake://analyst:s3cret@XY12345.us-east-1/Dash_Demo/PUBLIC?warehouse=OTHER_WH&role=OTHER",
+      }),
+    ).toBe("snowflake://xy12345.us-east-1/DASH_DEMO");
+    expect(seedTarget({ kind: "snowflake", user: "analyst" })).toBeNull();
     expect(seedTarget({ kind: "stripe" })).toBeNull();
   });
 });

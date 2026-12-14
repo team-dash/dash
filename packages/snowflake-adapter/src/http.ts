@@ -23,6 +23,8 @@ export interface SnowflakeSessionConfig {
   database?: string;
   schema?: string;
   role?: string;
+  /** Abort each HTTP call after this many milliseconds. */
+  timeoutMs?: number;
 }
 
 interface SnowflakeApiResponse {
@@ -108,6 +110,18 @@ function isAllowedSnowflakeHost(url: URL): boolean {
   );
 }
 
+function openTimeout(timeoutMs: number | undefined): { signal?: AbortSignal; done: () => void } {
+  if (!timeoutMs || timeoutMs < 1) {
+    return { done: () => undefined };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    done: () => clearTimeout(timer),
+  };
+}
+
 function sessionAuthorization(token: string): string {
   // A quote or a control character in the token breaks the header value.
   if (!/^[\x21\x23-\x7E]+$/.test(token)) {
@@ -131,48 +145,60 @@ async function readApi(response: Response): Promise<SnowflakeApiResponse> {
 async function snowflakeFetch(
   url: URL,
   init: { method: string; headers: Record<string, string>; body?: string },
+  timeoutMs?: number,
 ): Promise<SnowflakeResult> {
+  const timeout = openTimeout(timeoutMs);
   let current = url;
   let method = init.method;
   let body = init.body;
   let followed = 0;
-  while (true) {
-    // nosec
-    const response = await fetch(current, {
-      method,
-      headers: init.headers,
-      body,
-      redirect: "manual",
-    });
-    if (!REDIRECT_STATUSES.has(response.status)) {
-      return { response, url: current };
+  try {
+    while (true) {
+      // nosec
+      const response = await fetch(current, {
+        method,
+        headers: init.headers,
+        body,
+        redirect: "manual",
+        ...(timeout.signal ? { signal: timeout.signal } : {}),
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        return { response, url: current };
+      }
+      if (response.body) {
+        await response.body.cancel();
+      }
+      const location = response.headers.get("location");
+      if (!location) {
+        throw new Error("Snowflake redirect did not include a location");
+      }
+      if (followed >= MAX_REDIRECTS) {
+        throw new Error("Snowflake redirect limit exceeded");
+      }
+      let next: URL;
+      try {
+        next = new URL(location, current);
+      } catch {
+        throw new Error("Snowflake redirect target is not allowed");
+      }
+      if (!isAllowedSnowflakeHost(next)) {
+        throw new Error("Snowflake redirect target is not allowed");
+      }
+      followed += 1;
+      // Status 303 drops the body. Every other redirect keeps the method and the body.
+      if (response.status === 303) {
+        method = "GET";
+        body = undefined;
+      }
+      current = next;
     }
-    if (response.body) {
-      await response.body.cancel();
+  } catch (error) {
+    if (timeout.signal?.aborted) {
+      throw new Error("Snowflake request timed out");
     }
-    const location = response.headers.get("location");
-    if (!location) {
-      throw new Error("Snowflake redirect did not include a location");
-    }
-    if (followed >= MAX_REDIRECTS) {
-      throw new Error("Snowflake redirect limit exceeded");
-    }
-    let next: URL;
-    try {
-      next = new URL(location, current);
-    } catch {
-      throw new Error("Snowflake redirect target is not allowed");
-    }
-    if (!isAllowedSnowflakeHost(next)) {
-      throw new Error("Snowflake redirect target is not allowed");
-    }
-    followed += 1;
-    // Status 303 drops the body. Every other redirect keeps the method and the body.
-    if (response.status === 303) {
-      method = "GET";
-      body = undefined;
-    }
-    current = next;
+    throw error;
+  } finally {
+    timeout.done();
   }
 }
 
@@ -187,7 +213,7 @@ export function createSnowflakeHttpClient(config: SnowflakeSessionConfig): SqlCl
     headers: Record<string, string>,
     body?: string,
   ): Promise<Response> {
-    const result = await snowflakeFetch(url, { method, headers, body });
+    const result = await snowflakeFetch(url, { method, headers, body }, config.timeoutMs);
     origin = result.url.origin;
     return result.response;
   }

@@ -4,7 +4,7 @@ import type { SeedSize } from "./model/types.ts";
 import { DOMAIN_KEYS, type SeedDomainKey } from "./table.ts";
 
 /** Kinds that have a seed writer in this version. */
-export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle", "mysql"] as const;
+export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle", "mysql", "snowflake"] as const;
 export type SeedableKind = (typeof SEEDABLE_KINDS)[number];
 
 export function isSeedableKind(kind: string): kind is SeedableKind {
@@ -46,6 +46,7 @@ export function resourceName(kind: SeedableKind, domain: SeedDomainKey, table: s
   if (kind === "neo4j") return `node.${domain}_${table}`;
   if (kind === "oracle") return `${sqlNamespace(domain)}_${table}`;
   if (kind === "mysql") return `${sqlNamespace(domain)}.${table}`;
+  if (kind === "snowflake") return `${sqlNamespace(domain)}.${table}`;
   return `${sqlNamespace(domain)}.${table}`;
 }
 
@@ -55,6 +56,7 @@ export function namespaceLabel(kind: SeedableKind, domain: SeedDomainKey): strin
   if (kind === "neo4j") return `${domain}_* nodes`;
   if (kind === "oracle") return `${sqlNamespace(domain)}_* tables`;
   if (kind === "mysql") return sqlNamespace(domain);
+  if (kind === "snowflake") return sqlNamespace(domain);
   return sqlNamespace(domain);
 }
 
