@@ -24,6 +24,8 @@ A user exports a dataset to a destination provider. The Datasets tab can start t
 - Neo4j export writes one node for each row. The label is the target name. The resource is `node.<label>`.
 - Oracle export writes one table. The table name and the column names are uppercase.
 - Snowflake export writes one table. The writer sends SQL through the Snowflake SQL API.
+- Db2 export writes one table. The writer quotes each name. The adapter quotes the same name.
+- SAP HANA export writes one table. The writer quotes each name. The adapter quotes the same name.
 
 ## Consequences
 

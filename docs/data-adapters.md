@@ -76,7 +76,9 @@ Postgres, MySQL, MariaDB, MongoDB, BigQuery, Databricks SQL, Redshift, Stripe, O
 
 IBM Db2 adapter tests run in process. The community image `icr.io/db2_community/db2` does not fit this CI job. The image needs about 7 GB of disk and about 4 GB of memory. The container needs privileged mode. The first start takes several minutes.
 
-SAP HANA has no service in that file. SAP HANA Express is too large for CI. `@dash/adapter-hana` tests use a fake driver.
+Dataset export tests also run in process. A live export test needs the variables in the Export section.
+
+SAP HANA has no service in that file. SAP HANA Express is too large for CI. `@dash/adapter-hana` tests use a fake driver. Dataset export tests use a fake driver. A live export test needs the variables in the Export section.
 
 ```bash
 pnpm test:services:start
@@ -146,8 +148,8 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `snowflake` | Yes | table |
 | `databricks` | No | Databricks export is not available. |
 | `stripe` | No | Stripe is read-only. Dash cannot export a dataset to Stripe. |
-| `db2` | No | Db2 export is not available. |
-| `hana` | No | SAP HANA export is not available. |
+| `db2` | Yes | table |
+| `hana` | Yes | table |
 | `opensearch` | No | OpenSearch export is not available. |
 | `couchbase` | No | Couchbase export is not available. |
 | `neo4j` | Yes | node |
@@ -198,6 +200,63 @@ Dash uses these column types:
 - A timestamp uses `TIMESTAMP WITH TIME ZONE`.
 
 Dash rejects an empty string. Oracle stores an empty string as null. A schema in the target name is the Oracle owner. Create that owner before the export. Dash does not create the owner.
+
+### Db2
+
+Dash writes one table. Dash quotes the table name and each column name. The name keeps its case. The Db2 adapter quotes the same name, so a query can read the table.
+
+Dash uses these column types:
+
+- Text uses `CLOB`.
+- JSON uses `CLOB`. The column comment is `dash:json`.
+- An integer uses `BIGINT`.
+- A decimal uses `DECIMAL(31, 9)`.
+- A boolean uses `BOOLEAN`.
+- A date uses `DATE`.
+- A timestamp uses `TIMESTAMP`. Dash stores the UTC time with no zone.
+
+The schema must exist before the export. Dash does not create a schema. Dash does not write a system schema. Set the connection schema when the target name has no schema. Dash then writes in that schema.
+
+Use the schema name that introspection returns. An unquoted Db2 schema is uppercase.
+
+The database must be Db2 11.5 or a newer release. That release has the `BOOLEAN` type.
+
+A live test is `packages/export/src/db2.integration.test.ts`. CI does not run it. The test runs when these variables are set:
+
+- `DB2_HOST`
+- `DB2_DATABASE`
+- `DB2_USER`
+- `DB2_PASSWORD`
+
+`DB2_PORT`, `DB2_SCHEMA`, and `DB2_SSL` are optional. The default port is 50000. Set `DB2_SSL` to `true` for TLS.
+
+The user needs `CREATE TABLE`, `INSERT`, `SELECT`, `DROP`, `RENAME`, and `COMMENT` on the schema. The user needs `SELECT` on `SYSCAT.TABLES` and `SYSCAT.COLUMNS`. The test creates tables named `exp_<hex>`. It then drops those tables.
+
+### SAP HANA
+
+Dash writes one table. Dash quotes the table name and each column name. The name keeps its case. The SAP HANA adapter quotes the same name, so a query can read the table.
+
+Dash uses these column types:
+
+- Text uses `NCLOB`.
+- JSON uses `NCLOB`. The column comment is `dash:json`.
+- An integer uses `BIGINT`.
+- A decimal uses `DECIMAL(38, 9)`.
+- A boolean uses `BOOLEAN`.
+- A date uses `DATE`.
+- A timestamp uses `TIMESTAMP`. Dash stores the UTC time with no zone.
+
+The schema must exist before the export. Dash does not create a schema. Dash does not write a system schema. Set the connection schema when the target name has no schema. Dash then writes in that schema.
+
+A live test is `packages/export/src/hana.integration.test.ts`. CI does not run it. The test runs when these variables are set:
+
+- `HANA_HOST`
+- `HANA_USER`
+- `HANA_PASSWORD`
+
+`HANA_PORT`, `HANA_DATABASE`, `HANA_SCHEMA`, `HANA_ENCRYPT`, and `HANA_VALIDATE_CERTIFICATE` are optional. The default port is 30015. Encrypt defaults to on. Set `HANA_ENCRYPT` to `false` for a server that has no TLS.
+
+The user needs `CREATE TABLE`, `INSERT`, `SELECT`, `DROP`, `RENAME`, and `COMMENT` on the schema. The user needs `SELECT` on `SYS.TABLES` and `SYS.TABLE_COLUMNS`. The test creates tables named `exp_<hex>`. It then drops those tables.
 
 ## Adding an adapter
 

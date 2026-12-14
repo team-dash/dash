@@ -418,9 +418,15 @@ importers:
       '@dash/adapter-cockroachdb':
         specifier: workspace:*
         version: link:../cockroachdb-adapter
+      '@dash/adapter-db2':
+        specifier: workspace:*
+        version: link:../db2-adapter
       '@dash/adapter-documentdb':
         specifier: workspace:*
         version: link:../documentdb-adapter
+      '@dash/adapter-hana':
+        specifier: workspace:*
+        version: link:../hana-adapter
       '@dash/adapter-mariadb':
         specifier: workspace:*
         version: link:../mariadb-adapter
@@ -451,6 +457,12 @@ importers:
       '@dash/merge':
         specifier: workspace:*
         version: link:../merge
+      '@sap/hana-client':
+        specifier: 2.30.32
+        version: 2.30.32(supports-color@10.2.2)
+      ibm_db:
+        specifier: 4.1.1
+        version: 4.1.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       mariadb:
         specifier: ^3.5.5
         version: 3.5.5
