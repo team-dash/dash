@@ -20,6 +20,8 @@ const SUPPORTED = [
   "documentdb",
   "neo4j",
   "oracle",
+  "db2",
+  "hana",
   "clickhouse",
   "cassandra",
 ] as const;
@@ -339,6 +341,18 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
       return { kind, host: "127.0.0.1", port: 1, database: "neo4j", user: "neo4j", password: "dash" };
     case "oracle":
       return { kind, ...sql, database: "FREEPDB1", password: "Dash_test1", ssl: false };
+    case "db2":
+      return { kind, host: "127.0.0.1", port: 50000, database: "DASH", user: "db2inst1", password: "dash", ssl: false };
+    case "hana":
+      return {
+        kind,
+        host: "127.0.0.1",
+        port: 30015,
+        user: "dash",
+        password: "dash",
+        encrypt: false,
+        sslValidateCertificate: false,
+      };
     case "clickhouse":
       return { kind, host: "127.0.0.1", port: 1, database: "dash", user: "dash", password: "dash", ssl: false };
     case "cassandra":
