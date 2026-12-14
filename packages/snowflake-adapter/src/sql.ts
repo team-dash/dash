@@ -42,6 +42,11 @@ function compileFilter(filter: AdapterFilter, values: unknown[]): string {
   return "IDENTIFIER(?)" + clause;
 }
 
+/** A quoted alias keeps the spelling the caller sent. Charts read that spelling. */
+function quoteAlias(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
 function qualifyResource(resource: string, values: unknown[]): string {
   const parts = splitResourceName(resource);
   if (parts.catalog) {
@@ -64,7 +69,7 @@ export function compileSelect(input: AdapterQuery): CompiledSql {
     const projection: string[] = [];
     for (const column of query.columns) {
       values.push(column);
-      projection.push("IDENTIFIER(?)");
+      projection.push(`IDENTIFIER(?) AS ${quoteAlias(column)}`);
     }
     tokens.push(projection.join(", "));
   } else {

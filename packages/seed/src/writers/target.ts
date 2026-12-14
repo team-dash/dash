@@ -5,6 +5,7 @@ import { resolveNeo4jTarget } from "@dash/adapter-neo4j";
 import { mysqlPoolConfig } from "@dash/adapter-mysql";
 import { oracleSession } from "@dash/adapter-oracle";
 import { postgresPoolConfig } from "@dash/adapter-postgres";
+import { toConnectionOptions } from "@dash/adapter-snowflake";
 
 function hostPart(uri: string): string {
   const scheme = uri.indexOf("://");
@@ -48,6 +49,14 @@ export function seedTarget(config: ConnectionConfig): string | null {
     case "mysql": {
       const pool = mysqlPoolConfig(config);
       return `mysql://${String(pool.host ?? "").toLowerCase()}:${pool.port ?? 3306}/${pool.database ?? ""}`;
+    }
+    case "snowflake": {
+      try {
+        const session = toConnectionOptions(config);
+        return `snowflake://${session.account.toLowerCase()}/${(session.database ?? "").trim().toUpperCase()}`;
+      } catch {
+        return null;
+      }
     }
     default:
       return null;

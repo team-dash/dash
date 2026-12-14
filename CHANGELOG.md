@@ -7,6 +7,7 @@ All notable changes to Dash are documented here.
 ### Added
 
 - The website has a privacy policy at `/privacy-policy/`. The path `/privacy/` opens that page. The footer has a Privacy Policy link. The page describes the data practices in this repository. A missing legal fact is a placeholder.
+- Settings can seed a Snowflake source with the Fernway sample. Each domain is a schema named `fernway_<domain>` in the saved database. The table `dash_seed_manifest` is in that schema. The writer loads rows with multi-row INSERT statements. It does not create a warehouse and it does not change the warehouse size. See [ADR 0026](docs/adr/0026-snowflake-demo-seed.md).
 - Settings can start fresh on sample company data. Start fresh erases the recorded sample data for the chosen target. Then it seeds that target. The erase drops only objects that `dash_seed_manifest` lists. One source does not erase rows that another source owns. All sources erases every seeded target.
 - Settings can seed a MySQL source with the Fernway sample. Each domain is a database named `fernway_<domain>`. The table `dash_seed_manifest` is in that database. The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
 - Sample company data has a Target data source list. All sources keeps the current plan. One source receives every domain. Remove sample data drops only that source. All sources drops every seeded source.
@@ -27,6 +28,9 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- A Snowflake select gives each requested column a quoted alias. The result uses the spelling from the query, so a chart can read the Fernway column names.
+- The Snowflake connection test keeps the session on the host that issued the token. A redirect to another Snowflake host sends the session token again. Before this change, the next request lost the token and Snowflake rejected the session.
+- A locator account sends only the account label in the login request. The host keeps the region. An organization account keeps the full name.
 - The dashboard widget test waits 20 seconds. Five seconds was too short while the seed tests run.
 - All sources gives every usable source of the chosen kind each domain. A second source that points at the same database is skipped. Removal of that source leaves the data. The Receives column lists the domains.
 - The BigQuery test emulator waits 30 seconds for its fixture. The start script prints that container log when a cluster stops. Before this change, the wait was 10 seconds and the log stayed hidden.
