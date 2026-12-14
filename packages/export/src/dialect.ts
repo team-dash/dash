@@ -12,6 +12,10 @@ export interface SqlDialect {
   readonly maxParameters: number;
   /** True when a JSON value is stored in a text column and marked with a comment. */
   readonly markJson: boolean;
+  /** False when the engine starts a transaction on the first change. */
+  readonly explicitTransaction: boolean;
+  /** `upper` stores an unquoted name in uppercase. Oracle does this. */
+  readonly foldNames: "none" | "upper";
   quote(name: string): string;
   placeholder(index: number): string;
   storageType(type: ExportValueType): string;
@@ -20,6 +24,14 @@ export interface SqlDialect {
   rename(fromQualified: string, toQualified: string, toTable: string): string;
   /** Bind a timestamp. MySQL datetime does not accept a trailing Z. */
   timestamp(iso: string): string;
+  /** One insert for the batch. The default builds a multi-row VALUES list. */
+  insert?(
+    qualified: string,
+    columns: readonly PreparedColumn[],
+    rows: readonly (readonly unknown[])[],
+  ): SqlStatement;
+  /** Drop one table. The default is DROP TABLE IF EXISTS. */
+  drop?(qualified: string): string;
 }
 
 export function qualify(dialect: SqlDialect, namespace: string | undefined, table: string): string {
@@ -135,6 +147,8 @@ function pgDialect(
     kind,
     maxParameters: 60_000,
     markJson,
+    explicitTransaction: true,
+    foldNames: "none",
     quote: quotePg,
     placeholder: (index) => `$${index}`,
     storageType: (type) => types[type],
@@ -151,6 +165,8 @@ function mysqlFamily(kind: "mysql" | "mariadb"): SqlDialect {
     kind,
     maxParameters: 60_000,
     markJson: false,
+    explicitTransaction: true,
+    foldNames: "none",
     quote: quoteMysql,
     placeholder: () => "?",
     storageType: (type) => mysqlTypes[type],

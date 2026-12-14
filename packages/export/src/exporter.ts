@@ -3,6 +3,7 @@ import { openBigQueryExporter } from "./bigquery.ts";
 import { ExportUnsupportedError } from "./errors.ts";
 import type { DatasetExporter } from "./job.ts";
 import { openDocumentDbExporter, openMongoExporter } from "./mongo.ts";
+import { openNeo4jExporter } from "./neo4j.ts";
 import { openSqlExporter } from "./sql-open.ts";
 import { exportSupport } from "./support.ts";
 
@@ -16,6 +17,9 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "documentdb") {
     return openDocumentDbExporter(config);
+  }
+  if (config.kind === "neo4j") {
+    return openNeo4jExporter(config);
   }
   const sql = openSqlExporter(config);
   if (sql) {

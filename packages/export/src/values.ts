@@ -92,19 +92,33 @@ export function canonicalType(type: string): ExportValueType {
 /**
  * Map a destination type name. A `dash:json` comment marks a text column that stores JSON.
  * `tinyint(1)` is a boolean on MySQL and MariaDB.
+ * Oracle `NUMBER` scale 0 is an integer. `CLOB` is text unless the comment marks JSON.
  */
 export function readDestinationType(
   dataType: string,
   columnType: string,
   comment: string | null,
 ): ExportValueType | null {
-  if (comment === "dash:json") {
+  const note = comment?.trim() ?? null;
+  if (note === "dash:json") {
     return "json";
   }
   const data = dataType.trim().toLowerCase();
   const full = columnType.trim().toLowerCase();
   if (data === "tinyint" && full.startsWith("tinyint(1)")) {
     return "boolean";
+  }
+  if (data === "number" || data.startsWith("number(")) {
+    if (/^number\(\d+,\s*0\)$/.test(full) || /^number\(\d+,\s*0\)$/.test(data)) {
+      return "integer";
+    }
+    return "decimal";
+  }
+  if (data === "varchar2" || data === "clob" || data === "nclob" || data === "char" || data === "nchar") {
+    return "string";
+  }
+  if (data.startsWith("timestamp")) {
+    return "timestamp";
   }
   try {
     return canonicalType(data);

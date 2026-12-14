@@ -150,14 +150,48 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `hana` | No | SAP HANA export is not available. |
 | `opensearch` | No | OpenSearch export is not available. |
 | `couchbase` | No | Couchbase export is not available. |
-| `neo4j` | No | Neo4j export is not available. |
+| `neo4j` | Yes | node |
 | `cassandra` | No | Cassandra export is not available. |
-| `oracle` | No | Oracle export is not available. |
+| `oracle` | Yes | table |
 | `clickhouse` | No | ClickHouse export is not available. |
 | `dynamodb` | No | DynamoDB export is not available. |
 | `elasticsearch` | No | Elasticsearch export is not available. |
 
-An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write.
+An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write. A kind with no writer is not supported.
+
+### Neo4j
+
+Dash writes one node for each dataset row. The node label is the target name. A query reads those nodes with the resource `node.<label>`.
+
+Each column is one property. The property name matches the column name. Dash omits a null property. Neo4j does not store null.
+
+Dash stores each value with these rules:
+
+- A safe integer is an integer.
+- A larger integer is text.
+- A decimal is text.
+- A boolean is a boolean.
+- A date is text. The text has the form `YYYY-MM-DD`.
+- A timestamp is text. The value uses UTC.
+- JSON is text.
+
+Do not add a schema to the target name. The connection selects the database. An empty dataset does not create a label. Replace removes every node with that label. Replace also removes the relationships of those nodes.
+
+### Oracle
+
+Dash writes one table. Dash stores the table name in uppercase. Dash stores each column name in uppercase. The Oracle adapter quotes that uppercase name, so `orders` matches the table.
+
+Dash uses these column types:
+
+- Text uses `CLOB`.
+- JSON uses `CLOB`. The column comment is `dash:json`.
+- An integer uses `NUMBER(38, 0)`.
+- A decimal uses `NUMBER`.
+- A boolean uses `BOOLEAN`.
+- A date uses `DATE`.
+- A timestamp uses `TIMESTAMP WITH TIME ZONE`.
+
+Dash rejects an empty string. Oracle stores an empty string as null. A schema in the target name is the Oracle owner. Create that owner before the export. Dash does not create the owner.
 
 ## Adding an adapter
 

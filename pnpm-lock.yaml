@@ -430,6 +430,12 @@ importers:
       '@dash/adapter-mysql':
         specifier: workspace:*
         version: link:../mysql-adapter
+      '@dash/adapter-neo4j':
+        specifier: workspace:*
+        version: link:../neo4j-adapter
+      '@dash/adapter-oracle':
+        specifier: workspace:*
+        version: link:../oracle-adapter
       '@dash/adapter-postgres':
         specifier: workspace:*
         version: link:../postgres-adapter
@@ -451,6 +457,12 @@ importers:
       mysql2:
         specifier: ^3.24.6
         version: 3.24.6(@types/node@24.19.4)
+      neo4j-driver:
+        specifier: 6.3.2
+        version: 6.3.2
+      oracledb:
+        specifier: 26.0.0
+        version: 26.0.0
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -458,6 +470,9 @@ importers:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
+      '@types/oracledb':
+        specifier: 26.0.1
+        version: 26.0.1
       '@types/pg':
         specifier: ^8.15.6
         version: 8.23.1
