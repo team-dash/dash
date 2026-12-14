@@ -151,10 +151,10 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `opensearch` | No | OpenSearch export is not available. |
 | `couchbase` | No | Couchbase export is not available. |
 | `neo4j` | Yes | node |
-| `cassandra` | No | Cassandra export is not available. |
+| `cassandra` | Yes | table |
 | `oracle` | Yes | table |
+| `clickhouse` | Yes | table |
 | `dynamodb` | Yes | table |
-| `clickhouse` | No | ClickHouse export is not available. |
 | `elasticsearch` | No | Elasticsearch export is not available. |
 
 An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write. A kind with no writer is not supported.
@@ -216,6 +216,44 @@ A DynamoDB export writes a table in the saved region. Each row is one item. The 
 A target name has no schema. DynamoDB has no schema. The name needs 3 to 255 characters. The principal needs `CreateTable`, `DeleteTable`, `DescribeTable`, `Scan`, and `BatchWriteItem` on the table.
 
 The adapter reads the items back. A string, a date, and a timestamp are strings. A boolean is a boolean. JSON is a map or a list. A decimal comes back as a number when JavaScript can store it.
+
+### ClickHouse
+
+Dash writes one MergeTree table in the saved database. A schema in the target name is another database. Dash creates that database when it is missing. The HTTP interface writes the rows. The read adapter can select them.
+
+Dash uses these column types:
+
+- Text uses `String`.
+- JSON uses `String`. The column comment is `dash:json`.
+- An integer uses `Int64`.
+- A decimal uses `Decimal(38, 9)`.
+- A boolean uses `Bool`.
+- A date uses `Date`.
+- A timestamp uses `DateTime64(3, 'UTC')`.
+
+Create makes a new table. Append adds rows when the columns match. Replace writes a new table, swaps it with the old table, and drops the old table. A failed append can leave rows from an earlier batch. Dash does not write to the `system` database.
+
+The adapter reads `Int64` as a JSON number. A value above 9007199254740991 can change.
+
+### Cassandra
+
+Dash writes one table in the saved keyspace. A schema in the target name is a keyspace. Dash creates that keyspace when the saved keyspace has a replication map. Create the keyspace first when the connection has no keyspace.
+
+The first column that does not accept null is the partition key. A later row with the same key replaces the earlier row. Dash rejects two rows with the same key in one export. Dash rejects a dataset when every column accepts null.
+
+Dash uses these column types:
+
+- Text uses `text`.
+- JSON uses `text`.
+- An integer uses `bigint`.
+- A decimal uses `decimal`.
+- A boolean uses `boolean`.
+- A date uses `date`.
+- A timestamp uses `timestamp`.
+
+Create makes a new table. Append adds rows when the columns match. Replace writes a new table and then copies the rows to the original name. A failed append can leave rows from an earlier batch. Cassandra cannot rename a table. Dash does not write to a system keyspace.
+
+The adapter returns a `bigint` as text. The adapter returns a `decimal` as text. The adapter returns a timestamp as UTC text.
 
 ## Adding an adapter
 

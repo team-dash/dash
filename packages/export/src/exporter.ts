@@ -1,5 +1,7 @@
 import type { ConnectionConfig } from "@dash/core";
 import { openBigQueryExporter } from "./bigquery.ts";
+import { openCassandraExporter } from "./cassandra.ts";
+import { openClickHouseExporter } from "./clickhouse.ts";
 import { openDatabricksExporter } from "./databricks.ts";
 import { openDynamoDbExporter } from "./dynamodb.ts";
 import { ExportUnsupportedError } from "./errors.ts";
@@ -32,6 +34,12 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "dynamodb") {
     return openDynamoDbExporter(config);
+  }
+  if (config.kind === "clickhouse") {
+    return openClickHouseExporter(config);
+  }
+  if (config.kind === "cassandra") {
+    return openCassandraExporter(config);
   }
   const sql = openSqlExporter(config);
   if (sql) {

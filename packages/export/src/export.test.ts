@@ -22,6 +22,8 @@ const SUPPORTED = [
   "oracle",
   "databricks",
   "dynamodb",
+  "clickhouse",
+  "cassandra",
 ] as const;
 
 describe("export support", () => {
@@ -42,6 +44,8 @@ describe("export support", () => {
     expect(exportSupport("postgres").object).toBe("table");
     expect(exportSupport("neo4j").object).toBe("node");
     expect(exportSupport("oracle").object).toBe("table");
+    expect(exportSupport("clickhouse").object).toBe("table");
+    expect(exportSupport("cassandra").object).toBe("table");
     expect(exportSupport("stripe").reason).toMatch(/read-only/);
     const unknown = exportSupport("not-a-kind" as DataSourceKind);
     expect(unknown.supported).toBe(false);
@@ -82,11 +86,11 @@ describe("export support", () => {
       ExportUnsupportedError,
     );
     try {
-      createDatasetExporter({ kind: "clickhouse", host: "127.0.0.1" });
+      createDatasetExporter({ kind: "elasticsearch", host: "127.0.0.1", port: 9200 });
     } catch (error) {
       expect(error).toBeInstanceOf(ExportUnsupportedError);
-      expect((error as ExportUnsupportedError).kind).toBe("clickhouse");
-      expect((error as ExportUnsupportedError).message).toMatch(/ClickHouse/);
+      expect((error as ExportUnsupportedError).kind).toBe("elasticsearch");
+      expect((error as ExportUnsupportedError).message).toMatch(/Elasticsearch/);
     }
   });
 });
@@ -337,6 +341,18 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
       return { kind, host: "127.0.0.1", port: 1, database: "neo4j", user: "neo4j", password: "dash" };
     case "oracle":
       return { kind, ...sql, database: "FREEPDB1", password: "Dash_test1", ssl: false };
+    case "clickhouse":
+      return { kind, host: "127.0.0.1", port: 1, database: "dash", user: "dash", password: "dash", ssl: false };
+    case "cassandra":
+      return {
+        kind,
+        host: "127.0.0.1",
+        port: 1,
+        keyspace: "dash",
+        localDataCenter: "datacenter1",
+        user: "dash",
+        password: "dash",
+      };
     case "snowflake":
       return {
         kind,
