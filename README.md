@@ -139,7 +139,8 @@ Open [http://localhost:3001](http://localhost:3001). The marketing pages need no
 - Plan names, prices, and features are in `packages/site/src/content/plans.ts`. Change a price there, not in a component. [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md) gives the cost of a compute hour and the margin rule.
 - Dash Cloud runs in this website, not on a separate host. Sign-up at `/register/` creates an account and an organization on the Free plan. Sign-in is at `/login/`, and `/account/` shows the account. Search engines do not index these pages.
 - Passwords use scrypt. A session lasts 30 days in an `HttpOnly` cookie. After 10 failed sign-ins for one email, sign-in for that email stops for 15 minutes.
-- Password reset, email verification, billing, and the hosted Dash workspace are not built yet.
+- A sign-in link and a code stay off until `AUTH_PASSWORDLESS` is `true`. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `BETTER_AUTH_SECRET` in `.env.local`. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+- Billing and the hosted Dash workspace are not built yet.
 - The prices and the `hello@dash.io` address are placeholders until launch.
 
 See [ADR 0011](docs/adr/0011-public-website.md) and [ADR 0012](docs/adr/0012-dash-cloud-accounts.md).
@@ -556,6 +557,7 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0008](docs/adr/0008-team-invitations.md) — members and invitations
 - [ADR 0011](docs/adr/0011-public-website.md) — public website (Next.js)
 - [ADR 0012](docs/adr/0012-dash-cloud-accounts.md) — Dash Cloud accounts in the public website
+- [ADR 0026](docs/adr/0026-passwordless-sign-in.md) — Dash Cloud sign-in link and code
 - [ADR 0013](docs/adr/0013-demo-host-and-dev-website.md) — the app on demo.dash.io, the website on dev.dash.io
 - [ADR 0017](docs/adr/0017-design-tokens-and-appearance.md) — design tokens, appearance, and the app shell
 
@@ -613,6 +615,17 @@ pnpm exec wrangler secret put DASH_CLOUD_MONGODB_URI --config wrangler.site.json
 ```
 
 `DASH_CLOUD_MONGODB_URI` must name a database (`mongodb+srv://…/dash_cloud`). Use a database that is not the app database of a Dash instance. Later deploys do not remove the secret.
+
+Password sign-in needs no other secret. The sign-in link stays off until you set four more secrets on the same Worker:
+
+```bash
+printf '%s' 'true' | pnpm exec wrangler secret put AUTH_PASSWORDLESS --config wrangler.site.jsonc
+pnpm exec wrangler secret put RESEND_API_KEY --config wrangler.site.jsonc
+pnpm exec wrangler secret put AUTH_EMAIL_FROM --config wrangler.site.jsonc
+pnpm exec wrangler secret put BETTER_AUTH_SECRET --config wrangler.site.jsonc
+```
+
+`AUTH_EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` does not use these secrets. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 
 Cloudflare logs are on for this Worker and its container also. Worker logs are under Workers & Pages → `dash-site-development` → Logs. Container logs are under Containers → `dash-site-development-sitecontainer`. Next.js exits with code 143 when Cloudflare stops the instance, and the Worker logs that exit as `container stopped`.
 

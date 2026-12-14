@@ -141,6 +141,18 @@ export async function verifyCredentials(email: string, password: string): Promis
   return account._id;
 }
 
+/** Returns the account id for an email, or null when no account has that email. */
+export async function findAccountByEmail(
+  email: string,
+): Promise<{ id: string; email: string; name: string } | null> {
+  const account = await accounts(await getDb()).findOne(
+    { email: normalizeEmail(email) },
+    { projection: { passwordHash: 0 } },
+  );
+  if (!account) return null;
+  return { id: account._id, email: account.email, name: account.name };
+}
+
 /** Returns the account and its organization, without the password hash. */
 export async function findAccount(accountId: string): Promise<AccountWithOrganization | null> {
   const db = await getDb();

@@ -6,6 +6,14 @@ import { siteContainerEnv, siteStopLog, withNoIndex } from "./site-env.ts";
 export interface Env {
   SITE_CONTAINER: DurableObjectNamespace<SiteContainer>;
   DASH_CLOUD_MONGODB_URI?: string;
+  /** Worker secret. The sign-in email fails at send time when this is absent. */
+  RESEND_API_KEY?: string;
+  /** Worker secret. The From address for a sign-in email. */
+  AUTH_EMAIL_FROM?: string;
+  /** Worker secret. Set the value to `true` to show the sign-in link. */
+  AUTH_PASSWORDLESS?: string;
+  /** Worker secret. Better Auth signs its short-lived session with this value. */
+  BETTER_AUTH_SECRET?: string;
 }
 
 /** Runs the Next.js server of `@dash/site`. See ADR 0013. */
