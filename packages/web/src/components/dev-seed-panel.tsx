@@ -270,7 +270,10 @@ export function DevSeedPanel() {
                 <td className="text-muted-foreground">{source.kind}</td>
                 <td>
                   {source.status === "target" ? (
-                    source.domains.map((domain) => DOMAIN_LABELS[domain] ?? domain).join(", ")
+                    <>
+                      {source.domains.map((domain) => DOMAIN_LABELS[domain] ?? domain).join(", ")}
+                      {source.reason ? <span className="block text-muted-foreground">{source.reason}</span> : null}
+                    </>
                   ) : (
                     <span className={source.status === "refused" ? "text-negative" : "text-muted-foreground"}>{source.reason}</span>
                   )}

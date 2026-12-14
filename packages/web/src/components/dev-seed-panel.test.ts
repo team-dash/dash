@@ -33,6 +33,31 @@ describe("seedTargetOptions", () => {
   });
 });
 
+describe("Receives column", () => {
+  it("shows the best-fit domain and the note for that source", async () => {
+    const mounted = await mount({
+      ...planBody,
+      plan: {
+        ...planBody.plan,
+        sources: [
+          { id: "pg", name: "Warehouse", kind: "postgres", status: "target", reason: null, domains: ["app", "billing"] },
+          { id: "ora", name: "Ledger", kind: "oracle", status: "target", reason: "This is the best fit for this kind.", domains: ["app"] },
+          { id: "sql", name: "HeatWave", kind: "mysql", status: "target", reason: null, domains: ["crm"] },
+        ],
+      },
+    });
+    const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent ?? "");
+    const ledger = rows.find((text) => text.includes("Ledger"));
+    expect(ledger).toContain("Product database");
+    expect(ledger).toContain("This is the best fit for this kind.");
+    expect(rows.find((text) => text.includes("Warehouse"))).toContain("Product database, Billing");
+    expect(rows.find((text) => text.includes("HeatWave"))).toContain("Sales CRM");
+    await act(async () => {
+      mounted.root.unmount();
+    });
+  });
+});
+
 const planBody = {
   plan: {
     planId: "plan-1",

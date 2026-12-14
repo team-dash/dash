@@ -110,9 +110,35 @@ function assignment(source: PlanSource, domain: SeedDomainKey): PlanAssignment |
 }
 
 /**
- * Picks target sources for each domain.
- * With no source id, each domain takes the first usable kind on its list.
- * Every usable source of that kind receives the domain. Older sources come first.
+ * Returns the domain where this kind has the lowest preference index.
+ * The kind qualifies for a domain only when that list contains the kind.
+ * A tie keeps the earlier domain in DOMAIN_KEYS.
+ */
+function bestFitDomain(kind: DataSourceKind): SeedDomainKey | null {
+  let bestDomain: SeedDomainKey | null = null;
+  let bestIndex = -1;
+  for (const domain of DOMAIN_KEYS) {
+    const index = DOMAIN_PREFERENCES[domain].indexOf(kind);
+    if (index < 0) continue;
+    if (bestDomain !== null && index >= bestIndex) continue;
+    bestDomain = domain;
+    bestIndex = index;
+  }
+  return bestDomain;
+}
+
+/** The plan shows this text when a source receives only its best-fit domain. */
+const BEST_FIT_REASON = "This is the best fit for this kind.";
+
+/**
+ * This function picks target sources for each domain.
+ * With no source id, each domain goes to every usable source of the first kind on its list.
+ * Older sources come first.
+ * A seedable source whose kind wins no domain receives one domain.
+ * That domain is the best fit for the kind. The kind has the lowest index on that list.
+ *
+ * A tie uses the order of DOMAIN_KEYS. Every source of that kind receives the same domain.
+ * These extra assignments follow the preferred assignments. The first source for one database owns the rows.
  * With a source id, every domain uses that source when it is seedable.
  */
 export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: string): SeedPlan {
@@ -121,6 +147,7 @@ export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: strin
   const chosen = forced ? ordered.find((source) => source.id === forced) : undefined;
   const usable = ordered.filter((source) => !source.refusal && isSeedableKind(source.kind));
   const assignments: PlanAssignment[] = [];
+  const bestFitIds = new Set<string>();
   if (forced) {
     if (chosen && !chosen.refusal) {
       for (const domain of DOMAIN_KEYS) {
@@ -140,6 +167,21 @@ export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: strin
         break;
       }
     }
+    const assigned = new Set(assignments.map((item) => item.sourceId));
+    const fitByKind = new Map<DataSourceKind, SeedDomainKey | null>();
+    for (const source of usable) {
+      if (assigned.has(source.id)) continue;
+      let fit = fitByKind.get(source.kind);
+      if (fit === undefined) {
+        fit = bestFitDomain(source.kind);
+        fitByKind.set(source.kind, fit);
+      }
+      if (fit === null) continue;
+      const item = assignment(source, fit);
+      if (!item) continue;
+      assignments.push(item);
+      bestFitIds.add(source.id);
+    }
   }
   const summaries: PlanSourceSummary[] = ordered.map((source) => {
     const domains = assignments.filter((item) => item.sourceId === source.id).map((item) => item.domain);
@@ -154,7 +196,14 @@ export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: strin
         : "A preferred kind receives the domains.";
       return { id: source.id, name: source.name, kind: source.kind, status: "unused", reason, domains };
     }
-    return { id: source.id, name: source.name, kind: source.kind, status: "target", reason: null, domains };
+    return {
+      id: source.id,
+      name: source.name,
+      kind: source.kind,
+      status: "target",
+      reason: bestFitIds.has(source.id) ? BEST_FIT_REASON : null,
+      domains,
+    };
   });
   const fingerprint = JSON.stringify({
     size,
