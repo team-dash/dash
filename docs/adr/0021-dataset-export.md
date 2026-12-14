@@ -26,6 +26,8 @@ A user exports a dataset to a destination provider. The Datasets tab can start t
 - Snowflake export writes one table. The writer sends SQL through the Snowflake SQL API.
 - Elasticsearch and OpenSearch export writes one index. The index name is the target name. The index has no replica.
 - Couchbase export writes one collection in the saved bucket and scope.
+- Db2 export writes one table. The writer quotes each name. The adapter quotes the same name.
+- SAP HANA export writes one table. The writer quotes each name. The adapter quotes the same name.
 
 ## Consequences
 

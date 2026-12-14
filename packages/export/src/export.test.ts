@@ -23,6 +23,8 @@ const SUPPORTED = [
   "elasticsearch",
   "opensearch",
   "couchbase",
+  "db2",
+  "hana",
   "clickhouse",
   "cassandra",
 ] as const;
@@ -351,6 +353,18 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
       return { kind, node: "http://127.0.0.1:9" };
     case "couchbase":
       return { kind, host: "127.0.0.1", port: 1, user: "dash", password: "dashdash", bucket: "dash" };
+    case "db2":
+      return { kind, host: "127.0.0.1", port: 50000, database: "DASH", user: "db2inst1", password: "dash", ssl: false };
+    case "hana":
+      return {
+        kind,
+        host: "127.0.0.1",
+        port: 30015,
+        user: "dash",
+        password: "dash",
+        encrypt: false,
+        sslValidateCertificate: false,
+      };
     case "clickhouse":
       return { kind, host: "127.0.0.1", port: 1, database: "dash", user: "dash", password: "dash", ssl: false };
     case "cassandra":

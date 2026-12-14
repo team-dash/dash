@@ -6,6 +6,7 @@ import { postgresPoolConfig } from "@dash/adapter-postgres";
 import { redshiftPoolConfig } from "@dash/adapter-redshift";
 import type {
   ConnectionConfig,
+  ExportTarget,
   MariadbConnectionConfig,
   MysqlConnectionConfig,
   OracleConnectionConfig,
@@ -22,6 +23,8 @@ import {
   redshiftDialect,
   type SqlDialect,
 } from "./dialect.ts";
+import { db2SqlSource } from "./db2-sql.ts";
+import { hanaSqlSource } from "./hana-sql.ts";
 import { isOracleClob, oracleDialect } from "./oracle-sql.ts";
 import type { DatasetExporter } from "./job.ts";
 import { runSqlExport, type SqlBatch } from "./sql-export.ts";
@@ -31,6 +34,7 @@ interface SqlSource {
   connect(): Promise<SqlBatch & { release(): void }>;
   close(): Promise<void>;
   secrets: string[];
+  prepare?(request: { target: ExportTarget }, options: { signal?: AbortSignal }): void;
 }
 
 export function openSqlExporter(config: ConnectionConfig): DatasetExporter | undefined {
@@ -41,11 +45,12 @@ export function openSqlExporter(config: ConnectionConfig): DatasetExporter | und
   return {
     kind: source.dialect.kind,
     async exportDataset(request, options) {
+      source.prepare?.(request, options ?? {});
       const session = await source.connect();
       try {
         return await runSqlExport(source.dialect, session, request, options ?? {}, source.secrets);
       } finally {
-        session.release();
+        await session.release();
       }
     },
     close: () => source.close(),
@@ -66,6 +71,10 @@ function sqlSource(config: ConnectionConfig): SqlSource | undefined {
       return mariadbSource(config);
     case "oracle":
       return oracleSource(config);
+    case "db2":
+      return db2SqlSource(config);
+    case "hana":
+      return hanaSqlSource(config);
     default:
       return undefined;
   }
