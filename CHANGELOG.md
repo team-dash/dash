@@ -20,6 +20,7 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
+- All sources gives one domain to a seedable source whose kind wins no domain. The domain is the best fit for that kind. A tie follows the domain order. Sources of one kind receive the same domain. The preferred sources keep their domains. The Receives column shows that domain and notes the best fit.
 - A MySQL URI `ssl-mode` of `REQUIRED` or `PREFERRED` skips the server certificate check. Before this change, those values turned SSL on and the adapter checked the certificate.
 - A Neo4j relationship query adds `startElementId`, `startLabels`, `endElementId`, and `endLabels` to each row. The relationship properties stay in the row.
 - The Datasets tab shows each dataset as a row in one list. The newest dataset is at the top. A row shows the name, the two sources with their kinds, the number of rows and columns, the creator, and the date. A row also shows the partial, access, and shared labels. A click or Enter opens the details page. The `dataset` search value opens the same page, so a dataset link stays valid.

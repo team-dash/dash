@@ -28,7 +28,7 @@ The hosted database is Oracle Autonomous Database. The tier is Always Free. The 
 ## Consequences
 
 - Postgres, MongoDB, BigQuery, and Neo4j keep the same tables and the same row counts.
-- An Oracle source can receive a domain when no earlier kind is configured.
+- An Oracle source can receive a domain when no earlier kind is configured. All sources gives Oracle the Product database when Oracle wins no domain.
 - The resource name in Dash is `fernway_<domain>_<table>`. The name has no schema prefix.
 - Oracle cannot store an empty string. The generator does not emit one.
 

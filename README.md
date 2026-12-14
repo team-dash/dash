@@ -174,7 +174,11 @@ The numbers agree across sources. Finance MRR equals the subscriptions in the pr
 | Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
 | Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, MySQL, Oracle, BigQuery, Neo4j |
 
-Each domain goes to every usable source of the first kind on its list. Older sources are written first. A second source that points at the same database is not written again. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
+Each domain goes to every usable source of the first kind on its list. Older sources are written first. A second source that points at the same database is not written again.
+
+A seedable source whose kind wins no domain receives one domain. That domain is the best fit for the kind. The kind has the lowest index on its preference list. A tie follows the domain order in the table. Sources of one kind receive the same domain. The preferred source keeps the domain too.
+
+A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
 
 An Oracle source receives one table `fernway_<domain>_<table>` for each Fernway table. The table is in the connected schema. Dash queries that name with no schema prefix.
 
@@ -198,7 +202,7 @@ To seed the local clusters:
    - Neo4j: `bolt://neo4j:dash@127.0.0.1:17687/neo4j`
 5. Open **Settings** and go to **Sample company data**. Choose **All sources** or one source. Select a size. Click **Seed data sources**.
 
-All sources keeps the preference list. One source receives every domain. **Remove sample data** drops the chosen source. All sources drops every seeded source.
+All sources keeps the preference list. One source receives every domain. A source whose kind wins no domain receives its best-fit domain. **Remove sample data** drops the chosen source. All sources drops every seeded source.
 
 **Start fresh** erases the recorded sample data for the chosen target. Then Dash seeds that target. Dash asks you to confirm. You cannot undo the erase.
 
@@ -210,7 +214,7 @@ The Neo4j community image has one database. The adapter fixture uses that databa
 
 ### Hosted Neo4j demo
 
-All sources does not seed Neo4j when Postgres and MongoDB sources exist. Choose the Neo4j source in Target data source to send every domain to it. You can also use the Neo4j command. The size is `small`. The as-of date is `2026-11-01`.
+All sources gives Neo4j the Product database when Neo4j wins no domain. Choose the Neo4j source in Target data source to send every domain to it. You can also use the Neo4j command. The size is `small`. The as-of date is `2026-11-01`.
 
 ```bash
 NEO4J_DEMO_URI='neo4j+s://<id>.databases.neo4j.io' \
@@ -223,7 +227,7 @@ The workflow `neo4j-demo-keepalive` runs a read query every day. Add the source 
 
 ### Hosted Oracle demo
 
-Settings gives Oracle a domain only when no earlier kind is configured. Use the Oracle command for the hosted demo. The size is `small`. The as-of date is `2026-11-01`. The database region for this demo is `us-sanjose-1`. The command does not store the region.
+All sources gives Oracle the Product database when Oracle wins no domain. Use the Oracle command for the hosted demo. The size is `small`. The as-of date is `2026-11-01`. The database region for this demo is `us-sanjose-1`. The command does not store the region.
 
 ```bash
 ORACLE_DEMO_HOST='<host>' \

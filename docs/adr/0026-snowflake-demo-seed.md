@@ -21,7 +21,7 @@ Accepted
 - The writer does not create a warehouse. It does not change the warehouse size. The session stops a statement after 120 seconds. A lock wait stops after 30 seconds. Each HTTP call stops after 120 seconds.
 - A selected Snowflake column gets a quoted alias. The result keeps the spelling from the query.
 - The manifest is written before the load. A failed load can run again.
-- Settings shows Target data source. **All sources** keeps the preference plan. One source receives every domain.
+- Settings shows Target data source. **All sources** keeps the preference plan. One source receives every domain. A source whose kind wins no domain receives its best-fit domain.
 - Remove sample data accepts the same source id. It drops only the seed data that source owns. **All sources** drops every seeded source.
 
 ## Consequences

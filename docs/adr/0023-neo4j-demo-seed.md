@@ -26,13 +26,13 @@ Some questions need suppliers, components, products, and open orders. The Fernwa
 ## Consequences
 
 - Postgres, MongoDB, and BigQuery keep the same tables and the same row counts.
-- A Neo4j source can receive every domain when no earlier kind is configured.
+- A Neo4j source can receive every domain when no earlier kind is configured. All sources gives Neo4j the Product database when Neo4j wins no domain.
 - Sample data in the test database changes the fixture label list. Remove the sample data before adapter tests, or start the clusters again.
 - The default query limit is 1000. The small seed has 1261 invoices, so an invoice query fills one page.
 
 ## Hosted Aura database
 
-The Settings page gives each domain to the first source kind. Postgres and MongoDB take the domains when those sources exist. A seed from Settings writes those sources again. That seed does not fill Neo4j.
+The Settings page gives each domain to the first source kind. Postgres and MongoDB take the domains when those sources exist. A seed from Settings writes those sources again. All sources also gives Neo4j the Product database.
 
 Use the Neo4j command for the hosted demo. The command writes every Fernway domain, the commerce graph, and the links between domains. The size is `small`. The as-of date is `2026-11-01`.
 

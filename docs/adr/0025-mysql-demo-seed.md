@@ -19,7 +19,7 @@ Accepted
 - A string key is `VARCHAR`. A long string that is not a key is `TEXT`. An integer is `INT`. A decimal is `DECIMAL(18, scale)`. A boolean is `TINYINT(1)`. A date is `DATE`. A timestamp is `DATETIME(3)`. JSON is `JSON`.
 - The writer inserts with multi-row `INSERT`. One batch holds at most 400 rows.
 - The writer commits the manifest before the load. MySQL commits each DDL statement. A failed load can run again.
-- Settings shows Target data source. **All sources** keeps the preference plan. One source receives every domain.
+- Settings shows Target data source. **All sources** keeps the preference plan. One source receives every domain. A source whose kind wins no domain receives its best-fit domain.
 - Remove sample data accepts the same source id. It drops only the seed data that source owns. **All sources** drops every seeded source.
 
 ## Consequences

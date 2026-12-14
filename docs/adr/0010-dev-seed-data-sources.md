@@ -20,6 +20,7 @@ A Dash query reads one resource. It has columns, filters, sort order, and a limi
   - Email addresses use the reserved `.example` TLD (RFC 2606).
 - The seeder writes into the data sources that an administrator configured. It does not start its own engines.
   - Each domain has a list of kinds in order of preference. Every usable source of the first kind on that list receives the domain. Older sources are written first. A second source that points at the same database is not written again.
+  - A seedable source whose kind wins no domain receives one domain. That domain is the best fit for the kind. A tie follows the domain order. Sources of one kind receive the same domain. The preferred source keeps the domain too. The plan id includes this assignment.
   - This version has writers for Postgres, MongoDB, and BigQuery. The lists already name MySQL, Redshift, Snowflake, Databricks, and Stripe, so a new writer needs no change to the plan logic.
 - Ownership:
   - Postgres and BigQuery receive one `fernway_<domain>` schema or dataset for each domain. MongoDB receives `<domain>_<table>` collections.
