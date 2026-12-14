@@ -20,6 +20,9 @@ const SUPPORTED = [
   "documentdb",
   "neo4j",
   "oracle",
+  "elasticsearch",
+  "opensearch",
+  "couchbase",
 ] as const;
 
 describe("export support", () => {
@@ -40,6 +43,9 @@ describe("export support", () => {
     expect(exportSupport("postgres").object).toBe("table");
     expect(exportSupport("neo4j").object).toBe("node");
     expect(exportSupport("oracle").object).toBe("table");
+    expect(exportSupport("elasticsearch").object).toBe("index");
+    expect(exportSupport("opensearch").object).toBe("index");
+    expect(exportSupport("couchbase").object).toBe("collection");
     expect(exportSupport("stripe").reason).toMatch(/read-only/);
     const unknown = exportSupport("not-a-kind" as DataSourceKind);
     expect(unknown.supported).toBe(false);
@@ -335,6 +341,12 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
       return { kind, host: "127.0.0.1", port: 1, database: "neo4j", user: "neo4j", password: "dash" };
     case "oracle":
       return { kind, ...sql, database: "FREEPDB1", password: "Dash_test1", ssl: false };
+    case "elasticsearch":
+      return { kind, host: "127.0.0.1", port: 1, user: "dash", password: "dash", tls: false };
+    case "opensearch":
+      return { kind, node: "http://127.0.0.1:9" };
+    case "couchbase":
+      return { kind, host: "127.0.0.1", port: 1, user: "dash", password: "dashdash", bucket: "dash" };
     case "snowflake":
       return {
         kind,

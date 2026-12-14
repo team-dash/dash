@@ -418,9 +418,15 @@ importers:
       '@dash/adapter-cockroachdb':
         specifier: workspace:*
         version: link:../cockroachdb-adapter
+      '@dash/adapter-couchbase':
+        specifier: workspace:*
+        version: link:../couchbase-adapter
       '@dash/adapter-documentdb':
         specifier: workspace:*
         version: link:../documentdb-adapter
+      '@dash/adapter-elasticsearch':
+        specifier: workspace:*
+        version: link:../elasticsearch-adapter
       '@dash/adapter-mariadb':
         specifier: workspace:*
         version: link:../mariadb-adapter
@@ -433,6 +439,9 @@ importers:
       '@dash/adapter-neo4j':
         specifier: workspace:*
         version: link:../neo4j-adapter
+      '@dash/adapter-opensearch':
+        specifier: workspace:*
+        version: link:../opensearch-adapter
       '@dash/adapter-oracle':
         specifier: workspace:*
         version: link:../oracle-adapter
@@ -451,6 +460,9 @@ importers:
       '@dash/merge':
         specifier: workspace:*
         version: link:../merge
+      couchbase:
+        specifier: 4.8.0
+        version: 4.8.0(supports-color@10.2.2)
       mariadb:
         specifier: ^3.5.5
         version: 3.5.5
