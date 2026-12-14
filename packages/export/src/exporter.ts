@@ -3,6 +3,8 @@ import { openBigQueryExporter } from "./bigquery.ts";
 import { openCassandraExporter } from "./cassandra.ts";
 import { openClickHouseExporter } from "./clickhouse.ts";
 import { openCouchbaseExporter } from "./couchbase.ts";
+import { openDatabricksExporter } from "./databricks.ts";
+import { openDynamoDbExporter } from "./dynamodb.ts";
 import { openElasticsearchExporter } from "./elasticsearch.ts";
 import { ExportUnsupportedError } from "./errors.ts";
 import type { DatasetExporter } from "./job.ts";
@@ -29,6 +31,12 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "neo4j") {
     return openNeo4jExporter(config);
+  }
+  if (config.kind === "databricks") {
+    return openDatabricksExporter(config);
+  }
+  if (config.kind === "dynamodb") {
+    return openDynamoDbExporter(config);
   }
   if (config.kind === "elasticsearch") {
     return openElasticsearchExporter(config);

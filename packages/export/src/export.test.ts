@@ -20,6 +20,8 @@ const SUPPORTED = [
   "documentdb",
   "neo4j",
   "oracle",
+  "databricks",
+  "dynamodb",
   "elasticsearch",
   "opensearch",
   "couchbase",
@@ -92,11 +94,11 @@ describe("export support", () => {
       ExportUnsupportedError,
     );
     try {
-      createDatasetExporter({ kind: "dynamodb", region: "us-east-1" });
+      createDatasetExporter({ kind: "stripe", apiKey: "sk_test_example" });
     } catch (error) {
       expect(error).toBeInstanceOf(ExportUnsupportedError);
-      expect((error as ExportUnsupportedError).kind).toBe("dynamodb");
-      expect((error as ExportUnsupportedError).message).toMatch(/DynamoDB/);
+      expect((error as ExportUnsupportedError).kind).toBe("stripe");
+      expect((error as ExportUnsupportedError).message).toMatch(/read-only/);
     }
   });
 });
@@ -385,6 +387,22 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
         password: "dash-secret",
         warehouse: "COMPUTE_WH",
         database: "ANALYTICS",
+      };
+    case "databricks":
+      return {
+        kind,
+        host: "adb-1.12.azuredatabricks.net",
+        httpPath: "/sql/1.0/warehouses/abc",
+        token: "dapi-example",
+        catalog: "main",
+        schema: "default",
+      };
+    case "dynamodb":
+      return {
+        kind,
+        region: "us-east-1",
+        accessKeyId: "dashkey1",
+        secretAccessKey: "dashsecret",
       };
     default:
       throw new Error(`No writer config for ${kind}`);

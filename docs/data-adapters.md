@@ -110,7 +110,7 @@ Oracle listens on `127.0.0.1:15219`
 (`oracle://dash:Dash_test1@127.0.0.1:15219/FREEPDB1`). ClickHouse listens on
 `http://127.0.0.1:18123`
 (`clickhouse://dash:dash@127.0.0.1:18123/dash?ssl=false`). DynamoDB Local listens on `http://127.0.0.1:8009`
-(access key `dash`, secret `dashsecret`, region `us-east-1`). The root README lists the
+(access key `dash`, secret `dashsecret`, region `us-east-1`). Dataset export tests use a second DynamoDB Local cluster on `http://127.0.0.1:8019`. The adapter tests stay on port 8009. The root README lists the
 environment overrides. When an
 engine can run locally, add it to that Compose file and point the package
 tests at it.
@@ -146,7 +146,7 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `mongodb` | Yes | collection |
 | `documentdb` | Yes | collection |
 | `snowflake` | Yes | table |
-| `databricks` | No | Databricks export is not available. |
+| `databricks` | Yes | table |
 | `stripe` | No | Stripe is read-only. Dash cannot export a dataset to Stripe. |
 | `db2` | Yes | table |
 | `hana` | Yes | table |
@@ -156,7 +156,7 @@ A merge result from `executeMerge` or `streamMerge` has `schema` and `rows`. `da
 | `cassandra` | Yes | table |
 | `oracle` | Yes | table |
 | `clickhouse` | Yes | table |
-| `dynamodb` | No | DynamoDB export is not available. |
+| `dynamodb` | Yes | table |
 | `elasticsearch` | Yes | index |
 
 An unsupported adapter returns code `export_unsupported` and the reason in the table. Dash does not write. A kind with no writer is not supported.
@@ -200,6 +200,24 @@ Dash uses these column types:
 - A timestamp uses `TIMESTAMP WITH TIME ZONE`.
 
 Dash rejects an empty string. Oracle stores an empty string as null. A schema in the target name is the Oracle owner. Create that owner before the export. Dash does not create the owner.
+
+### Databricks
+
+A Databricks export writes a table in the saved catalog. The writer sends SQL through the Statement Execution API. Create makes a new table. Append adds rows when the columns match. Replace writes a new table, drops the old table, and renames the new table.
+
+The token needs CAN USE on the SQL warehouse. The token needs USE CATALOG and USE SCHEMA. The token needs CREATE TABLE, SELECT, MODIFY, and DROP on that schema. The token needs CREATE SCHEMA when the target name has a schema. The writer does not create a warehouse or a catalog.
+
+An integer column is `BIGINT`. A decimal column is `DECIMAL(38, 9)`. JSON is `STRING`. The column comment is `dash:json`. A timestamp column is `TIMESTAMP_NTZ`. The table uses Delta.
+
+CI does not run a live Databricks export test. Set `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`, `DATABRICKS_CATALOG`, and `DATABRICKS_SCHEMA` to run it. `DATABRICKS_API_ENDPOINT` is optional.
+
+### DynamoDB
+
+A DynamoDB export writes a table in the saved region. Each row is one item. The key attribute is `dash_key`. The attribute `dash_schema` stores the column types. Create makes a new table. Append adds items when the columns match. Replace writes a new table, deletes the old table, and copies the items.
+
+A target name has no schema. DynamoDB has no schema. The name needs 3 to 255 characters. The principal needs `CreateTable`, `DeleteTable`, `DescribeTable`, `Scan`, and `BatchWriteItem` on the table.
+
+The adapter reads the items back. A string, a date, and a timestamp are strings. A boolean is a boolean. JSON is a map or a list. A decimal comes back as a number when JavaScript can store it.
 
 ### Elasticsearch and OpenSearch
 

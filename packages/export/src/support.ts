@@ -25,6 +25,8 @@ const SUPPORTED = new Set<DataSourceKind>([
   "documentdb",
   "neo4j",
   "oracle",
+  "databricks",
+  "dynamodb",
   "elasticsearch",
   "opensearch",
   "couchbase",
@@ -35,9 +37,7 @@ const SUPPORTED = new Set<DataSourceKind>([
 ]);
 
 const REASONS: Record<string, string> = {
-  databricks: "Databricks export is not available.",
   stripe: "Stripe is read-only. Dash cannot export a dataset to Stripe.",
-  dynamodb: "DynamoDB export is not available.",
 };
 
 const COLLECTIONS = new Set<DataSourceKind>(["mongodb", "documentdb", "couchbase"]);

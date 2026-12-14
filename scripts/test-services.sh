@@ -62,6 +62,7 @@ case "$action" in
     echo "Cassandra test cluster is ready at cassandra://dash:dash@127.0.0.1:${DASH_TEST_CASSANDRA_PORT:-39042}/dash?dc=datacenter1"
     echo "Oracle test cluster is ready at oracle://dash:Dash_test1@127.0.0.1:${DASH_TEST_ORACLE_PORT:-15219}/FREEPDB1"
     echo "DynamoDB test cluster is ready at http://127.0.0.1:${DASH_TEST_DYNAMODB_PORT:-8009}"
+    echo "DynamoDB export cluster is ready at http://127.0.0.1:${DASH_TEST_DYNAMODB_EXPORT_PORT:-8019}"
     echo "Elasticsearch test cluster is ready at http://dash:dash_test@127.0.0.1:${DASH_TEST_ELASTICSEARCH_PORT:-9219}"
     ;;
   stop)

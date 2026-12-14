@@ -430,12 +430,18 @@ importers:
       '@dash/adapter-couchbase':
         specifier: workspace:*
         version: link:../couchbase-adapter
+      '@dash/adapter-databricks':
+        specifier: workspace:*
+        version: link:../databricks-adapter
       '@dash/adapter-db2':
         specifier: workspace:*
         version: link:../db2-adapter
       '@dash/adapter-documentdb':
         specifier: workspace:*
         version: link:../documentdb-adapter
+      '@dash/adapter-dynamodb':
+        specifier: workspace:*
+        version: link:../dynamodb-adapter
       '@dash/adapter-elasticsearch':
         specifier: workspace:*
         version: link:../elasticsearch-adapter

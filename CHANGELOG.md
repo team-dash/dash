@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Dataset export writes a DynamoDB table and a Databricks table. DynamoDB stores one item for each row. The key is `dash_key`. Databricks sends SQL through the Statement Execution API. Replace deletes rows only after confirmReplace is true. DynamoDB tests use DynamoDB Local. The Databricks live test runs only when the workspace variables are set.
 - Dataset export can write Elasticsearch, OpenSearch, and Couchbase. Search export stores one index for each dataset. Couchbase stores one collection. See [Data adapters](docs/data-adapters.md).
 - Dataset export can write IBM Db2 and SAP HANA. Each writer quotes the table name and the column names. The adapter reads those names. See [Data adapters](docs/data-adapters.md).
 - Dataset export can write ClickHouse and Cassandra. ClickHouse stores a MergeTree table. Cassandra stores a table and uses the first column that does not accept null as the partition key. See [Data adapters](docs/data-adapters.md).
