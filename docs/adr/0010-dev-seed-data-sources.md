@@ -19,7 +19,7 @@ A Dash query reads one resource. It has columns, filters, sort order, and a limi
   - The generator uses `@faker-js/faker` pinned to exactly `10.6.0`. npm published that version on 2026-08-14, so it passes the seven-day `minimumReleaseAge`. It has no dependencies and has provenance attestations, so it passes `trustPolicy: no-downgrade`. A seeded randomizer makes the output a pure function of the seed, the as-of date, and the size.
   - Email addresses use the reserved `.example` TLD (RFC 2606).
 - The seeder writes into the data sources that an administrator configured. It does not start its own engines.
-  - Each domain has a list of kinds in order of preference. It goes to the oldest source of the first kind on its list that has a writer.
+  - Each domain has a list of kinds in order of preference. Every usable source of the first kind on that list receives the domain. Older sources are written first. A second source that points at the same database is not written again.
   - This version has writers for Postgres, MongoDB, and BigQuery. The lists already name MySQL, Redshift, Snowflake, Databricks, and Stripe, so a new writer needs no change to the plan logic.
 - Ownership:
   - Postgres and BigQuery receive one `fernway_<domain>` schema or dataset for each domain. MongoDB receives `<domain>_<table>` collections.
@@ -41,6 +41,9 @@ A Dash query reads one resource. It has columns, filters, sort order, and a limi
   - The workspace id and each dashboard id are saved as soon as they exist, so a failed run leaves nothing that removal cannot find.
   - Each ownership record keeps the engine, host, and database or project of its target, with no credentials. Removal refuses a source that now points somewhere else and keeps the record.
   - The server close hook stops a run and closes the writer clients.
+  - Start fresh erases the recorded sample data for the chosen target. Then it seeds that target in the same run.
+  - The erase uses the same removal as a delete. It drops only objects that the manifest lists.
+  - One source does not erase rows that another source owns. All sources erases every owned target.
 - The web app loads `@dash/seed` with a dynamic import, so the generator loads only for a development run.
 - The `demo` adapter and the `demo` kind are removed.
   - Dash does not create a demo admin account. The first account is created at `/register`.

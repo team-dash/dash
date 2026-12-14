@@ -8,6 +8,27 @@ import { Badge, Button, Card, Field, Panel } from "~/components/ui";
 
 type Size = "small" | "standard";
 type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
+type ConfirmAction = "seed" | "remove" | "fresh";
+
+interface SeedStep {
+  domain: string;
+  label: string;
+  sourceId: string;
+  sourceName: string;
+  namespace: string;
+  status: StepStatus;
+  rows: number;
+  error: string | null;
+  phase?: "erase" | "seed";
+}
+
+interface EraseTarget {
+  sourceId: string;
+  sourceName: string;
+  domain: string;
+  label: string;
+  namespace: string;
+}
 
 interface PlanResponse {
   plan: {
@@ -18,16 +39,41 @@ interface PlanResponse {
   };
   state: {
     status: "idle" | "running" | "succeeded" | "failed";
-    action: "seed" | "remove" | null;
+    action: "seed" | "remove" | "fresh" | null;
+    phase: "erasing" | "seeding" | null;
     size: Size | null;
     asOf: string | null;
     finishedAt: string | null;
     error: string | null;
-    steps: { domain: string; label: string; sourceName: string; namespace: string; status: StepStatus; rows: number; error: string | null }[];
+    steps: SeedStep[];
     workspaceId: string | null;
     dashboards: { id: string; name: string }[];
     hasSeedData: boolean;
   };
+  erase: {
+    targets: EraseTarget[];
+    kept: { label: string; ownerName: string }[];
+  };
+}
+
+/** One line per source, with the domains that Start fresh erases. */
+function eraseGroups(targets: readonly EraseTarget[]): { sourceId: string; sourceName: string; labels: string[] }[] {
+  const groups = new Map<string, { sourceId: string; sourceName: string; labels: string[] }>();
+  for (const item of targets) {
+    const group = groups.get(item.sourceId) ?? { sourceId: item.sourceId, sourceName: item.sourceName, labels: [] };
+    group.labels.push(item.label);
+    groups.set(item.sourceId, group);
+  }
+  return [...groups.values()];
+}
+
+function freshTitle(phase: "erasing" | "seeding" | null, running: boolean, status: string): string {
+  if (running && phase === "erasing") return "Erase phase in progress";
+  if (running && phase === "seeding") return "Seed phase in progress";
+  if (running) return "Start fresh in progress";
+  if (status === "succeeded") return "Start fresh finished";
+  if (status === "failed") return "Start fresh failed";
+  return "Start fresh";
 }
 
 const SIZE_OPTIONS: SelectOption<Size>[] = [
@@ -64,6 +110,26 @@ const DOMAIN_LABELS: Record<string, string> = {
   support: "Customer support",
 };
 
+function StepList({ steps }: { steps: readonly SeedStep[] }) {
+  return (
+    <ul className="space-y-1.5">
+      {steps.map((step) => (
+        <li key={`${step.phase ?? "run"}-${step.sourceId}-${step.domain}-${step.namespace}`} className="flex items-start gap-2">
+          <span className="mt-0.5"><StepIcon status={step.status} /></span>
+          <span>
+            <span className="text-foreground">{step.label}</span>
+            <span className="text-muted-foreground"> → {step.namespace} in {step.sourceName}</span>
+            {step.rows > 0 ? <span className="tabular text-muted-foreground"> · {step.rows.toLocaleString()} rows</span> : null}
+            {step.error ? (
+              <span className={step.status === "skipped" ? "block text-muted-foreground" : "block text-negative"}>{step.error}</span>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function StepIcon({ status }: { status: StepStatus }) {
   if (status === "running") return <Loader2 aria-hidden className="size-4 animate-spin text-muted-foreground" />;
   if (status === "done") return <CheckCircle2 aria-hidden className="size-4 text-positive" />;
@@ -84,7 +150,7 @@ export function DevSeedPanel() {
   const queryClient = useQueryClient();
   const [size, setSize] = useState<Size>("standard");
   const [sourceId, setSourceId] = useState(ALL_SOURCES);
-  const [confirming, setConfirming] = useState<"seed" | "remove" | null>(null);
+  const [confirming, setConfirming] = useState<ConfirmAction | null>(null);
   const query = useQuery({
     queryKey: ["dev-seed", size, sourceId],
     queryFn: async () => {
@@ -135,6 +201,22 @@ export function DevSeedPanel() {
       await queryClient.invalidateQueries({ queryKey: ["dev-seed"] });
     },
   });
+  const fresh = useMutation({
+    mutationFn: async () =>
+      api("/api/dev-seed", {
+        method: "POST",
+        body: JSON.stringify({
+          planId: query.data?.plan.planId,
+          size,
+          fresh: true,
+          ...(sourceId ? { sourceId } : {}),
+        }),
+      }),
+    onSettled: async () => {
+      setConfirming(null);
+      await queryClient.invalidateQueries({ queryKey: ["dev-seed"] });
+    },
+  });
 
   if (query.data === null) return null;
   if (query.isError) {
@@ -147,6 +229,7 @@ export function DevSeedPanel() {
   if (!query.data) return null;
 
   const { plan, state } = query.data;
+  const erase = query.data.erase ?? { targets: [], kept: [] };
   const running = state.status === "running";
   const hasTargets = plan.assignments.length > 0;
   const targetOptions = seedTargetOptions(plan.sources);
@@ -233,7 +316,7 @@ export function DevSeedPanel() {
           <p>Dash will create or replace these targets. It refuses any target that holds data it did not create.</p>
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             {plan.assignments.map((item) => (
-              <li key={item.domain}>
+              <li key={`${item.domain}-${item.sourceId}`}>
                 <span className="text-foreground">{item.label}</span>: <code>{item.namespace}</code> in {item.sourceName}
               </li>
             ))}
@@ -259,10 +342,51 @@ export function DevSeedPanel() {
             <Button type="button" onClick={() => setConfirming(null)}>Cancel</Button>
           </div>
         </div>
+      ) : confirming === "fresh" ? (
+        <div className="space-y-3 rounded-md border border-negative-border bg-negative-soft p-4" role="dialog" aria-labelledby="start-fresh-title">
+          <h3 id="start-fresh-title" className="font-medium">Start fresh</h3>
+          {erase.targets.length > 0 ? (
+            <>
+              <p>Dash will erase the sample data below. Then Dash will seed it again. You cannot undo this.</p>
+              <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                {eraseGroups(erase.targets).map((group) => (
+                  <li key={group.sourceId}>
+                    <span className="text-foreground">{group.sourceName}</span>: {group.labels.join(", ")}
+                  </li>
+                ))}
+              </ul>
+              <p>Dash erases only data that a seed run recorded. Other tables stay.</p>
+            </>
+          ) : (
+            <p>This target has no recorded sample data. Dash will seed it.</p>
+          )}
+          {erase.kept.length > 0 ? (
+            <>
+              <p>Dash will not erase these domains. Another source owns the same database.</p>
+              <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                {erase.kept.map((item) => (
+                  <li key={`${item.ownerName}-${item.label}`}>
+                    <span className="text-foreground">{item.label}</span> in {item.ownerName}
+                  </li>
+                ))}
+              </ul>
+              <p>Dash will not write those domains again.</p>
+            </>
+          ) : null}
+          <div className="flex gap-2">
+            <Button variant="destructive" type="button" onClick={() => fresh.mutate()} disabled={fresh.isPending}>
+              {fresh.isPending ? "Starting…" : "Start fresh"}
+            </Button>
+            <Button type="button" onClick={() => setConfirming(null)}>Cancel</Button>
+          </div>
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" type="button" onClick={() => setConfirming("seed")} disabled={!hasTargets || running}>
             Seed data sources
+          </Button>
+          <Button type="button" onClick={() => setConfirming("fresh")} disabled={!hasTargets || running}>
+            Start fresh
           </Button>
           {state.hasSeedData ? (
             <Button type="button" onClick={() => setConfirming("remove")} disabled={running}>
@@ -272,33 +396,35 @@ export function DevSeedPanel() {
         </div>
       )}
 
-      {start.isError || remove.isError ? (
+      {start.isError || remove.isError || fresh.isError ? (
         <p role="alert" className="text-negative">
-          {errorText(start.error ?? remove.error, "Could not start the run.")}
+          {errorText(start.error ?? remove.error ?? fresh.error, "Could not start the run.")}
         </p>
       ) : null}
 
-      {state.steps.length > 0 ? (
+      {state.steps.length > 0 || (state.action === "fresh" && running) ? (
         <div role="status" aria-live="polite" className="space-y-2">
           <h3 className="font-medium">
-            {state.action === "remove" ? "Removal" : "Seed run"}
-            {running ? " in progress" : state.status === "succeeded" ? " finished" : state.status === "failed" ? " failed" : ""}
+            {state.action === "fresh"
+              ? freshTitle(state.phase, running, state.status)
+              : `${state.action === "remove" ? "Removal" : "Seed run"}${running ? " in progress" : state.status === "succeeded" ? " finished" : state.status === "failed" ? " failed" : ""}`}
           </h3>
-          <ul className="space-y-1.5">
-            {state.steps.map((step) => (
-              <li key={`${step.domain}-${step.namespace}`} className="flex items-start gap-2">
-                <span className="mt-0.5"><StepIcon status={step.status} /></span>
-                <span>
-                  <span className="text-foreground">{step.label}</span>
-                  <span className="text-muted-foreground"> → {step.namespace} in {step.sourceName}</span>
-                  {step.rows > 0 ? <span className="tabular text-muted-foreground"> · {step.rows.toLocaleString()} rows</span> : null}
-                  {step.error ? (
-                    <span className={step.status === "skipped" ? "block text-muted-foreground" : "block text-negative"}>{step.error}</span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {state.action === "fresh" ? (
+            <>
+              <h4 className="font-medium">Erase</h4>
+              <StepList steps={state.steps.filter((step) => step.phase === "erase")} />
+              {state.steps.some((step) => step.phase === "seed") ? (
+                <>
+                  <h4 className="font-medium">Seed</h4>
+                  <StepList steps={state.steps.filter((step) => step.phase === "seed")} />
+                </>
+              ) : running ? (
+                <p className="text-muted-foreground">The seed starts after the erase.</p>
+              ) : null}
+            </>
+          ) : (
+            <StepList steps={state.steps} />
+          )}
           {state.error ? <p className="text-negative">{state.error}</p> : null}
         </div>
       ) : null}

@@ -17,7 +17,7 @@ describe("compileSelect", () => {
       offset: 10,
     });
     expect(compiled.text).toBe(
-      "SELECT IDENTIFIER(?), IDENTIFIER(?) FROM IDENTIFIER(?).IDENTIFIER(?) WHERE IDENTIFIER(?) = ? AND IDENTIFIER(?) >= ? AND IDENTIFIER(?) IN (?, ?, ?) ORDER BY IDENTIFIER(?) DESC LIMIT ? OFFSET ?",
+      'SELECT IDENTIFIER(?) AS "id", IDENTIFIER(?) AS "total" FROM IDENTIFIER(?).IDENTIFIER(?) WHERE IDENTIFIER(?) = ? AND IDENTIFIER(?) >= ? AND IDENTIFIER(?) IN (?, ?, ?) ORDER BY IDENTIFIER(?) DESC LIMIT ? OFFSET ?',
     );
     expect(compiled.values).toEqual([
       "id",

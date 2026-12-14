@@ -15,7 +15,8 @@ async function call(method: string, session: string, workspaceId: string, id: st
   return handlers[method]!({ request, params: { id } });
 }
 
-describe("dashboard widget payloads", () => {
+// These tests share MongoDB with the seed suite. Five seconds is too short.
+describe("dashboard widget payloads", { timeout: 20_000 }, () => {
   beforeEach(useFreshAppDatabase);
   afterEach(destroyAppDatabase);
 

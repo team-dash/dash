@@ -4,7 +4,7 @@ import type { SeedSize } from "./model/types.ts";
 import { DOMAIN_KEYS, type SeedDomainKey } from "./table.ts";
 
 /** Kinds that have a seed writer in this version. */
-export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle", "mysql"] as const;
+export const SEEDABLE_KINDS = ["postgres", "mongodb", "bigquery", "neo4j", "oracle", "mysql", "snowflake"] as const;
 export type SeedableKind = (typeof SEEDABLE_KINDS)[number];
 
 export function isSeedableKind(kind: string): kind is SeedableKind {
@@ -46,6 +46,7 @@ export function resourceName(kind: SeedableKind, domain: SeedDomainKey, table: s
   if (kind === "neo4j") return `node.${domain}_${table}`;
   if (kind === "oracle") return `${sqlNamespace(domain)}_${table}`;
   if (kind === "mysql") return `${sqlNamespace(domain)}.${table}`;
+  if (kind === "snowflake") return `${sqlNamespace(domain)}.${table}`;
   return `${sqlNamespace(domain)}.${table}`;
 }
 
@@ -55,6 +56,7 @@ export function namespaceLabel(kind: SeedableKind, domain: SeedDomainKey): strin
   if (kind === "neo4j") return `${domain}_* nodes`;
   if (kind === "oracle") return `${sqlNamespace(domain)}_* tables`;
   if (kind === "mysql") return sqlNamespace(domain);
+  if (kind === "snowflake") return sqlNamespace(domain);
   return sqlNamespace(domain);
 }
 
@@ -108,9 +110,9 @@ function assignment(source: PlanSource, domain: SeedDomainKey): PlanAssignment |
 }
 
 /**
- * Picks a target source for each domain.
+ * Picks target sources for each domain.
  * With no source id, each domain takes the first usable kind on its list.
- * The older source wins when two sources have that kind.
+ * Every usable source of that kind receives the domain. Older sources come first.
  * With a source id, every domain uses that source when it is seedable.
  */
 export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: string): SeedPlan {
@@ -129,11 +131,12 @@ export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: strin
   } else {
     for (const domain of DOMAIN_KEYS) {
       for (const kind of DOMAIN_PREFERENCES[domain]) {
-        const source = usable.find((item) => item.kind === kind);
-        if (!source) continue;
-        const item = assignment(source, domain);
-        if (!item) continue;
-        assignments.push(item);
+        const matches = usable.filter((item) => item.kind === kind);
+        if (matches.length === 0) continue;
+        for (const source of matches) {
+          const item = assignment(source, domain);
+          if (item) assignments.push(item);
+        }
         break;
       }
     }
@@ -148,7 +151,7 @@ export function planSeed(sources: PlanSource[], size: SeedSize, sourceId?: strin
       const forcedOk = Boolean(chosen && !chosen.refusal && isSeedableKind(chosen.kind));
       const reason = forcedOk
         ? "The selected source receives every domain."
-        : "An older source of the same kind receives the data.";
+        : "A preferred kind receives the domains.";
       return { id: source.id, name: source.name, kind: source.kind, status: "unused", reason, domains };
     }
     return { id: source.id, name: source.name, kind: source.kind, status: "target", reason: null, domains };

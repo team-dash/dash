@@ -7,6 +7,8 @@ All notable changes to Dash are documented here.
 ### Added
 
 - Dash Cloud can send a sign-in link and a code. The flag `AUTH_PASSWORDLESS` turns this on. Better Auth checks the link and the code. Resend sends one email. Password sign-in stays. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+- Settings can seed a Snowflake source with the Fernway sample. Each domain is a schema named `fernway_<domain>` in the saved database. The table `dash_seed_manifest` is in that schema. The writer loads rows with multi-row INSERT statements. It does not create a warehouse and it does not change the warehouse size. See [ADR 0026](docs/adr/0026-snowflake-demo-seed.md).
+- Settings can start fresh on sample company data. Start fresh erases the recorded sample data for the chosen target. Then it seeds that target. The erase drops only objects that `dash_seed_manifest` lists. One source does not erase rows that another source owns. All sources erases every seeded target.
 - Settings can seed a MySQL source with the Fernway sample. Each domain is a database named `fernway_<domain>`. The table `dash_seed_manifest` is in that database. The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
 - Sample company data has a Target data source list. All sources keeps the current plan. One source receives every domain. Remove sample data drops only that source. All sources drops every seeded source.
 - A Neo4j seed node has the property `_dash_seed`. A second run deletes only those nodes and their relationships. The label stays `<domain>_<table>`. Dash still reads `node.<domain>_<table>`. The writer opens the driver with `createNeo4jDriver`.
@@ -26,6 +28,11 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- A Snowflake select gives each requested column a quoted alias. The result uses the spelling from the query, so a chart can read the Fernway column names.
+- The Snowflake connection test keeps the session on the host that issued the token. A redirect to another Snowflake host sends the session token again. Before this change, the next request lost the token and Snowflake rejected the session.
+- A locator account sends only the account label in the login request. The host keeps the region. An organization account keeps the full name.
+- The dashboard widget test waits 20 seconds. Five seconds was too short while the seed tests run.
+- All sources gives every usable source of the chosen kind each domain. A second source that points at the same database is skipped. Removal of that source leaves the data. The Receives column lists the domains.
 - The BigQuery test emulator waits 30 seconds for its fixture. The start script prints that container log when a cluster stops. Before this change, the wait was 10 seconds and the log stayed hidden.
 - Sample company data starts the run after the Settings request returns. Each insert batch updates the row count. A Postgres lock wait stops after 30 seconds. A Neo4j delete stops when the batch count is missing.
 - The MySQL form shows the CA certificate PEM field and the self-signed option when you choose MySQL. The controls stay off until you turn on Use SSL. Before this change, the form hid both options until Use SSL was on. A saved MySQL source shows the same two choices on its card.

@@ -169,16 +169,20 @@ The numbers agree across sources. Finance MRR equals the subscriptions in the pr
 | Product database | Accounts, users, plans, subscriptions, subscription events | Postgres, MySQL, Oracle, BigQuery, MongoDB, Neo4j |
 | Billing | Customers, invoices, charges, refunds, and disputes in the shape of a Stripe export | Postgres, MySQL, Oracle, BigQuery, MongoDB, Neo4j |
 | Sales CRM | Sales reps, leads, opportunities, stage history | MySQL, Postgres, Oracle, BigQuery, MongoDB, Neo4j |
-| Finance warehouse | GL entries, opex, headcount, MRR movements, SaaS KPIs | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
+| Finance warehouse | GL entries, opex, headcount, MRR movements, SaaS KPIs | Snowflake, BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
 | Product analytics | Raw events, account usage, active users, feature adoption, cohort retention | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
 | Marketing analytics | Campaigns, ad spend, web sessions, signup funnel | BigQuery, Postgres, MySQL, Oracle, MongoDB, Neo4j |
 | Customer support | Tickets with conversations, CSAT, NPS, agents, incidents | MongoDB, Postgres, MySQL, Oracle, BigQuery, Neo4j |
 
-Each domain goes to the oldest source of the first kind on its list. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
+Each domain goes to every usable source of the first kind on its list. Older sources are written first. A second source that points at the same database is not written again. A Postgres or BigQuery source receives one `fernway_<domain>` schema or dataset for each domain. A MongoDB source receives `<domain>_<table>` collections in its configured database. Each domain has raw tables and `mart_*` tables. Dash queries do not join or group rows, so the charts read the marts.
 
 An Oracle source receives one table `fernway_<domain>_<table>` for each Fernway table. The table is in the connected schema. Dash queries that name with no schema prefix.
 
 A MySQL source receives one database `fernway_<domain>` for each domain. The table `dash_seed_manifest` is in that database. Dash queries `fernway_<domain>.<table>`. The writer does not create tables in `mysql`, `sys`, `information_schema`, or `performance_schema`. You can point the source at the `mysql` database. The seed still uses the `fernway_<domain>` databases.
+
+A Snowflake source receives one schema `fernway_<domain>` in the saved database. Tables keep the Fernway names. The table `dash_seed_manifest` is in that schema. Dash queries `fernway_<domain>.<table>`. The writer does not create a warehouse. It does not change the warehouse size.
+
+Set the warehouse, the database, and the role on the Snowflake source. The role must be allowed to create a schema in that database. The password, the account, and the user come from the same saved source.
 
 A Neo4j source receives one node label `<domain>_<table>` for each table. Relationships join rows that share an id. Each seeded node has the property `_dash_seed`. A second run deletes only those nodes. Dash reads a label as `node.<label>` and a relationship as `relationship.<type>`. A relationship row includes the start node and the end node. For a path or a group, pass read-only Cypher in `statement`. Neo4j also stores a commerce graph that the other writers do not store. Partners supply components, and customers order packages that use those components. One customer is Wave Studios.
 
@@ -195,6 +199,10 @@ To seed the local clusters:
 5. Open **Settings** and go to **Sample company data**. Choose **All sources** or one source. Select a size. Click **Seed data sources**.
 
 All sources keeps the preference list. One source receives every domain. **Remove sample data** drops the chosen source. All sources drops every seeded source.
+
+**Start fresh** erases the recorded sample data for the chosen target. Then Dash seeds that target. Dash asks you to confirm. You cannot undo the erase.
+
+The erase drops only objects that the manifest lists. One source does not erase rows that another source owns. All sources erases every seeded target.
 
 Do not point a source at the `dash` fixture database. The adapter tests expect only their fixture tables there. The Postgres cluster creates an empty `fernway` database for this purpose. Use the **Small** size with the BigQuery emulator, because the emulator keeps all data in its 1 GiB of memory.
 
