@@ -30,6 +30,15 @@ export interface TableResult {
   rows: number;
 }
 
+/** Options for one removal. */
+export interface SeedRemoveOptions {
+  /**
+   * Keep the ownership marker when other tables remain.
+   * A later seed can then write. The marker lists no tables.
+   */
+  retainOwnership?: boolean;
+}
+
 /** Writes the tables of one domain into one data source. */
 export interface SeedWriter {
   readonly kind: SeedableKind;
@@ -39,7 +48,7 @@ export interface SeedWriter {
   /** Replaces the domain. It refuses a namespace that the seeder does not own. */
   replace(domain: SeedDomain, options: WriteOptions): Promise<TableResult[]>;
   /** Drops the domain when the seeder owns it. Returns false when there is nothing to drop. */
-  remove(domain: SeedDomainKey): Promise<boolean>;
+  remove(domain: SeedDomainKey, options?: SeedRemoveOptions): Promise<boolean>;
   close(): Promise<void>;
 }
 

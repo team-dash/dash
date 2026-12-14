@@ -13,6 +13,7 @@ import {
   manifestRow,
   throwIfAborted,
   type InspectResult,
+  type SeedRemoveOptions,
   type SeedWriter,
   type TableResult,
   type WriteOptions,
@@ -197,7 +198,7 @@ export class PostgresSeedWriter implements SeedWriter {
     return results;
   }
 
-  async remove(domain: SeedDomainKey): Promise<boolean> {
+  async remove(domain: SeedDomainKey, options?: SeedRemoveOptions): Promise<boolean> {
     const schema = sqlNamespace(domain);
     const state = await inspectWith(this.#pool, schema, []);
     if (state.state === "absent") return false;
@@ -217,7 +218,23 @@ export class PostgresSeedWriter implements SeedWriter {
     }
     // Drop the schema only when nothing else is in it.
     await this.#pool.query(`DROP SCHEMA IF EXISTS ${quote(schema)} RESTRICT`).catch(() => undefined);
+    if (options?.retainOwnership) await this.#retainMarker(schema, domain);
     return true;
+  }
+
+  /** Write an empty marker when user tables kept the schema. */
+  async #retainMarker(schema: string, domain: SeedDomainKey): Promise<void> {
+    const still = await this.#pool.query("SELECT 1 FROM information_schema.schemata WHERE schema_name = $1", [schema]);
+    if ((still.rowCount ?? 0) === 0) return;
+    const manifest = `${quote(schema)}.${quote(MANIFEST)}`;
+    await this.#pool.query(
+      `CREATE TABLE ${manifest} (seed text NOT NULL, version integer NOT NULL, domain text NOT NULL, tables jsonb NOT NULL, size text NOT NULL, as_of date NOT NULL, written_at timestamptz NOT NULL)`,
+    );
+    await this.#pool.query(`COMMENT ON TABLE ${manifest} IS ${literal(OWNER_NOTE)}`);
+    await this.#pool.query(
+      `INSERT INTO ${manifest} (seed, version, domain, tables, size, as_of, written_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [SEED_NAME, SEED_VERSION, domain, "[]", "", "1970-01-01", new Date()],
+    );
   }
 
   async close(): Promise<void> {

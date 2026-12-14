@@ -280,6 +280,20 @@ describe("MysqlSeedWriter", () => {
     expect(await writer.remove("app")).toBe(false);
   });
 
+  it("keeps a user table and the ownership marker when a later seed must write", async () => {
+    const writer = writerFor(fake);
+    const domain = tiny(1);
+    await writer.replace(domain, OPTIONS);
+    fake.databases.get("fernway_app")?.set("budget", { rows: 1, manifest: null });
+    expect(await writer.remove("app", { retainOwnership: true })).toBe(true);
+    expect(fake.databases.get("fernway_app")?.get("budget")?.rows).toBe(1);
+    expect((await writer.inspect(domain)).state).toBe("owned");
+    await writer.replace(domain, OPTIONS);
+    expect(fake.databases.get("fernway_app")?.get("budget")?.rows).toBe(1);
+    expect(fake.databases.get("fernway_app")?.get("plans")?.rows).toBe(1);
+    await writer.close();
+  });
+
   it("refuses a database that holds a seed table it did not create", async () => {
     const writer = writerFor(fake);
     fake.databases.set("fernway_app", new Map([["plans", { rows: 1, manifest: null }]]));
