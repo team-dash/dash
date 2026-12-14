@@ -1,5 +1,7 @@
 import type { ConnectionConfig } from "@dash/core";
 import { openBigQueryExporter } from "./bigquery.ts";
+import { openDatabricksExporter } from "./databricks.ts";
+import { openDynamoDbExporter } from "./dynamodb.ts";
 import { ExportUnsupportedError } from "./errors.ts";
 import type { DatasetExporter } from "./job.ts";
 import { openDocumentDbExporter, openMongoExporter } from "./mongo.ts";
@@ -24,6 +26,12 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "neo4j") {
     return openNeo4jExporter(config);
+  }
+  if (config.kind === "databricks") {
+    return openDatabricksExporter(config);
+  }
+  if (config.kind === "dynamodb") {
+    return openDynamoDbExporter(config);
   }
   const sql = openSqlExporter(config);
   if (sql) {

@@ -20,6 +20,8 @@ const SUPPORTED = [
   "documentdb",
   "neo4j",
   "oracle",
+  "databricks",
+  "dynamodb",
 ] as const;
 
 describe("export support", () => {
@@ -343,6 +345,22 @@ function writerConfig(kind: DataSourceKind): ConnectionConfig {
         password: "dash-secret",
         warehouse: "COMPUTE_WH",
         database: "ANALYTICS",
+      };
+    case "databricks":
+      return {
+        kind,
+        host: "adb-1.12.azuredatabricks.net",
+        httpPath: "/sql/1.0/warehouses/abc",
+        token: "dapi-example",
+        catalog: "main",
+        schema: "default",
+      };
+    case "dynamodb":
+      return {
+        kind,
+        region: "us-east-1",
+        accessKeyId: "dashkey1",
+        secretAccessKey: "dashsecret",
       };
     default:
       throw new Error(`No writer config for ${kind}`);

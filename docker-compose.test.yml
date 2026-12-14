@@ -508,6 +508,22 @@ services:
       retries: 40
       start_period: 10s
 
+  dynamodb-export:
+    image: amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+    container_name: dash-test-dynamodb-export
+    # Export tests use this cluster. Adapter tests keep the dynamodb service.
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "127.0.0.1:${DASH_TEST_DYNAMODB_EXPORT_PORT:-8019}:8000"
+    mem_limit: 1g
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8000'"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.17.10@sha256:cff047b5ac7bc2c8a470b49c5733e64c1689024455e85630288ef5d9a810f6ca
     container_name: dash-test-elasticsearch

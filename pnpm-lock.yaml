@@ -418,9 +418,15 @@ importers:
       '@dash/adapter-cockroachdb':
         specifier: workspace:*
         version: link:../cockroachdb-adapter
+      '@dash/adapter-databricks':
+        specifier: workspace:*
+        version: link:../databricks-adapter
       '@dash/adapter-documentdb':
         specifier: workspace:*
         version: link:../documentdb-adapter
+      '@dash/adapter-dynamodb':
+        specifier: workspace:*
+        version: link:../dynamodb-adapter
       '@dash/adapter-mariadb':
         specifier: workspace:*
         version: link:../mariadb-adapter
