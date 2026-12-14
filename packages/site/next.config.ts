@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
   // The marketing pages are still static. See ADR 0012.
   images: { unoptimized: true },
   trailingSlash: true,
+  // The short path /privacy/ opens the privacy policy page.
+  async redirects() {
+    return [
+      { source: "/privacy", destination: "/privacy-policy/", permanent: true },
+      { source: "/privacy/", destination: "/privacy-policy/", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

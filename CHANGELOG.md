@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- The website has a privacy policy at `/privacy-policy/`. The path `/privacy/` opens that page. The footer has a Privacy Policy link. The page describes the data practices in this repository. A missing legal fact is a placeholder.
 - Settings can start fresh on sample company data. Start fresh erases the recorded sample data for the chosen target. Then it seeds that target. The erase drops only objects that `dash_seed_manifest` lists. One source does not erase rows that another source owns. All sources erases every seeded target.
 - Settings can seed a MySQL source with the Fernway sample. Each domain is a database named `fernway_<domain>`. The table `dash_seed_manifest` is in that database. The writer does not change `mysql`, `sys`, `information_schema`, or `performance_schema`.
 - Sample company data has a Target data source list. All sources keeps the current plan. One source receives every domain. Remove sample data drops only that source. All sources drops every seeded source.

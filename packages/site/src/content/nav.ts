@@ -52,6 +52,7 @@ export const footerGroups: readonly FooterGroup[] = [
     links: [
       { label: "Sign in", href: cta.signIn.href },
       { label: "Create an account", href: cta.cloud.href },
+      { label: "Privacy Policy", href: "/privacy-policy/" },
       { label: "Contact", href: contactHref, external: true },
     ],
   },

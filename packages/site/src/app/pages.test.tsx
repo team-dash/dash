@@ -5,11 +5,13 @@ import { describe, expect, test } from "vitest";
 import { SiteFooter } from "~/components/site-footer";
 import { SiteHeader } from "~/components/site-header";
 import { accountPaths, contactHref, site, sitePaths } from "~/lib/site";
+import nextConfig from "../../next.config";
 import LoginPage, { metadata as loginMetadata } from "./login/page";
 import NotFound from "./not-found";
 import OpenSourcePage, { metadata as openSourceMetadata } from "./open-source/page";
 import HomePage, { metadata as homeMetadata } from "./page";
 import PricingPage, { metadata as pricingMetadata } from "./pricing/page";
+import PrivacyPolicyPage, { metadata as privacyMetadata } from "./privacy-policy/page";
 import RegisterPage, { metadata as registerMetadata } from "./register/page";
 
 type PagePath = (typeof sitePaths)[number] | (typeof accountPaths)[number];
@@ -18,6 +20,7 @@ const pages: Record<PagePath, { Page: ComponentType; metadata: Metadata }> = {
   "/": { Page: HomePage, metadata: homeMetadata },
   "/pricing/": { Page: PricingPage, metadata: pricingMetadata },
   "/open-source/": { Page: OpenSourcePage, metadata: openSourceMetadata },
+  "/privacy-policy/": { Page: PrivacyPolicyPage, metadata: privacyMetadata },
   "/login/": { Page: LoginPage, metadata: loginMetadata },
   "/register/": { Page: RegisterPage, metadata: registerMetadata },
 };
@@ -102,4 +105,65 @@ test.each([...accountPaths])("search engines do not index the account page %s", 
 
 test.each([...sitePaths])("search engines can index the public page %s", (path) => {
   expect(pages[path].metadata.robots ?? {}).not.toMatchObject({ index: false });
+});
+
+const privacyPlaceholders = [
+  "[COMPANY LEGAL NAME]",
+  "[COMPANY ADDRESS]",
+  "[EFFECTIVE DATE]",
+  "[DATA PROTECTION OFFICER]",
+  "[EU OR UK REPRESENTATIVE]",
+  "[HOSTING REGION]",
+  "[MONGODB HOST]",
+  "[TRANSFER SAFEGUARD]",
+  "[LEGAL BASIS REVIEW]",
+  "[ACCOUNT RETENTION]",
+  "[DATASET RETENTION]",
+  "[LOG RETENTION PERIOD]",
+  "[SUPERVISORY AUTHORITY]",
+  "[RESPONSE TIME]",
+  "[CCPA STATUS]",
+  "[AUTHORIZED AGENT PROCESS]",
+  "[CHANGE NOTICE]",
+  "[MINIMUM AGE]",
+];
+
+test("the footer links to the privacy policy", () => {
+  const html = rendered.get("/") ?? "";
+  expect(html).toContain('href="/privacy-policy/"');
+  expect(html).toContain("Privacy Policy");
+});
+
+test("the privacy policy shows each missing legal fact and the storage mechanisms", () => {
+  const html = rendered.get("/privacy-policy/") ?? "";
+  for (const placeholder of privacyPlaceholders) {
+    expect(html, placeholder).toContain(placeholder);
+  }
+  expect(html).toContain("dash_cloud_session");
+  expect(html).toContain("scrypt");
+  expect(html).toContain("AES-256-GCM");
+  expect(html).toContain("dash_seed_manifest");
+  expect(html).toContain("DEMO_ENVIRONMENT");
+  expect(html).not.toContain("Resend");
+  expect(html).not.toContain("Better Auth");
+  expect(html).not.toContain("passwordless");
+  expect(html).not.toContain("Google Analytics");
+});
+
+test("the short privacy path opens the privacy policy", async () => {
+  const redirects = await nextConfig.redirects?.();
+  expect(redirects).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        source: "/privacy",
+        destination: "/privacy-policy/",
+        permanent: true,
+      }),
+      expect.objectContaining({
+        source: "/privacy/",
+        destination: "/privacy-policy/",
+        permanent: true,
+      }),
+    ]),
+  );
 });
