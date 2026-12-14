@@ -2,9 +2,13 @@ import { Server } from "lucide-react";
 import type { Metadata } from "next";
 import { LoginForm } from "~/components/auth/login-form";
 import { pageMetadata } from "~/lib/metadata";
+import { passwordlessEnabled } from "~/server/passwordless/config";
 
 const description =
   "Sign in to your Dash Cloud account. A self-hosted Dash has its own sign-in on its own address.";
+
+/** Read the sign-in flag for each request. The image build does not set it. */
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Sign in",
@@ -14,6 +18,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function LoginPage() {
+  const passwordless = passwordlessEnabled();
   return (
     <section className="h-full bg-surface" aria-labelledby="login-title">
       <div className="container-x flex flex-col items-center pt-14 pb-20 sm:pt-20 sm:pb-28">
@@ -27,12 +32,14 @@ export default function LoginPage() {
               Sign in to Dash Cloud.
             </h1>
             <p className="mt-3 text-[1.0625rem] leading-7 text-muted-foreground text-pretty">
-              Enter the email and password of your Dash Cloud account.
+              {passwordless
+                ? "Enter your password. You can also receive a sign-in link and a code by email."
+                : "Enter the email and password of your Dash Cloud account."}
             </p>
           </div>
 
           <div className="card mt-8 bg-background p-6 shadow-xs sm:p-8">
-            <LoginForm />
+            <LoginForm passwordless={passwordless} />
           </div>
 
           <p className="mt-6 flex items-start gap-3 text-left text-sm leading-6 text-muted-foreground text-pretty">

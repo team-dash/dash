@@ -44,6 +44,21 @@ export type LoginThrottleDoc = {
 /** How long the failed sign-in counter lives, in seconds. */
 export const THROTTLE_WINDOW_SECONDS = 15 * 60;
 
+export type PasswordlessSendDoc = {
+  /** The normalized email. */
+  _id: string;
+  /** Sign-in emails in the window. */
+  attempts: number;
+  /** A TTL index deletes the record 15 minutes after this time. */
+  windowStartedAt: Date;
+};
+
+/** How long the sign-in email counter lives, in seconds. */
+export const PASSWORDLESS_SEND_WINDOW_SECONDS = 15 * 60;
+
+/** Sign-in emails one address can receive in the window. */
+export const PASSWORDLESS_SEND_MAX = 5;
+
 type DbState = { uri: string; client: MongoClient; db: Promise<Db> };
 
 // Next.js reloads modules in development. Keep one client for each process.
@@ -66,6 +81,12 @@ async function ensureIndexes(db: Db): Promise<void> {
       .createIndex(
         { windowStartedAt: 1 },
         { expireAfterSeconds: THROTTLE_WINDOW_SECONDS, name: "login_throttle_expiry" },
+      ),
+    db
+      .collection("passwordless_send")
+      .createIndex(
+        { windowStartedAt: 1 },
+        { expireAfterSeconds: PASSWORDLESS_SEND_WINDOW_SECONDS, name: "passwordless_send_expiry" },
       ),
   ]);
 }
@@ -105,3 +126,5 @@ export const organizations = (db: Db): Collection<OrganizationDoc> =>
 export const sessions = (db: Db): Collection<SessionDoc> => db.collection<SessionDoc>("sessions");
 export const loginThrottle = (db: Db): Collection<LoginThrottleDoc> =>
   db.collection<LoginThrottleDoc>("login_throttle");
+export const passwordlessSend = (db: Db): Collection<PasswordlessSendDoc> =>
+  db.collection<PasswordlessSendDoc>("passwordless_send");

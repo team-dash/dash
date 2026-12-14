@@ -150,9 +150,33 @@ export default function PrivacyPolicyPage() {
             for that email until the window ends.
           </Para>
           <Para>
-            The product does not send email. It has no password reset and no email check. A Dash
-            Cloud account does not open a workspace. The account page shows the account and the
-            organization.
+            Password sign-in stays. The optional sign-in is off until <code>AUTH_PASSWORDLESS</code>{" "}
+            is true. When the flag is true, a person with an account can ask for one email. The
+            email has a link and a 6-digit code. The link and the code each expire in 5 minutes.
+          </Para>
+          <Para>
+            Better Auth checks the link and the code on the Dash Cloud database. It stores a hash of
+            the link token and a hash of the code. The collections are <code>auth_user</code>,{" "}
+            <code>auth_session</code>, <code>auth_account</code>, and <code>auth_verification</code>
+            . They are not the Dash Cloud account or the Dash Cloud session.
+          </Para>
+          <Para>
+            Resend sends that email. The message has the account email, the link, and the code. An
+            unknown address sees the same page message. Dash sends no mail for that address.
+          </Para>
+          <Para>
+            A valid link or a valid code creates the <code>dash_cloud_session</code> cookie. Dash
+            then deletes the Better Auth session. The product has no password reset. Sign-up has no
+            email check.
+          </Para>
+          <Para>
+            Dash allows 5 sign-in emails to one address in 15 minutes. The count is in{" "}
+            <code>passwordless_send</code>. A TTL index deletes that record after 15 minutes. A code
+            allows 3 wrong tries.
+          </Para>
+          <Para>
+            A Dash Cloud account does not open a workspace. The account page shows the account and
+            the organization.
           </Para>
           <Para>
             The Dash application has a separate account system. It stores users in its own MongoDB
@@ -354,6 +378,11 @@ export default function PrivacyPolicyPage() {
           </Para>
           <Para>The value is 32 random bytes. The database stores only the SHA-256 hash.</Para>
           <Para>
+            When the flag is on, Better Auth sets a short-lived cookie named{" "}
+            <code>dash_cloud_auth.session_token</code>. Production adds the prefix{" "}
+            <code>__Secure-</code>.
+          </Para>
+          <Para>
             The application sets <code>dash_session</code> with the same flags. The maximum age is
             30 days.
           </Para>
@@ -388,6 +417,7 @@ export default function PrivacyPolicyPage() {
           <Items>
             <li>Dash creates your account and keeps it.</li>
             <li>Dash signs you in and signs you out.</li>
+            <li>Dash sends a sign-in email when you ask and AUTH_PASSWORDLESS is true.</li>
             <li>Dash limits failed sign-in attempts.</li>
             <li>Dash shows your organization and its plan.</li>
             <li>
@@ -486,6 +516,8 @@ export default function PrivacyPolicyPage() {
               request presents that token after the expiry.
             </li>
             <li>An invitation link expires after 7 days.</li>
+            <li>A sign-in link expires after 5 minutes. A sign-in code expires after 5 minutes.</li>
+            <li>A passwordless_send record expires after 15 minutes.</li>
             <li>An OAuth code expires after 5 minutes. A TTL index deletes it.</li>
             <li>An OAuth access token expires after 1 hour.</li>
             <li>An OAuth agent record expires after 90 days unless a refresh extends it.</li>
@@ -536,6 +568,10 @@ export default function PrivacyPolicyPage() {
               run your query. A Stripe source sends the API key only to the Stripe API origin that
               you set. The default origin is https://api.stripe.com. The product does not collect a
               payment card.
+            </li>
+            <li>
+              Resend sends the sign-in email when AUTH_PASSWORDLESS is true. The message has your
+              email address, the link, and the code. Resend does not receive your password.
             </li>
           </Items>
           <Para>
@@ -623,8 +659,8 @@ export default function PrivacyPolicyPage() {
           <H2 id="changes">Changes To This Privacy Policy</H2>
           <Para>
             We can update this policy. We will post the new policy on this page, and we will change
-            the effective date. The product does not send email, so this page is the notice. An
-            extra notice method is <Blank>[CHANGE NOTICE]</Blank>.
+            the effective date. The product does not email a notice of a policy change. This page is
+            the notice. An extra notice method is <Blank>[CHANGE NOTICE]</Blank>.
           </Para>
           <Para>
             Review this page for changes. A change applies when it is posted on this page.

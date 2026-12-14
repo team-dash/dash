@@ -6,7 +6,7 @@ import { SiteFooter } from "~/components/site-footer";
 import { SiteHeader } from "~/components/site-header";
 import { accountPaths, contactHref, site, sitePaths } from "~/lib/site";
 import nextConfig from "../../next.config";
-import LoginPage, { metadata as loginMetadata } from "./login/page";
+import LoginPage, { dynamic as loginDynamic, metadata as loginMetadata } from "./login/page";
 import NotFound from "./not-found";
 import OpenSourcePage, { metadata as openSourceMetadata } from "./open-source/page";
 import HomePage, { metadata as homeMetadata } from "./page";
@@ -99,6 +99,10 @@ describe.each([...rendered.keys()])("page %s", (key) => {
   });
 });
 
+test("the sign-in page reads AUTH_PASSWORDLESS for each request", () => {
+  expect(loginDynamic).toBe("force-dynamic");
+});
+
 test.each([...accountPaths])("search engines do not index the account page %s", (path) => {
   expect(pages[path].metadata.robots).toMatchObject({ index: false });
 });
@@ -144,9 +148,10 @@ test("the privacy policy shows each missing legal fact and the storage mechanism
   expect(html).toContain("AES-256-GCM");
   expect(html).toContain("dash_seed_manifest");
   expect(html).toContain("DEMO_ENVIRONMENT");
-  expect(html).not.toContain("Resend");
-  expect(html).not.toContain("Better Auth");
-  expect(html).not.toContain("passwordless");
+  expect(html).toContain("Resend");
+  expect(html).toContain("Better Auth");
+  expect(html).toContain("AUTH_PASSWORDLESS");
+  expect(html).toContain("5 minutes");
   expect(html).not.toContain("Google Analytics");
 });
 

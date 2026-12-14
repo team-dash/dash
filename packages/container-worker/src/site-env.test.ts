@@ -26,6 +26,22 @@ describe("siteContainerEnv", () => {
       }),
     ).toThrow(/TLS verification/);
   });
+
+  it("forwards sign-in email secrets only when they are set", () => {
+    const env = siteContainerEnv({
+      RESEND_API_KEY: " re_test_not_a_real_key ",
+      AUTH_EMAIL_FROM: " Dash Cloud <login@example.com> ",
+      BETTER_AUTH_SECRET: ` ${"a".repeat(32)} `,
+      AUTH_PASSWORDLESS: " TRUE ",
+    });
+    expect(env.RESEND_API_KEY).toBe("re_test_not_a_real_key");
+    expect(env.AUTH_EMAIL_FROM).toBe("Dash Cloud <login@example.com>");
+    expect(env.BETTER_AUTH_SECRET).toBe("a".repeat(32));
+    expect(env.AUTH_PASSWORDLESS).toBe("true");
+    expect(siteContainerEnv({})).not.toHaveProperty("RESEND_API_KEY");
+    expect(siteContainerEnv({ AUTH_PASSWORDLESS: "false" })).not.toHaveProperty("AUTH_PASSWORDLESS");
+    expect(siteContainerEnv({ RESEND_API_KEY: "  " })).not.toHaveProperty("RESEND_API_KEY");
+  });
 });
 
 describe("withNoIndex", () => {
