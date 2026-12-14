@@ -26,6 +26,8 @@ A user exports a dataset to a destination provider. The Datasets tab can start t
 - Snowflake export writes one table. The writer sends SQL through the Snowflake SQL API.
 - Databricks export writes one table in the saved catalog. The writer sends SQL through the Statement Execution API.
 - DynamoDB export writes one item for each row. The key attribute is `dash_key`.
+- Db2 export writes one table. The writer quotes each name. The adapter quotes the same name.
+- SAP HANA export writes one table. The writer quotes each name. The adapter quotes the same name.
 
 ## Consequences
 

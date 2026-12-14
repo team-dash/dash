@@ -27,14 +27,14 @@ const SUPPORTED = new Set<DataSourceKind>([
   "oracle",
   "databricks",
   "dynamodb",
+  "db2",
+  "hana",
   "clickhouse",
   "cassandra",
 ]);
 
 const REASONS: Record<string, string> = {
   stripe: "Stripe is read-only. Dash cannot export a dataset to Stripe.",
-  db2: "Db2 export is not available.",
-  hana: "SAP HANA export is not available.",
   opensearch: "OpenSearch export is not available.",
   couchbase: "Couchbase export is not available.",
   elasticsearch: "Elasticsearch export is not available.",

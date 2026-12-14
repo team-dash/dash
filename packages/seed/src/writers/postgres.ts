@@ -128,6 +128,8 @@ export class PostgresSeedWriter implements SeedWriter {
 
   constructor(config: PostgresConnectionConfig) {
     this.#pool = new pg.Pool({ ...postgresPoolConfig(config), max: 2, application_name: "dash-seed" });
+    // Postgres can close a connection after the pool ends. Ignore that error.
+    this.#pool.on("error", () => undefined);
   }
 
   namespace(domain: SeedDomainKey): string {
