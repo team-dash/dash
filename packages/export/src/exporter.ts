@@ -2,10 +2,13 @@ import type { ConnectionConfig } from "@dash/core";
 import { openBigQueryExporter } from "./bigquery.ts";
 import { openCassandraExporter } from "./cassandra.ts";
 import { openClickHouseExporter } from "./clickhouse.ts";
+import { openCouchbaseExporter } from "./couchbase.ts";
+import { openElasticsearchExporter } from "./elasticsearch.ts";
 import { ExportUnsupportedError } from "./errors.ts";
 import type { DatasetExporter } from "./job.ts";
 import { openDocumentDbExporter, openMongoExporter } from "./mongo.ts";
 import { openNeo4jExporter } from "./neo4j.ts";
+import { openOpenSearchExporter } from "./opensearch.ts";
 import { openSnowflakeExporter } from "./snowflake.ts";
 import { openSqlExporter } from "./sql-open.ts";
 import { exportSupport } from "./support.ts";
@@ -26,6 +29,15 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "neo4j") {
     return openNeo4jExporter(config);
+  }
+  if (config.kind === "elasticsearch") {
+    return openElasticsearchExporter(config);
+  }
+  if (config.kind === "opensearch") {
+    return openOpenSearchExporter(config);
+  }
+  if (config.kind === "couchbase") {
+    return openCouchbaseExporter(config);
   }
   if (config.kind === "clickhouse") {
     return openClickHouseExporter(config);

@@ -3,8 +3,8 @@ import { DATA_SOURCE_KINDS, type DataSourceKind } from "@dash/core";
 export interface ExportSupport {
   kind: DataSourceKind;
   supported: boolean;
-  /** `table` for a SQL engine. `collection` for a document engine. `node` for Neo4j. */
-  object: "table" | "collection" | "node";
+  /** `table` for SQL. `collection` for a document engine. `index` for search. `node` for Neo4j. */
+  object: "table" | "collection" | "index" | "node";
   /** Empty when export is supported. */
   reason: string;
 }
@@ -25,6 +25,9 @@ const SUPPORTED = new Set<DataSourceKind>([
   "documentdb",
   "neo4j",
   "oracle",
+  "elasticsearch",
+  "opensearch",
+  "couchbase",
   "db2",
   "hana",
   "clickhouse",
@@ -34,13 +37,11 @@ const SUPPORTED = new Set<DataSourceKind>([
 const REASONS: Record<string, string> = {
   databricks: "Databricks export is not available.",
   stripe: "Stripe is read-only. Dash cannot export a dataset to Stripe.",
-  opensearch: "OpenSearch export is not available.",
-  couchbase: "Couchbase export is not available.",
   dynamodb: "DynamoDB export is not available.",
-  elasticsearch: "Elasticsearch export is not available.",
 };
 
-const COLLECTIONS = new Set<DataSourceKind>(["mongodb", "documentdb"]);
+const COLLECTIONS = new Set<DataSourceKind>(["mongodb", "documentdb", "couchbase"]);
+const INDEXES = new Set<DataSourceKind>(["elasticsearch", "opensearch"]);
 
 /** Every adapter kind has one row. A kind with no writer is not supported. */
 export function exportSupport(kind: DataSourceKind): ExportSupport {
@@ -49,9 +50,22 @@ export function exportSupport(kind: DataSourceKind): ExportSupport {
   return {
     kind,
     supported,
-    object: kind === "neo4j" ? "node" : COLLECTIONS.has(kind) ? "collection" : "table",
+    object: objectFor(kind),
     reason: supported ? "" : (REASONS[kind] ?? "Export is not available for this provider."),
   };
+}
+
+function objectFor(kind: DataSourceKind): ExportSupport["object"] {
+  if (kind === "neo4j") {
+    return "node";
+  }
+  if (INDEXES.has(kind)) {
+    return "index";
+  }
+  if (COLLECTIONS.has(kind)) {
+    return "collection";
+  }
+  return "table";
 }
 
 export function exportSupportMatrix(): ExportSupport[] {
