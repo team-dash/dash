@@ -25,6 +25,8 @@ const SUPPORTED = new Set<DataSourceKind>([
   "documentdb",
   "neo4j",
   "oracle",
+  "clickhouse",
+  "cassandra",
 ]);
 
 const REASONS: Record<string, string> = {
@@ -34,8 +36,6 @@ const REASONS: Record<string, string> = {
   hana: "SAP HANA export is not available.",
   opensearch: "OpenSearch export is not available.",
   couchbase: "Couchbase export is not available.",
-  cassandra: "Cassandra export is not available.",
-  clickhouse: "ClickHouse export is not available.",
   dynamodb: "DynamoDB export is not available.",
   elasticsearch: "Elasticsearch export is not available.",
 };

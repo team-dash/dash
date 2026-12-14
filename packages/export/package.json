@@ -25,7 +25,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@clickhouse/client": "1.25.0",
     "@dash/adapter-bigquery": "workspace:*",
+    "@dash/adapter-cassandra": "workspace:*",
+    "@dash/adapter-clickhouse": "workspace:*",
     "@dash/adapter-cockroachdb": "workspace:*",
     "@dash/adapter-documentdb": "workspace:*",
     "@dash/adapter-mariadb": "workspace:*",
@@ -38,6 +41,7 @@
     "@dash/adapter-snowflake": "workspace:*",
     "@dash/core": "workspace:*",
     "@dash/merge": "workspace:*",
+    "cassandra-driver": "4.10.0",
     "mariadb": "^3.5.5",
     "mongodb": "7.9.1",
     "mysql2": "^3.24.6",
