@@ -27,7 +27,7 @@ export const cta = {
 } as const;
 
 /** Public pages of the site. Each path ends with a slash to match `trailingSlash: true`. */
-export const sitePaths = ["/", "/pricing/", "/open-source/"] as const;
+export const sitePaths = ["/", "/pricing/", "/open-source/", "/privacy-policy/"] as const;
 
 /**
  * Dash Cloud account pages. Dash Cloud runs in this site, not on a separate host.

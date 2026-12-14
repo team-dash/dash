@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- The website has a privacy policy at `/privacy-policy/`. The path `/privacy/` opens that page. The footer has a Privacy Policy link. The page describes the data practices in this repository. A missing legal fact is a placeholder.
 - Dash Cloud can send a sign-in link and a code. The flag `AUTH_PASSWORDLESS` turns this on. Better Auth checks the link and the code. Resend sends one email. Password sign-in stays. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 - Settings can seed a Snowflake source with the Fernway sample. Each domain is a schema named `fernway_<domain>` in the saved database. The table `dash_seed_manifest` is in that schema. The writer loads rows with multi-row INSERT statements. It does not create a warehouse and it does not change the warehouse size. See [ADR 0026](docs/adr/0026-snowflake-demo-seed.md).
 - Settings can start fresh on sample company data. Start fresh erases the recorded sample data for the chosen target. Then it seeds that target. The erase drops only objects that `dash_seed_manifest` lists. One source does not erase rows that another source owns. All sources erases every seeded target.
