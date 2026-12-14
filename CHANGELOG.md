@@ -7,6 +7,7 @@ All notable changes to Dash are documented here.
 ### Added
 
 - Dataset export can write IBM Db2 and SAP HANA. Each writer quotes the table name and the column names. The adapter reads those names. See [Data adapters](docs/data-adapters.md).
+- Dataset export can write ClickHouse and Cassandra. ClickHouse stores a MergeTree table. Cassandra stores a table and uses the first column that does not accept null as the partition key. See [Data adapters](docs/data-adapters.md).
 - Dataset export can write Neo4j and Oracle. Neo4j stores one node for each row. The label is the target name. Oracle stores one table with uppercase names. A kind with no writer is not supported. See [Data adapters](docs/data-adapters.md).
 - Dataset export writes a Snowflake table. The writer can create, append, or replace that table. It loads rows with INSERT statements through the Snowflake SQL API. Replace deletes rows only after confirmReplace is true.
 - The website has a privacy policy at `/privacy-policy/`. The path `/privacy/` opens that page. The footer has a Privacy Policy link. The page describes the data practices in this repository. A missing legal fact is a placeholder.

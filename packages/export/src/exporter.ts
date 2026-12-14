@@ -1,5 +1,7 @@
 import type { ConnectionConfig } from "@dash/core";
 import { openBigQueryExporter } from "./bigquery.ts";
+import { openCassandraExporter } from "./cassandra.ts";
+import { openClickHouseExporter } from "./clickhouse.ts";
 import { ExportUnsupportedError } from "./errors.ts";
 import type { DatasetExporter } from "./job.ts";
 import { openDocumentDbExporter, openMongoExporter } from "./mongo.ts";
@@ -24,6 +26,12 @@ export function createDatasetExporter(config: ConnectionConfig): DatasetExporter
   }
   if (config.kind === "neo4j") {
     return openNeo4jExporter(config);
+  }
+  if (config.kind === "clickhouse") {
+    return openClickHouseExporter(config);
+  }
+  if (config.kind === "cassandra") {
+    return openCassandraExporter(config);
   }
   const sql = openSqlExporter(config);
   if (sql) {
