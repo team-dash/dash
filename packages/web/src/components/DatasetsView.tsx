@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Users } from "lucide-react";
 import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord, type PublicUser } from "@dash/core";
 import { AccessForm, personName, visibilitySummary, type DatasetAccessState } from "~/components/dataset-access";
+import { MergeQualityPanel } from "~/components/merge-quality-panel";
 import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
 import { cn } from "~/lib/cn";
 
@@ -438,6 +439,7 @@ export function DatasetDetail({
         </div>
       </div>
       <Provenance dataset={dataset} members={access?.members} />
+      {dataset.quality ? <MergeQualityPanel quality={dataset.quality} saved /> : null}
       {canChangeAccess && accessOpen ? (
         <AccessForm
           // A saved change gives the form the new values.

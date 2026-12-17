@@ -195,7 +195,6 @@ export async function exportWorkspaceDataset(
     dataset: datasetFromMerge(dataset.name, {
       schema: dataset.schema,
       rows,
-      rowCount: dataset.rowCount,
     }),
     preference: input.preference,
     ...(input.dataSourceId ? { dataSourceId: input.dataSourceId } : {}),

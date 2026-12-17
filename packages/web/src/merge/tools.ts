@@ -1,4 +1,4 @@
-import type { AdapterSchema } from "@dash/core";
+import type { AdapterSchema, MergeQuality } from "@dash/core";
 import { randomId } from "../server/crypto.ts";
 import type {
   DatasetExporter,
@@ -40,6 +40,8 @@ export interface RunMergeInput {
   confirmed: boolean;
   /** True only after the user agrees to replace a dataset with the same name. */
   overwrite?: boolean;
+  /** True only after the user agrees to save a merge that the fan-out guard blocked. */
+  acknowledgeGuard?: boolean;
 }
 
 export interface ExportDatasetInput {
@@ -55,6 +57,7 @@ export type ToolFailure = {
   message: string;
   issues?: MergeIssue[];
   datasetId?: string;
+  quality?: MergeQuality;
 };
 
 export type ToolSuccess<T> = { ok: true } & T;
@@ -90,6 +93,7 @@ export interface ProposeMergeResult {
   name: string;
   summary: string[];
   preview: { columns: MergeOutputColumn[]; rows: Record<string, unknown>[]; rowCount: number };
+  quality: MergeQuality;
   spec: MergeSpecInput;
   next: string;
 }
@@ -100,10 +104,11 @@ export interface RunMergeResult {
   rowCount: number;
   truncated: boolean;
   datasetUrl: string;
+  quality: MergeQuality;
 }
 
 const CONFIRM_NEXT =
-  "Show the summary and the preview to the user. Call run_merge with this proposalId and confirmed true only after the user confirms.";
+  "Show the summary, the preview, and the quality to the user. Call run_merge with this proposalId and confirmed true only after the user confirms. When quality.guard.blocked is true, set acknowledgeGuard true only after the user agrees.";
 
 /** The merge tools an external model calls. The model writes the spec. Dash does not call a model. */
 export function createMergeTools(deps: MergeToolDeps): MergeTools {
@@ -183,6 +188,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           name,
           summary,
           preview: { columns: preview.schema, rows: previewRows, rowCount: preview.rowCount },
+          quality: preview.quality,
           spec,
           next: CONFIRM_NEXT,
         };
@@ -221,11 +227,19 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
         const spec = deps.runtime.validateMergeSpec(proposal.spec, { a: schemaA, b: schemaB });
         const adapters = await deps.openAdapters(spec);
         const result = await deps.runtime.executeMerge(spec, adapters);
+        if (result.quality.guard.blocked && input.acknowledgeGuard !== true) {
+          return fail(
+            "fan_out_guard",
+            `${guardText(result.quality)} Show the quality to the user. Call run_merge again with acknowledgeGuard true only after the user agrees.`,
+            undefined,
+            result.quality,
+          );
+        }
         if (existing && input.overwrite === true) await deps.importer.removeDataset(existing.id);
         const dataset = await deps.importer.importDataset({
           name: proposal.name,
           result,
-          truncated: result.rowCount >= 1000,
+          truncated: result.truncated,
           ...(proposal.prompt ? { prompt: proposal.prompt } : {}),
           provenance: {
             // The result schema can mark more columns nullable than the spec. The import needs both to agree.
@@ -243,6 +257,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           rowCount: dataset.rowCount,
           truncated: dataset.truncated,
           datasetUrl: deps.datasetUrl(dataset.id),
+          quality: result.quality,
         };
       } catch (cause) {
         return fromCause(cause, "merge_failed");
@@ -290,8 +305,18 @@ function wantedHint(resources: DescribeSourcesInput["resources"]): string | null
   return null;
 }
 
-function fail(code: string, message: string, issues?: MergeIssue[]): ToolFailure {
-  return { ok: false, code, message, ...(issues && issues.length > 0 ? { issues } : {}) };
+function guardText(quality: MergeQuality): string {
+  return quality.guard.reasons[0] ?? "The fan-out guard blocked this save.";
+}
+
+function fail(code: string, message: string, issues?: MergeIssue[], quality?: MergeQuality): ToolFailure {
+  return {
+    ok: false,
+    code,
+    message,
+    ...(issues && issues.length > 0 ? { issues } : {}),
+    ...(quality ? { quality } : {}),
+  };
 }
 
 function fromCause(cause: unknown, fallback: string): ToolFailure {

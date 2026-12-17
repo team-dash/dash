@@ -26,6 +26,7 @@ A user asks a model to merge two data sources into one dataset. The sources can 
 - `filters` has 0 to 32 filters. Each filter has `source`, `column`, `op`, and `value`. `op` is a `FilterOperator` from `@dash/core`.
 - `dedupe` is `all`, `first`, or `last`. The default is `all`. `first` keeps the first right row for a key. `last` keeps the last right row. The right source order is the adapter order after `orderBy` on the join keys.
 - `keyCoercion` is `strict`, `string`, or `number`. The default is `strict`.
+- `guard` is optional. `guard.maxRatio` is the largest fan-out ratio. The default is 1.5.
 - `outputSchema` lists `name`, `type`, and `nullable` in column order. Omit it on input. The engine fills it. A value you set must match that result.
 
 ### Validation
@@ -61,6 +62,25 @@ The MCP tools are a separate change. That change owns `describe_sources`, `propo
 - `executeMerge` marks an output column nullable when a returned row holds null in it. Some adapters infer the schema from a sample, so a column can be null outside that sample. `streamMerge` returns the schema before the rows, so its schema does not change.
 - The stream can throw after it yields some rows. Discard those rows when the stream throws.
 - The engine does not write a dataset and does not export rows.
+
+### Quality
+
+`executeMerge` returns `quality` with the rows.
+
+- Match percent is the share of rows on one side that have a match on the other side. The value is null when that side has no rows.
+- Unmatched rows are the rows with no match. Each side also has a short sample of unmatched keys. A null key is not in that sample.
+- Each side has the row count, the distinct key count, and the duplicate key count. A duplicate key is a key on more than one row.
+- Null keys and empty keys have separate counts. A null key does not match a null key. An empty key is blank text.
+- Fan-out is the output row count divided by the left row count. The result also has the largest match count for one key.
+- `truncated` is true when the output row count reaches the output cap for that run. The default cap is 100000. A count of 1000 does not set the flag.
+
+### Fan-out guard
+
+The guard blocks a save when the fan-out ratio is above the limit. The default limit is 1.5. Set `guard.maxRatio` to use another limit.
+
+The guard also blocks a save when one key has many rows on both sides. `dedupe` can lower the fan-out. The many-to-many check still uses the source rows.
+
+`propose_merge` returns the quality. `run_merge` does not save the dataset until `acknowledgeGuard` is true. The output cap stays 100000 rows.
 
 ## Consequences
 

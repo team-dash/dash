@@ -110,6 +110,7 @@ function createDatasetImporter(caller: MergeCaller): DatasetImporter {
           createdBy: caller.userId,
           origin: caller.origin,
           payload: importPayload(input),
+          quality: input.result.quality,
         });
       } catch (cause) {
         throw serviceError(cause);

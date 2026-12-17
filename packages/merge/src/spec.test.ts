@@ -223,6 +223,14 @@ describe("validateMergeSpec", () => {
     ).toThrow(/like and ilike/);
   });
 
+  it("accepts a fan-out limit and rejects a limit that is not positive", () => {
+    const spec = validateMergeSpec({ ...validInput(), guard: { maxRatio: 2 } }, schemas());
+    expect(spec.guard).toEqual({ maxRatio: 2 });
+    expect(() => validateMergeSpec({ ...validInput(), guard: { maxRatio: 0 } }, schemas())).toThrow(/fan-out limit/);
+    expect(() => validateMergeSpec({ ...validInput(), guard: { maxRatio: -1 } }, schemas())).toThrow(/fan-out limit/);
+    expect(() => validateMergeSpec({ ...validInput(), guard: { extra: true } }, schemas())).toThrow(MergeSpecError);
+  });
+
   it("checks output names when schemas are absent", () => {
     const spec = validateMergeSpec(validInput());
     expect(spec.outputSchema[0]).toEqual({ name: "customer_id", type: "unknown", nullable: false });

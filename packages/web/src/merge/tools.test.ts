@@ -1,4 +1,4 @@
-import type { AdapterSchema, DataAdapter } from "@dash/core";
+import type { AdapterSchema, DataAdapter, MergeQuality } from "@dash/core";
 import { describe, expect, it } from "vitest";
 import type {
   ExportPreferences,
@@ -72,11 +72,44 @@ function validated(input: MergeSpecInput = spec()): MergeSpec {
   };
 }
 
-function previewResult(): MergeResult {
+function calmQuality(blocked = false): MergeQuality {
+  const side = {
+    rows: 1,
+    matchedRows: 1,
+    matchPercent: 100 as number | null,
+    unmatchedRows: 0,
+    unmatchedKeys: [] as string[],
+    distinctKeys: 1,
+    duplicateKeys: 0,
+    nullKeys: 0,
+    emptyKeys: 0,
+  };
+  return {
+    left: side,
+    right: { ...side },
+    fanOut: blocked ? 2 : 1,
+    maxMatchesPerKey: blocked ? 4 : 1,
+    outputRows: blocked ? 2 : 1,
+    leftRows: 1,
+    guard: {
+      blocked,
+      maxRatio: 1.5,
+      fanOut: blocked ? 2 : 1,
+      manyToMany: false,
+      reasons: blocked ? ["The fan-out ratio is 2. The limit is 1.5."] : [],
+    },
+  };
+}
+
+function previewResult(patch: Partial<MergeResult> = {}): MergeResult {
   return {
     schema: validated().outputSchema,
     rows: [{ email: "a@x", name: "Ada", total: 5 }],
     rowCount: 1,
+    truncated: false,
+    outputLimit: 100_000,
+    quality: calmQuality(),
+    ...patch,
   };
 }
 
@@ -86,10 +119,15 @@ function harness(options?: {
   /** Throw `failExecute` on the run, after the preview succeeds. */
   failOnRun?: boolean;
   preferences?: ExportPreferences;
+  result?: MergeResult;
+  /** One result for each execute call. The first call is 1. */
+  resultForCall?: (call: number) => MergeResult;
 }) {
   const calls: string[] = [];
   const executeOptions: MergeExecuteOptions[] = [];
   const imported: string[] = [];
+  const truncations: boolean[] = [];
+  let executeCount = 0;
   const removed: string[] = [];
   const exported: string[] = [];
   const proposals = new Map<string, { id: string; name: string; spec: MergeSpec; summary: string[]; createdAt: string }>();
@@ -136,7 +174,9 @@ function harness(options?: {
         if (execute) executeOptions.push(execute);
         const previews = calls.filter((call) => call === "execute").length;
         if (options?.failExecute && (!options.failOnRun || previews > 1)) throw options.failExecute;
-        return previewResult();
+        executeCount += 1;
+        if (options?.resultForCall) return options.resultForCall(executeCount);
+        return options?.result ?? previewResult();
       },
     },
     async openAdapters() {
@@ -154,6 +194,7 @@ function harness(options?: {
     importer: {
       async importDataset(input) {
         calls.push("import");
+        truncations.push(input.truncated);
         datasetSeq += 1;
         const dataset = {
           id: `ds${datasetSeq}`,
@@ -221,7 +262,7 @@ function harness(options?: {
     },
     datasetUrl: (id) => `https://dash.example.com/datasets#${id}`,
   };
-  return { tools: createMergeTools(deps), calls, executeOptions, imported, removed, exported, proposals };
+  return { tools: createMergeTools(deps), calls, executeOptions, imported, removed, exported, proposals, truncations };
 }
 
 describe("merge tools", () => {
@@ -384,6 +425,60 @@ describe("merge tools", () => {
     });
     expect(override).toMatchObject({ ok: true, providerId: "other", providerLabel: "Other" });
     expect(exported).toEqual(["wh", "other"]);
+  });
+
+  it("returns quality and blocks a save until the user agrees", async () => {
+    const { tools, calls } = harness({ result: previewResult({ quality: calmQuality(true), rowCount: 2 }) });
+    const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    expect(proposed.quality.guard).toMatchObject({ blocked: true, reasons: ["The fan-out ratio is 2. The limit is 1.5."] });
+    const blocked = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });
+    expect(blocked).toMatchObject({
+      ok: false,
+      code: "fan_out_guard",
+      quality: { guard: { blocked: true } },
+    });
+    expect(calls).not.toContain("import");
+    const ran = await tools.runMerge({ proposalId: proposed.proposalId, confirmed: true, acknowledgeGuard: true });
+    expect(ran).toMatchObject({ ok: true, quality: { fanOut: 2, guard: { blocked: true } } });
+    expect(calls).toContain("import");
+  });
+
+  it("does not remove an existing dataset when the fan-out guard blocks the save", async () => {
+    const { tools, removed } = harness({
+      resultForCall(call) {
+        return previewResult({ quality: calmQuality(call >= 3) });
+      },
+    });
+    const first = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!first.ok) throw new Error("expected a proposal");
+    const saved = await tools.runMerge({ proposalId: first.proposalId, confirmed: true });
+    expect(saved.ok).toBe(true);
+    const second = await tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!second.ok) throw new Error("expected a proposal");
+    const blocked = await tools.runMerge({
+      proposalId: second.proposalId,
+      confirmed: true,
+      overwrite: true,
+    });
+    expect(blocked).toMatchObject({ ok: false, code: "fan_out_guard" });
+    expect(removed).toEqual([]);
+  });
+
+  it("stores truncated from the merge result, not from a 1000 row count", async () => {
+    const under = harness({ result: previewResult({ rowCount: 1000, truncated: false, outputLimit: 100_000 }) });
+    const proposed = await under.tools.proposeMerge({ spec: spec(), name: "People" });
+    if (!proposed.ok) throw new Error("expected a proposal");
+    const ran = await under.tools.runMerge({ proposalId: proposed.proposalId, confirmed: true });
+    expect(ran).toMatchObject({ ok: true, truncated: false, rowCount: 1000 });
+    expect(under.truncations).toEqual([false]);
+
+    const full = harness({ result: previewResult({ rowCount: 100_000, truncated: true, outputLimit: 100_000 }) });
+    const again = await full.tools.proposeMerge({ spec: spec(), name: "Capped" });
+    if (!again.ok) throw new Error("expected a proposal");
+    const saved = await full.tools.runMerge({ proposalId: again.proposalId, confirmed: true });
+    expect(saved).toMatchObject({ ok: true, truncated: true, rowCount: 100_000 });
+    expect(full.truncations).toEqual([true]);
   });
 
   it("asks for a provider when the user has no preference and no override", async () => {

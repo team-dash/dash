@@ -233,11 +233,11 @@ function columnHasTime(name: string, rows: readonly Record<string, unknown>[]): 
 
 /**
  * Build an export dataset from `executeMerge`.
- * `result` is the `MergeResult` from `@dash/merge`. Collect a stream before you call this.
+ * Pass the schema and the rows. Collect a stream before you call this.
  */
 export function datasetFromMerge(
   name: string,
-  result: MergeResult,
+  result: Pick<MergeResult, "schema" | "rows">,
 ): { name: string; columns: MergeOutputColumn[]; rows: Record<string, unknown>[] } {
   return {
     name,
