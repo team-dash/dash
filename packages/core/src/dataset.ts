@@ -86,6 +86,50 @@ export interface MergeOutputColumn {
   nullable: boolean;
 }
 
+/** The fan-out limit for one merge. Omit it to use 1.5. */
+export interface MergeFanOutGuard {
+  /** The largest output-rows / left-rows ratio. A larger ratio blocks the save. */
+  maxRatio?: number;
+}
+
+/** Key and match counts for one side of a merge. */
+export interface MergeSideQuality {
+  rows: number;
+  matchedRows: number;
+  /** The percent of rows that have a match. Null when this side has no rows. */
+  matchPercent: number | null;
+  unmatchedRows: number;
+  /** Unmatched keys. A null key is not in this list. The list is short. */
+  unmatchedKeys: string[];
+  distinctKeys: number;
+  /** Keys that occur on more than one row. */
+  duplicateKeys: number;
+  nullKeys: number;
+  /** Rows whose key text is blank. */
+  emptyKeys: number;
+}
+
+/** The fan-out check for one merge. `blocked` is true when the save must wait. */
+export interface MergeGuardResult {
+  blocked: boolean;
+  maxRatio: number;
+  fanOut: number | null;
+  manyToMany: boolean;
+  reasons: string[];
+}
+
+/** Match, key, and fan-out facts for one merge. */
+export interface MergeQuality {
+  left: MergeSideQuality;
+  right: MergeSideQuality;
+  /** Output rows divided by left rows. Null when the left side has no rows. */
+  fanOut: number | null;
+  maxMatchesPerKey: number;
+  outputRows: number;
+  leftRows: number;
+  guard: MergeGuardResult;
+}
+
 /** The same object as `MergedColumn`. */
 export type MergedColumn = MergeOutputColumn;
 
@@ -103,6 +147,8 @@ export interface MergeSpec {
   dedupe: DedupeRule;
   keyCoercion: KeyCoercion;
   outputSchema: MergeOutputColumn[];
+  /** The fan-out limit. Omit it to use the default limit. */
+  guard?: MergeFanOutGuard;
 }
 
 /**
@@ -165,6 +211,8 @@ export interface DatasetRecord {
   truncated: boolean;
   schema: MergeOutputColumn[];
   provenance: DatasetProvenance;
+  /** Present when the merge run stored quality facts. */
+  quality?: MergeQuality;
   createdAt: string;
   createdBy: string;
   visibility: DatasetVisibility;

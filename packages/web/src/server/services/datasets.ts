@@ -25,8 +25,10 @@ import {
   type FilterOperator,
   type MergeColumn,
   type MergeFilter,
+  type MergeFanOutGuard,
   type MergeJoinKey,
   type MergeOutputColumn,
+  type MergeQuality,
   type MergeSourceRef,
   type MergeSpec,
   type ValueCoercion,
@@ -63,6 +65,7 @@ const SPEC_FIELDS = new Set([
   "dedupe",
   "keyCoercion",
   "outputSchema",
+  "guard",
 ]);
 
 export class DatasetError extends Error {
@@ -298,7 +301,30 @@ function parseSpec(value: unknown, schema: readonly MergeOutputColumn[]): MergeS
     dedupe: spec.dedupe === undefined ? "all" : oneOf(spec.dedupe, DEDUPE_RULES, "The dedupe rule is not valid."),
     keyCoercion: spec.keyCoercion === undefined ? "strict" : oneOf(spec.keyCoercion, KEY_COERCIONS, "The key coercion is not valid."),
     outputSchema: schema.map((column) => ({ ...column })),
+    ...guardField(parseGuard(spec.guard)),
   };
+}
+
+function parseGuard(value: unknown): MergeFanOutGuard | undefined {
+  if (value === undefined) return undefined;
+  const guard = asRecord(value, "The fan-out guard is not an object.", "invalid_spec");
+  for (const key of Object.keys(guard)) {
+    if (key !== "maxRatio") fail("invalid_spec", "The fan-out guard has an unknown field.");
+  }
+  if (guard.maxRatio === undefined) return {};
+  if (
+    typeof guard.maxRatio !== "number" ||
+    !Number.isFinite(guard.maxRatio) ||
+    guard.maxRatio <= 0 ||
+    guard.maxRatio > 10_000
+  ) {
+    fail("invalid_spec", "The fan-out limit must be a positive number.");
+  }
+  return { maxRatio: guard.maxRatio };
+}
+
+function guardField(guard: MergeFanOutGuard | undefined): { guard: MergeFanOutGuard } | Record<string, never> {
+  return guard ? { guard } : {};
 }
 
 function parseRow(value: unknown, schema: readonly MergeOutputColumn[]): Record<string, unknown> {
@@ -433,6 +459,7 @@ function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
       sources: row.sources,
       createdAt: row.createdAt,
     },
+    ...(row.quality ? { quality: row.quality } : {}),
     createdAt: row.createdAt,
     createdBy: row.createdBy,
     visibility: { kind: visibility.kind, userIds: [...visibility.userIds] },
@@ -558,6 +585,8 @@ export async function importMergedDataset(input: {
   createdBy: string;
   origin: string;
   payload: unknown;
+  /** Quality from the merge run. The HTTP import does not send this. */
+  quality?: MergeQuality;
 }): Promise<DatasetImportSummary> {
   const parsed = parseMergedDatasetInput(input.payload);
   const sources = parsed.spec
@@ -583,6 +612,7 @@ export async function importMergedDataset(input: {
     createdBy: input.createdBy,
     createdAt,
     visibility: { kind: "workspace", userIds: [] },
+    ...(input.quality ? { quality: input.quality } : {}),
   });
   try {
     const collection = await datasetRows();

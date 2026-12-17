@@ -4,6 +4,7 @@ import type {
   DatasetSourceRef,
   DatasetVisibility,
   ExportPreference,
+  MergeQuality,
   MergeSpec,
   MergedColumn,
   PublicUser,
@@ -155,6 +156,8 @@ export interface DatasetDoc {
   prompt: string | null;
   spec: MergeSpec | null;
   sources: DatasetSourceRef[];
+  /** Present when the merge run stored quality facts. */
+  quality?: MergeQuality;
   createdBy: string;
   createdAt: string;
   /** Who can see the dataset. An older document has no value. Dash reads that as `workspace`. */

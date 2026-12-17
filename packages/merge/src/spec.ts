@@ -4,12 +4,14 @@ import {
   type AdapterResource,
   type AdapterSchema,
   type FilterOperator,
+  type MergeFanOutGuard,
   QueryValidationError,
   isReservedIdentifier,
   splitResourceName,
 } from "@dash/core";
 import { z } from "zod";
 import { MergeSpecError, type MergeIssue } from "./errors.ts";
+import { MAX_FAN_OUT_RATIO } from "./quality.ts";
 
 /** The most join keys in one spec. */
 export const MAX_MERGE_KEYS = 8;
@@ -78,6 +80,8 @@ export interface MergeSpec {
   dedupe: DedupeRule;
   keyCoercion: KeyCoercion;
   outputSchema: MergeOutputColumn[];
+  /** The fan-out limit. Omit it to use the default limit. */
+  guard?: MergeFanOutGuard;
 }
 
 /** Spec before defaults. `executeMerge` accepts this and fills the rest. */
@@ -91,6 +95,8 @@ export interface MergeSpecInput {
   dedupe?: DedupeRule;
   keyCoercion?: KeyCoercion;
   outputSchema?: readonly MergeOutputColumn[];
+  /** The fan-out limit. Omit it to use the default limit. */
+  guard?: MergeFanOutGuard;
 }
 
 export interface MergeSchemaPair {
@@ -148,6 +154,16 @@ const outputColumnSchema = z.strictObject({
   nullable: z.boolean(),
 });
 
+const guardSchema = z.strictObject({
+  maxRatio: z
+    .number()
+    .refine(
+      (value) => Number.isFinite(value) && value > 0 && value <= MAX_FAN_OUT_RATIO,
+      `The fan-out limit must be a positive number up to ${MAX_FAN_OUT_RATIO}.`,
+    )
+    .optional(),
+});
+
 /** JSON shape for a merge spec. The MCP tools import this schema. */
 export const mergeSpecSchema = z.strictObject({
   sourceA: sourceSchema,
@@ -165,6 +181,7 @@ export const mergeSpecSchema = z.strictObject({
   dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional(),
   keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional(),
   outputSchema: z.array(outputColumnSchema).max(MAX_MERGE_COLUMNS).optional(),
+  guard: guardSchema.optional(),
 });
 
 /** JSON Schema for the spec a model writes. */
@@ -375,6 +392,11 @@ function checkOutputNames(columns: readonly MergeColumn[], issues: DraftIssue[])
   }
 }
 
+function storedGuard(guard: { maxRatio?: number }): MergeFanOutGuard {
+  if (guard.maxRatio === undefined) return {};
+  return { maxRatio: guard.maxRatio };
+}
+
 function checkDuplicateKeys(keys: readonly MergeJoinKey[], issues: DraftIssue[]): void {
   const seen = new Set<string>();
   for (const key of keys) {
@@ -468,6 +490,7 @@ export function prepareMerge(input: unknown, schemas?: MergeSchemaPair): Prepare
   const filters = draft.filters ?? [];
   const dedupe = draft.dedupe ?? "all";
   const keyCoercion = draft.keyCoercion ?? "strict";
+  const guard = draft.guard ? storedGuard(draft.guard) : undefined;
   const issues: DraftIssue[] = [];
   checkFilters(filters, issues);
   checkOutputNames(draft.columns, issues);
@@ -485,6 +508,7 @@ export function prepareMerge(input: unknown, schemas?: MergeSchemaPair): Prepare
     filters,
     dedupe,
     keyCoercion,
+    ...(guard ? { guard } : {}),
   };
 
   if (!schemas) {

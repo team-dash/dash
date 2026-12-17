@@ -27,6 +27,8 @@ The body is JSON:
 
 `spec.joinType` is `inner`, `left`, or `full`. `spec.keys` has 1 to 8 pairs. Each pair has `left` and `right`. `spec.columns` has 1 to 64 entries. Each entry has `output`, `source` (`a` or `b`), `column`, and an optional `coerce`. `spec.filters` has 0 to 32 filters. `spec.dedupe` is `all`, `first`, or `last`. `spec.keyCoercion` is `strict`, `string`, or `number`.
 
+`spec.guard` is optional. `spec.guard.maxRatio` is the largest fan-out ratio. The default is 1.5. A ratio above that limit blocks `run_merge` until the user agrees. A many-to-many key also blocks the save.
+
 The schema names must match `spec.columns` in order. `spec.outputSchema`, when present, must match `schema`.
 
 A column name starts with a letter or `_`. Then it uses letters, digits, `_`, or `-`.

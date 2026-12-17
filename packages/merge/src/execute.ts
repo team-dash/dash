@@ -1,5 +1,6 @@
-import type { AdapterQuery, DataAdapter } from "@dash/core";
+import type { AdapterQuery, DataAdapter, MergeQuality } from "@dash/core";
 import { MergeExecutionError } from "./errors.ts";
+import { createQualityCollector, rowHasEmptyKey, type QualityCollector } from "./quality.ts";
 import {
   type MergeSchemaPair,
   type MergeSpec,
@@ -36,6 +37,11 @@ export interface MergeResult {
   schema: MergeSpec["outputSchema"];
   rows: Record<string, unknown>[];
   rowCount: number;
+  /** True when the row count reached the output cap for this run. */
+  truncated: boolean;
+  /** The output cap for this run. */
+  outputLimit: number;
+  quality: MergeQuality;
 }
 
 export interface MergeStream {
@@ -133,13 +139,18 @@ async function readAll(
   return rows;
 }
 
-function indexRight(rows: readonly Record<string, unknown>[], prepared: PreparedMerge): RightIndex {
+function indexRight(
+  rows: readonly Record<string, unknown>[],
+  prepared: PreparedMerge,
+  collector: QualityCollector,
+): RightIndex {
   const groups = new Map<string, Record<string, unknown>[]>();
   const nullRows: Record<string, unknown>[] = [];
   const columns = prepared.keys.map((key) => key.right);
   const families = prepared.keys.map((key) => key.rightFamily);
   for (const row of rows) {
     const key = mergeJoinKey(row, columns, prepared.spec.keyCoercion, families, "Source B");
+    collector.observeRight(key, rowHasEmptyKey(row, columns));
     if (key === null) {
       nullRows.push(row);
       continue;
@@ -176,6 +187,7 @@ async function* joinRows(
   adapters: MergeAdapters,
   options: ResolvedOptions,
   index: RightIndex,
+  collector: QualityCollector,
 ): AsyncGenerator<Record<string, unknown>> {
   const spec = prepared.spec;
   const leftColumns = prepared.keys.map((key) => key.left);
@@ -194,7 +206,9 @@ async function* joinRows(
   for await (const page of readPages(adapters.a, sourceQuery(spec, "a"), options, "A")) {
     for (const row of page) {
       const key = mergeJoinKey(row, leftColumns, spec.keyCoercion, leftFamilies, "Source A");
-      if (key === null || !index.groups.has(key)) {
+      const matchedKey = key !== null && index.groups.has(key);
+      collector.observeLeft(key, rowHasEmptyKey(row, leftColumns), matchedKey);
+      if (!matchedKey) {
         if (spec.joinType !== "inner") yield emit(project(spec, row, null));
         continue;
       }
@@ -222,14 +236,15 @@ async function openMerge(
   input: MergeSpecInput,
   adapters: MergeAdapters,
   options: MergeExecuteOptions | undefined,
-): Promise<{ prepared: PreparedMerge; options: ResolvedOptions; index: RightIndex }> {
+): Promise<{ prepared: PreparedMerge; options: ResolvedOptions; index: RightIndex; collector: QualityCollector }> {
   const resolved = resolveOptions(options);
   const [schemaA, schemaB] = await Promise.all([adapters.a.introspectSchema(), adapters.b.introspectSchema()]);
   const schemas: MergeSchemaPair = { a: schemaA, b: schemaB };
   const prepared = prepareMerge(input, schemas);
+  const collector = createQualityCollector();
   // The right source is the build side. Adapters do not share one sort order.
   const rightRows = await readAll(adapters.b, sourceQuery(prepared.spec, "b"), resolved, "B");
-  return { prepared, options: resolved, index: indexRight(rightRows, prepared) };
+  return { prepared, options: resolved, index: indexRight(rightRows, prepared, collector), collector };
 }
 
 /**
@@ -257,10 +272,17 @@ export async function executeMerge(
 ): Promise<MergeResult> {
   const opened = await openMerge(spec, adapters, options);
   const rows: Record<string, unknown>[] = [];
-  for await (const row of joinRows(opened.prepared, adapters, opened.options, opened.index)) {
+  for await (const row of joinRows(opened.prepared, adapters, opened.options, opened.index, opened.collector)) {
     rows.push(row);
   }
-  return { schema: nullableFromRows(opened.prepared.spec.outputSchema, rows), rows, rowCount: rows.length };
+  return {
+    schema: nullableFromRows(opened.prepared.spec.outputSchema, rows),
+    rows,
+    rowCount: rows.length,
+    truncated: rows.length >= opened.options.maxOutputRows,
+    outputLimit: opened.options.maxOutputRows,
+    quality: opened.collector.finish(rows.length, opened.prepared.spec),
+  };
 }
 
 /**
@@ -275,6 +297,6 @@ export async function streamMerge(
   const opened = await openMerge(spec, adapters, options);
   return {
     schema: opened.prepared.spec.outputSchema,
-    rows: joinRows(opened.prepared, adapters, opened.options, opened.index),
+    rows: joinRows(opened.prepared, adapters, opened.options, opened.index, opened.collector),
   };
 }
