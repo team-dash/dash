@@ -575,6 +575,36 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@clickhouse/client':
+        specifier: 1.25.0
+        version: 1.25.0
+      '@dash/adapter-clickhouse':
+        specifier: workspace:*
+        version: link:../clickhouse-adapter
+      '@dash/adapter-mongodb':
+        specifier: workspace:*
+        version: link:../mongodb-adapter
+      '@dash/adapter-mysql':
+        specifier: workspace:*
+        version: link:../mysql-adapter
+      '@dash/adapter-postgres':
+        specifier: workspace:*
+        version: link:../postgres-adapter
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+      '@types/pg':
+        specifier: ^8.15.6
+        version: 8.23.1
+      mongodb:
+        specifier: 7.9.1
+        version: 7.9.1
+      mysql2:
+        specifier: 3.24.6
+        version: 3.24.6(@types/node@24.19.4)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -5689,7 +5719,7 @@ snapshots:
 
   '@types/node-fetch@2.6.13':
     dependencies:
-      '@types/node': 18.19.130
+      '@types/node': 24.19.4
       form-data: 4.0.6
 
   '@types/node@18.19.130':

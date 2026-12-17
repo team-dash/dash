@@ -13,7 +13,16 @@ The MCP tools that call this package are in a separate change. The contract is [
 ## Tests
 
 ```bash
+pnpm test:services:start
 pnpm --filter @dash/merge test
 ```
 
-Tests use in-memory postgres and mongodb adapters. They do not call a model.
+Unit tests use in-memory adapters. They do not call a model.
+
+`src/cross-dialect.integration.test.ts` joins real adapters. The pairs are Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. The file creates the database `merge_cross` on each cluster and drops it at the end. It does not change the fixture tables in `dash`.
+
+The tests check inner, left, and full joins. They also check null keys, duplicate keys, decimals, dates, and key text. Case and spaces stay in the key.
+
+Three strict joins do not match equal values. ClickHouse `Int32`, `Nullable(String)`, and `DateTime64` stay outside the type families. The key then keeps the runtime name. The tests record that result.
+
+Strict mode rejects a Postgres or MySQL decimal key. The driver returns text, and the schema type is number. `keyCoercion` `number` or `string` joins those values. Equal decimal text matches with `string`. A number matches with `number`.
