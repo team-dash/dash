@@ -228,6 +228,12 @@ describe("merge service wiring", () => {
     });
     const dataset = await getDataset(owner, saved.datasetId);
     expect(dataset?.provenance.prompt).toBe(PROMPT);
+    expect(dataset?.quality).toMatchObject({
+      fanOut: 0.5,
+      left: { matchPercent: 50, unmatchedRows: 1, nullKeys: 0, duplicateKeys: 0 },
+      right: { matchPercent: 100, unmatchedRows: 0, nullKeys: 0 },
+      guard: { blocked: false, manyToMany: false },
+    });
     expect(dataset?.provenance.spec).toMatchObject({
       joinType: "inner",
       keys: [{ left: "email", right: "email" }],

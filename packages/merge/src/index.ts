@@ -8,6 +8,7 @@ export {
   executeMerge,
   streamMerge,
 } from "./execute.ts";
+export { DEFAULT_FAN_OUT_RATIO, MAX_FAN_OUT_RATIO } from "./quality.ts";
 export type { MergeAdapters, MergeExecuteOptions, MergeResult, MergeStream } from "./execute.ts";
 
 export {

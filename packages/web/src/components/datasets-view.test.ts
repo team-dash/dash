@@ -1,4 +1,4 @@
-import type { DatasetPage, DatasetRecord, PublicUser } from "@dash/core";
+import type { DatasetPage, DatasetRecord, MergeQuality, PublicUser } from "@dash/core";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -92,6 +92,46 @@ const members: PublicUser[] = [
   { id: "cy", name: "Cy", email: "cy@example.com", role: "member", createdAt: "2026-01-01T00:00:00.000Z" },
 ];
 
+function blockedQuality(): MergeQuality {
+  const side = {
+    rows: 6,
+    matchedRows: 3,
+    matchPercent: 50 as number | null,
+    unmatchedRows: 1,
+    unmatchedKeys: ["k9"],
+    distinctKeys: 5,
+    duplicateKeys: 2,
+    nullKeys: 3,
+    emptyKeys: 4,
+  };
+  return {
+    left: side,
+    right: {
+      ...side,
+      rows: 1,
+      matchedRows: 1,
+      matchPercent: 100,
+      unmatchedRows: 0,
+      unmatchedKeys: [],
+      distinctKeys: 1,
+      duplicateKeys: 0,
+      nullKeys: 0,
+      emptyKeys: 1,
+    },
+    fanOut: 2,
+    maxMatchesPerKey: 4,
+    outputRows: 12,
+    leftRows: 6,
+    guard: {
+      blocked: true,
+      maxRatio: 1.5,
+      fanOut: 2,
+      manyToMany: false,
+      reasons: ["The fan-out ratio is 2. The limit is 1.5."],
+    },
+  };
+}
+
 function page(patch: Partial<DatasetPage> = {}): DatasetPage {
   return {
     schema: dataset().schema,
@@ -181,6 +221,25 @@ describe("Dataset details", () => {
     expect(markup).toContain("Source A");
     expect(markup).toContain("Source B");
     expect(detail({ preview: { status: "loading" } })).not.toContain(">partial<");
+  });
+
+  it("shows merge quality next to the preview when the dataset has it", () => {
+    const plain = detail({ preview: { status: "loading" } });
+    expect(plain).not.toContain("Merge quality");
+    const markup = detail({
+      dataset: dataset({ quality: blockedQuality() }),
+      preview: { status: "ready", page: page() },
+    });
+    expect(markup).toContain('aria-label="Merge quality"');
+    expect(markup).toContain("A 50% · B 100%");
+    expect(markup).toContain("A 1 · B 0");
+    expect(markup).toContain("A 2 · B 0");
+    expect(markup).toContain("A 3 · B 0");
+    expect(markup).toContain("A 4 · B 1");
+    expect(markup).toContain("A 5 keys, 6 rows · B 1 key, 1 row");
+    expect(markup).toContain("k9");
+    expect(markup).toContain("The fan-out ratio is 2. The limit is 1.5.");
+    expect(markup).not.toContain("Save waits until you agree.");
   });
 
   it("hides the schema until the person opens it", () => {

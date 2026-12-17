@@ -6,6 +6,8 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- A merge preview returns quality facts. The facts are match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio. The Datasets page shows the same facts.
+- `guard.maxRatio` sets the fan-out limit. The default is 1.5. A ratio above the limit, or a many-to-many key, blocks the save until the user agrees. The 100000 row cap stays.
 - Dataset export writes a DynamoDB table and a Databricks table. DynamoDB stores one item for each row. The key is `dash_key`. Databricks sends SQL through the Statement Execution API. Replace deletes rows only after confirmReplace is true. DynamoDB tests use DynamoDB Local. The Databricks live test runs only when the workspace variables are set.
 - Dataset export can write Elasticsearch, OpenSearch, and Couchbase. Search export stores one index for each dataset. Couchbase stores one collection. See [Data adapters](docs/data-adapters.md).
 - Dataset export can write IBM Db2 and SAP HANA. Each writer quotes the table name and the column names. The adapter reads those names. See [Data adapters](docs/data-adapters.md).
@@ -36,6 +38,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- `run_merge` sets `truncated` from the output cap of that merge. Before this change, a result of 1000 rows or more was marked truncated.
 - A Snowflake select gives each requested column a quoted alias. The result uses the spelling from the query, so a chart can read the Fernway column names.
 - The Snowflake connection test keeps the session on the host that issued the token. A redirect to another Snowflake host sends the session token again. Before this change, the next request lost the token and Snowflake rejected the session.
 - A locator account sends only the account label in the login request. The host keeps the region. An organization account keeps the full name.

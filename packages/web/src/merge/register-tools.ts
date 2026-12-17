@@ -48,6 +48,12 @@ const mergeSpecSchema = z.object({
     .enum(KEY_COERCIONS)
     .optional()
     .describe("strict, string, or number. Use string or number when the key types differ."),
+  guard: z
+    .object({
+      maxRatio: z.number().positive().max(10_000).optional().describe("The largest fan-out ratio. The default is 1.5."),
+    })
+    .optional()
+    .describe("Optional fan-out limit. Omit it to use 1.5."),
 });
 
 function textResult(value: unknown) {
@@ -120,10 +126,12 @@ export function registerMergeTools(
     {
       description: [
         "Validate a MergeSpec that you wrote.",
-        "Dash returns a plain-language summary and a preview.",
+        "Dash returns a plain-language summary, a preview, and quality.",
+        "Quality has match percent, unmatched rows, duplicate keys, null keys, and the fan-out ratio.",
         "Send prompt when the user gave you the request text. Dash stores that text with the dataset.",
-        "Show the summary and the preview to the user.",
+        "Show the summary, the preview, and the quality to the user.",
         "Do not call run_merge until the user confirms the preview.",
+        "When quality.guard.blocked is true, ask the user before you save.",
         "joinType is inner, left, or full.",
         "keys has left and right column names.",
         "columns has output, source (a or b), and column.",
@@ -151,12 +159,18 @@ export function registerMergeTools(
         "Dash refuses the call when confirmed is not true.",
         "Dash does not replace a dataset that already has the same name.",
         "Ask the user, then set overwrite to true only after the user agrees.",
-        "The response has datasetId and datasetUrl. Give the link to the user.",
+        "Dash does not save a merge when the fan-out guard blocks it.",
+        "Set acknowledgeGuard to true only after the user agrees.",
+        "The response has datasetId, datasetUrl, and quality. Give the link to the user.",
       ].join(" "),
       inputSchema: z.object({
         proposalId: z.string(),
         confirmed: z.boolean().describe("True only after the user confirms the preview."),
         overwrite: z.boolean().optional().describe("True only after the user agrees to replace a dataset with the same name."),
+        acknowledgeGuard: z
+          .boolean()
+          .optional()
+          .describe("True only after the user agrees to a fan-out warning."),
       }),
     },
     async (input) => reply(await tools.runMerge(input)),
