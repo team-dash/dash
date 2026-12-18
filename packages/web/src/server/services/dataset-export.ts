@@ -20,7 +20,7 @@ import {
 } from "@dash/export";
 import { exportSupport } from "@dash/export/support";
 import { QueryValidationError } from "@dash/core";
-import { getDataSource, getDataSourceConfig } from "./data-sources.ts";
+import { getDataSource, getDataSourceConfig, type DataSourceAccess } from "./data-sources.ts";
 import { getDataset, readDatasetRows, type DatasetViewer } from "./datasets.ts";
 
 export type { ExportReport };
@@ -33,6 +33,7 @@ export interface TabularDataset {
 
 export interface ExportCall {
   dataset: TabularDataset;
+  access: DataSourceAccess;
   preference: ExportPreference | null;
   dataSourceId?: string;
   targetName?: string;
@@ -88,7 +89,7 @@ export async function exportTabularDataset(input: ExportCall): Promise<ExportRep
     });
   }
 
-  const source = await getDataSource(plan.dataSourceId);
+  const source = await getDataSource(input.access, plan.dataSourceId);
   const destination = source
     ? { dataSourceId: source.id, provider: source.kind, name: source.name }
     : null;
@@ -126,7 +127,7 @@ export async function exportTabularDataset(input: ExportCall): Promise<ExportRep
     });
   }
 
-  const config = await getDataSourceConfig(plan.dataSourceId);
+  const config = await getDataSourceConfig(input.access, plan.dataSourceId);
   if (!config) {
     return report({
       ok: false,
@@ -177,7 +178,7 @@ export async function exportTabularDataset(input: ExportCall): Promise<ExportRep
 
 /** Load one saved dataset that the viewer can see, and export its stored rows. */
 export async function exportWorkspaceDataset(
-  input: Omit<ExportCall, "dataset"> & { viewer: DatasetViewer; datasetId: string },
+  input: Omit<ExportCall, "dataset" | "access"> & { viewer: DatasetViewer; datasetId: string; access?: DataSourceAccess },
 ): Promise<ExportReport> {
   const dataset = await getDataset(input.viewer, input.datasetId);
   const rows = dataset ? await readDatasetRows(input.viewer, dataset.id) : undefined;
@@ -192,6 +193,7 @@ export async function exportWorkspaceDataset(
     });
   }
   return exportTabularDataset({
+    access: input.access ?? { workspaceId: input.viewer.workspaceId, includeUnowned: false },
     dataset: datasetFromMerge(dataset.name, {
       schema: dataset.schema,
       rows,

@@ -142,6 +142,11 @@ export interface DataSourceDoc {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The workspace that owns this source.
+   * Older documents omit it. Dash then uses the creator personal workspace.
+   */
+  workspaceId?: string;
 }
 
 /** A merged dataset. The rows live in `dataset_rows`. */

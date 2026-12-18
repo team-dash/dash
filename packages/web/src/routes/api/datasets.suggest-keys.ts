@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
+import { dataSourceAccess } from "~/server/services/data-sources";
 import { suggestBuiltKeys } from "~/server/services/dataset-build";
 import { DatasetError } from "~/server/services/datasets";
 
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/api/datasets/suggest-keys")({
         const body = await readJson(request);
         const record = body && typeof body === "object" && !Array.isArray(body) ? (body as { left?: { dataSourceId?: string; resource?: string }; right?: { dataSourceId?: string; resource?: string } }) : {};
         try {
-          return json(await suggestBuiltKeys(record.left, record.right));
+          return json(await suggestBuiltKeys(dataSourceAccess(auth), record.left, record.right));
         } catch (cause) {
           return failure(cause);
         }

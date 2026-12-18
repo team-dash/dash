@@ -226,7 +226,7 @@ describe("organization workspaces", () => {
     expect((await call(DashboardIndex, "GET", adminSession, { workspaceId: id })).status).toBe(404);
   });
 
-  it("isolates all dashboard operations and preserves organization data sources", async () => {
+  it("isolates dashboards and data sources by workspace", async () => {
     const id = await shared();
     const personal = await ensurePersonalWorkspace(admin.id);
     const response = await call(DashboardIndex, "POST", adminSession, {
@@ -271,14 +271,17 @@ describe("organization workspaces", () => {
     expect(
       (
         await call(DataSources, "POST", adminSession, {
+          workspaceId: id,
           body: { name: "Warehouse", config: { kind: "mongodb", connectionString: uniqueAppMongoUri() } },
         })
       ).status,
     ).toBe(201);
-    const sources = await call(DataSources, "GET", memberSession).then((r) => r.json());
+    const sources = await call(DataSources, "GET", memberSession, { workspaceId: id }).then((r) => r.json());
     expect(sources.dataSources.map((source: { name: string }) => source.name)).toEqual([
       "Warehouse",
     ]);
+    const personalSources = await call(DataSources, "GET", memberSession).then((r) => r.json());
+    expect(personalSources.dataSources).toEqual([]);
     expect(
       (
         await call(DataSources, "POST", memberSession, {
