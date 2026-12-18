@@ -434,6 +434,28 @@ export async function datasetRows(): Promise<Collection<DatasetRowChunkDoc>> {
   return (await getDb()).collection<DatasetRowChunkDoc>("dataset_rows");
 }
 
+/** One deployment record. Operators change it. Workspace roles do not. */
+export interface RefreshControlDoc {
+  _id: "global";
+  revision: number;
+  switches: {
+    webhookIntake: boolean;
+    scheduling: boolean;
+    admission: boolean;
+    claims: boolean;
+    publication: boolean;
+    cancelActive: boolean;
+  };
+  disabledDatasetIds: string[];
+  actorId: string;
+  reason: string;
+  changedAt: string;
+}
+
+export async function refreshControls(): Promise<Collection<RefreshControlDoc>> {
+  return (await getDb()).collection<RefreshControlDoc>("refresh_control");
+}
+
 export interface WorkspaceDoc {
   _id: string;
   name: string;
