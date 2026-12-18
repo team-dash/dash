@@ -266,6 +266,30 @@ describe("columnTypeFamily", () => {
     expect(columnTypeFamily("timestamp with time zone")).toBe("date");
     expect(columnTypeFamily("boolean")).toBe("boolean");
     expect(columnTypeFamily("object")).toBe("unknown");
+    expect(columnTypeFamily("Int8")).toBe("number");
+    expect(columnTypeFamily("Int16")).toBe("number");
+    expect(columnTypeFamily("Int32")).toBe("number");
+    expect(columnTypeFamily("Int64")).toBe("number");
+    expect(columnTypeFamily("UInt8")).toBe("number");
+    expect(columnTypeFamily("UInt32")).toBe("number");
+    expect(columnTypeFamily("UInt64")).toBe("number");
+    expect(columnTypeFamily("Float32")).toBe("number");
+    expect(columnTypeFamily("Float64")).toBe("number");
+    expect(columnTypeFamily("Decimal(12, 2)")).toBe("number");
+    expect(columnTypeFamily("Decimal128(4)")).toBe("number");
+    expect(columnTypeFamily("Date")).toBe("date");
+    expect(columnTypeFamily("Date32")).toBe("date");
+    expect(columnTypeFamily("DateTime")).toBe("date");
+    expect(columnTypeFamily("DateTime('UTC')")).toBe("date");
+    expect(columnTypeFamily("DateTime64(3, 'UTC')")).toBe("date");
+  });
+
+  it("unwraps Nullable and LowCardinality before it maps the family", () => {
+    expect(columnTypeFamily("Nullable(String)")).toBe("string");
+    expect(columnTypeFamily("LowCardinality(String)")).toBe("string");
+    expect(columnTypeFamily("LowCardinality(Nullable(Int32))")).toBe("number");
+    expect(columnTypeFamily("Nullable(DateTime64(3, 'UTC'))")).toBe("date");
+    expect(columnTypeFamily("Nullable(Decimal(12, 2))")).toBe("number");
   });
 });
 

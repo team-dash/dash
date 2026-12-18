@@ -56,6 +56,8 @@ The MCP tools are a separate change. That change owns `describe_sources`, `propo
 - The engine loads the right source in batches, then indexes it. The engine streams the left source in batches. Adapters do not share one sort order, so the engine uses a hash join.
 - A null key does not match a null key.
 - `strict` compares values in the schema type family. A value from another family throws `MergeExecutionError`. An unknown family keeps the runtime type, so the text `1` does not match the number `1`.
+- A number family also accepts numeric text. The engine compares a decimal string, so `10.50` matches `10.5`. A large value does not pass through a binary float.
+- ClickHouse integer, float, decimal, and date names map to those families. `Nullable` and `LowCardinality` expose the inner type.
 - `string` compares the text form. The number `1` matches the text `1`. The text `1.0` does not match the number `1`.
 - `number` compares the numeric value. The text `1.0` matches the number `1`.
 - A date key accepts a `Date` or date text. A coerced date is a UTC ISO string.

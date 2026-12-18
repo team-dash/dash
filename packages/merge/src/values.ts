@@ -18,6 +18,38 @@ function canonicalNumber(value: number | bigint, label: string): string {
   return String(value);
 }
 
+/**
+ * One decimal spelling for a number key.
+ * `10.50` and `10.5` match. The text does not pass through a binary float.
+ */
+function canonicalDecimalText(text: string): string | null {
+  const match = /^(-?)(0|[1-9]\d*)(?:\.(\d+))?$/.exec(text.trim());
+  if (!match) return null;
+  const negative = match[1] === "-";
+  const whole = match[2] ?? "0";
+  const fraction = (match[3] ?? "").replace(/0+$/, "");
+  if (whole === "0" && fraction === "") return "0";
+  const body = fraction.length === 0 ? whole : `${whole}.${fraction}`;
+  return negative ? `-${body}` : body;
+}
+
+function strictNumberKey(value: unknown, label: string): string {
+  if (typeof value === "bigint") return value.toString();
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new MergeExecutionError(`${label} is not a finite number.`);
+    }
+    return canonicalDecimalText(String(value)) ?? String(value);
+  }
+  if (typeof value === "string") {
+    const text = canonicalDecimalText(value);
+    if (text !== null) return text;
+  }
+  throw new MergeExecutionError(
+    `${label} has type ${runtimeFamily(value)}. The schema type is number. Set keyCoercion to string or number.`,
+  );
+}
+
 function canonicalDate(value: unknown, label: string): string {
   assertScalar(value, label);
   const date = value instanceof Date ? value : typeof value === "string" || typeof value === "number" ? new Date(value) : null;
@@ -121,6 +153,8 @@ function keyPart(value: unknown, coercion: KeyCoercion, family: MergeTypeFamily,
   if (coercion === "number") return String(parseMergeNumber(value, label));
   // A date column may arrive as a Date or as text. Compare one UTC form.
   if (family === "date") return canonicalDate(value, label);
+  // A number column may arrive as a number or as decimal text from the driver.
+  if (family === "number") return strictNumberKey(value, label);
   const runtime = runtimeFamily(value);
   if (family !== "unknown" && runtime !== family) {
     throw new MergeExecutionError(

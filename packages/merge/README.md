@@ -30,6 +30,6 @@ Unit tests use in-memory adapters. They do not call a model.
 
 The tests check inner, left, and full joins. They also check null keys, duplicate keys, decimals, dates, and key text. Case and spaces stay in the key.
 
-Three strict joins do not match equal values. ClickHouse `Int32`, `Nullable(String)`, and `DateTime64` stay outside the type families. The key then keeps the runtime name. The tests record that result.
+A strict number key accepts decimal text. The text `10.50` matches `10.5`. The comparison keeps a decimal string, so a large value stays exact. String coercion still keeps the original text.
 
-Strict mode rejects a Postgres or MySQL decimal key. The driver returns text, and the schema type is number. `keyCoercion` `number` or `string` joins those values. Equal decimal text matches with `string`. A number matches with `number`.
+ClickHouse `Int32`, `UInt64`, `Float64`, `Decimal`, `Date`, `DateTime`, and `DateTime64` map to a type family. `Nullable` and `LowCardinality` expose the inner type.
