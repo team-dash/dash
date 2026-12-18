@@ -32,7 +32,8 @@ function payload(specPatch: Record<string, unknown> = {}) {
 describe("merge spec fan-out guard", () => {
   it("keeps a fan-out limit on an imported spec", () => {
     const parsed = parseMergedDatasetInput(payload({ guard: { maxRatio: 2 } }));
-    expect(parsed.spec?.guard).toEqual({ maxRatio: 2 });
+    const spec = parsed.spec;
+    expect(spec && "guard" in spec ? spec.guard : undefined).toEqual({ maxRatio: 2 });
   });
 
   it("rejects a fan-out limit that is not positive", () => {

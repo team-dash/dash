@@ -169,6 +169,62 @@ describe("merged dataset import", () => {
     ]);
   });
 
+  it("stores a version 2 plan and still reads it", async () => {
+    const sales = await createDataSource({
+      name: "Sales",
+      description: "Deals",
+      config: { kind: "mysql", host: "127.0.0.1", database: "sales", user: "analyst" },
+      createdBy: admin.id,
+    });
+    const schema = [
+      { name: "_source", type: "string", nullable: false },
+      { name: "account_id", type: "text", nullable: false },
+    ];
+    const summary = await importMergedDataset({
+      workspaceId,
+      createdBy: admin.id,
+      origin: "https://dash.example.com",
+      payload: {
+        name: "Three sources",
+        spec: {
+          version: 2,
+          sources: [
+            { alias: "finance", dataSourceId: left.id, resource: "mart_revenue" },
+            { alias: "support", dataSourceId: right.id, resource: "tickets" },
+            { alias: "sales", dataSourceId: sales.id, resource: "deals" },
+          ],
+          steps: [
+            {
+              op: "union",
+              inputs: ["finance", "support", "sales"],
+              provenance: "_source",
+              dedupe: "all",
+              mapping: [
+                {
+                  output: "account_id",
+                  from: [
+                    { input: "finance", column: "account_id" },
+                    { input: "support", column: "account_id" },
+                    { input: "sales", column: "account_id" },
+                  ],
+                },
+              ],
+            },
+          ],
+          outputSchema: schema,
+        },
+        schema,
+        rows: [{ _source: "finance", account_id: "a1" }],
+      },
+    });
+    const dataset = await getDataset(me, summary.id);
+    expect(dataset?.provenance.sources.map((source) => source.role)).toEqual(["finance", "support", "sales"]);
+    expect(dataset?.provenance.spec).toMatchObject({ version: 2, steps: [{ op: "union" }] });
+    expect(dataset?.schema).toEqual(schema);
+    const page = await readDatasetPage(me, summary.id, 0, 50);
+    expect(page?.rows).toEqual([{ _source: "finance", account_id: "a1" }]);
+  });
+
   it("records a prompt and a spec only when the model sends them", async () => {
     const { prompt: _prompt, spec: _spec, ...payload } = input(left.id, right.id);
     void _prompt;
@@ -411,7 +467,7 @@ describe("merged dataset import", () => {
       dataset: DatasetRecord;
     }).dataset;
     expect(dataset.provenance.prompt).toContain("account id");
-    expect(dataset.provenance.spec?.joinType).toBe("inner");
+    expect(dataset.provenance.spec && "joinType" in dataset.provenance.spec ? dataset.provenance.spec.joinType : undefined).toBe("inner");
     expect(dataset.provenance.sources).toHaveLength(2);
 
     const list = await call(DatasetIndex, "GET", viewerSession, { workspaceId: shared.id });

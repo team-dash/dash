@@ -86,6 +86,7 @@ The guard also blocks a save when one key has many rows on both sides. `dedupe` 
 
 ## Consequences
 
+- A version 2 plan can stack rows or join three or more sources. See [ADR 0027](docs/adr/0027-merge-union-and-plans.md). A two-source spec stays valid.
 - The Datasets tab can call `executeMerge` or `streamMerge` and store `schema` and `rows`.
 - Export can read that schema and those rows.
 - The MCP tools call `validateMergeSpec`, `executeMerge`, and `mergeToolError`. They pass `MERGE_SPEC_JSON_SCHEMA` to the model.

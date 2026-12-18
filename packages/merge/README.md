@@ -1,9 +1,13 @@
 # @dash/merge
 
-This package merges two Dash data sources.
+This package merges Dash data sources.
 
 - `validateMergeSpec` checks a `MergeSpec`.
-- `MERGE_SPEC_JSON_SCHEMA` is the JSON Schema for that spec.
+- A spec with `sourceA` and `sourceB` is a two-source join. That shape stays valid.
+- Set `version` to 2 to name sources and run join or union steps in order.
+- A union stacks rows. Columns align by name, or you set `mapping`. The provenance column is `_source` unless you rename it or set it to false.
+- Each join step reports quality and uses the fan-out guard. `quality.steps` lists every step.
+- `MERGE_SPEC_JSON_SCHEMA` is the JSON Schema for a two-source spec or a version 2 plan.
 - `mergeToolError` turns a thrown error into `code`, `message`, and `issues`.
 - `executeMerge` returns rows, a schema, quality facts, and a truncated flag.
 - Quality has match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio.
@@ -11,7 +15,7 @@ This package merges two Dash data sources.
 - `truncated` is true when the output row count reaches the output cap. The default cap is 100000.
 - `streamMerge` returns the same schema and a row stream.
 
-The MCP tools that call this package are in a separate change. The contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md).
+The MCP tools that call this package are in a separate change. The two-source contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md). Unions and plans are [ADR 0027](../../docs/adr/0027-merge-union-and-plans.md).
 
 ## Tests
 

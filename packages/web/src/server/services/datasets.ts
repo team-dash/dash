@@ -7,8 +7,11 @@ import {
   JOIN_TYPES,
   KEY_COERCIONS,
   MAX_DATASET_PEOPLE,
+  DEFAULT_PROVENANCE_COLUMN,
   MAX_MERGE_FILTERS,
   MAX_MERGE_KEYS,
+  MAX_MERGE_SOURCES,
+  MAX_MERGE_STEPS,
   MAX_MERGED_CELL_TEXT,
   MAX_MERGED_DATASET_COLUMNS,
   MAX_MERGED_DATASET_ROWS,
@@ -26,11 +29,19 @@ import {
   type MergeColumn,
   type MergeFilter,
   type MergeFanOutGuard,
+  isMergePlan,
   type MergeJoinKey,
+  type MergeJoinStep,
   type MergeOutputColumn,
+  type MergePlan,
+  type MergePlanColumn,
+  type MergePlanFilter,
+  type MergePlanSource,
   type MergeQuality,
   type MergeSourceRef,
   type MergeSpec,
+  type MergeStep,
+  type MergeUnionStep,
   type ValueCoercion,
 } from "@dash/core";
 import type { Filter } from "mongodb";
@@ -272,8 +283,194 @@ function sameSchema(left: MergeOutputColumn, right: unknown): boolean {
   return column.name === left.name && column.type === left.type && column.nullable === left.nullable;
 }
 
-function parseSpec(value: unknown, schema: readonly MergeOutputColumn[]): MergeSpec {
+const PLAN_FIELDS = new Set(["version", "sources", "steps", "outputSchema"]);
+const PLAN_SOURCE_FIELDS = new Set(["alias", "dataSourceId", "resource"]);
+const JOIN_STEP_FIELDS = new Set([
+  "op",
+  "as",
+  "left",
+  "right",
+  "joinType",
+  "keys",
+  "columns",
+  "filters",
+  "dedupe",
+  "keyCoercion",
+  "guard",
+]);
+const UNION_STEP_FIELDS = new Set(["op", "as", "inputs", "mapping", "provenance", "dedupe"]);
+
+function knownFields(record: Record<string, unknown>, allowed: ReadonlySet<string>, message: string): void {
+  for (const key of Object.keys(record)) {
+    if (!allowed.has(key)) fail("invalid_spec", message);
+  }
+}
+
+function parsePlanSource(value: unknown, index: number): MergePlanSource {
+  const source = asRecord(value, "A source is not an object.", "invalid_spec");
+  knownFields(source, PLAN_SOURCE_FIELDS, "A source has an unknown field.");
+  const ref = parseSourceRef(
+    { dataSourceId: source.dataSourceId, resource: source.resource },
+    `Source ${index + 1}`,
+  );
+  return { alias: identifier(source.alias, "A source alias"), ...ref };
+}
+
+function parsePlanColumns(value: unknown): MergePlanColumn[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_MERGED_DATASET_COLUMNS) {
+    fail("invalid_spec", "The column list is empty or too long.");
+  }
+  const seen = new Set<string>();
+  return value.map((item) => {
+    const column = asRecord(item, "A column map is not an object.", "invalid_spec");
+    knownFields(column, new Set(["output", "from", "column", "coerce"]), "A column map has an unknown field.");
+    const output = identifier(column.output, "An output name");
+    if (seen.has(output.toLowerCase())) fail("invalid_spec", "An output name is repeated.");
+    seen.add(output.toLowerCase());
+    const parsed: MergePlanColumn = {
+      output,
+      from: identifier(column.from, "A column source"),
+      column: identifier(column.column, "A source column"),
+    };
+    if (column.coerce !== undefined) {
+      parsed.coerce = oneOf(column.coerce, VALUE_COERCIONS, "A coerce value is not valid.");
+    }
+    return parsed;
+  });
+}
+
+function parsePlanFilters(value: unknown): MergePlanFilter[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_MERGE_FILTERS) fail("invalid_spec", "The filter list is too long.");
+  return value.map((item) => {
+    const filter = asRecord(item, "A filter is not an object.", "invalid_spec");
+    knownFields(filter, new Set(["from", "column", "op", "value"]), "A filter has an unknown field.");
+    const op = oneOf<FilterOperator>(filter.op, FILTER_OPERATORS, "A filter operator is not supported.");
+    filterValue(op, filter.value);
+    return {
+      from: identifier(filter.from, "A filter source"),
+      column: identifier(filter.column, "A filter column"),
+      op,
+      value: filter.value,
+    };
+  });
+}
+
+function parseUnionMapping(value: unknown): NonNullable<MergeUnionStep["mapping"]> {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_MERGED_DATASET_COLUMNS) {
+    fail("invalid_spec", "The column map is empty or too long.");
+  }
+  const seen = new Set<string>();
+  return value.map((item) => {
+    const column = asRecord(item, "A column map is not an object.", "invalid_spec");
+    knownFields(column, new Set(["output", "from", "coerce"]), "A column map has an unknown field.");
+    const output = identifier(column.output, "An output name");
+    if (seen.has(output.toLowerCase())) fail("invalid_spec", "An output name is repeated.");
+    seen.add(output.toLowerCase());
+    if (!Array.isArray(column.from) || column.from.length < 1) fail("invalid_spec", "A mapped column needs a source column.");
+    const from = column.from.map((binding) => {
+      const row = asRecord(binding, "A column binding is not an object.", "invalid_spec");
+      knownFields(row, new Set(["input", "column"]), "A column binding has an unknown field.");
+      return { input: identifier(row.input, "A mapping input"), column: identifier(row.column, "A source column") };
+    });
+    return {
+      output,
+      from,
+      ...(column.coerce === undefined ? {} : { coerce: oneOf(column.coerce, VALUE_COERCIONS, "A coerce value is not valid.") }),
+    };
+  });
+}
+
+function parseJoinStep(step: Record<string, unknown>): MergeJoinStep {
+  knownFields(step, JOIN_STEP_FIELDS, "A join step has an unknown field.");
+  const dedupe = step.dedupe === undefined ? "all" : oneOf(step.dedupe, DEDUPE_RULES, "The dedupe rule is not valid.");
+  const keyCoercion = step.keyCoercion === undefined ? "strict" : oneOf(step.keyCoercion, KEY_COERCIONS, "The key coercion is not valid.");
+  return {
+    op: "join",
+    ...(step.as === undefined ? {} : { as: identifier(step.as, "A step name") }),
+    left: identifier(step.left, "A join input"),
+    right: identifier(step.right, "A join input"),
+    joinType: oneOf(step.joinType, JOIN_TYPES, "The join type is not valid."),
+    keys: parseKeys(step.keys),
+    columns: parsePlanColumns(step.columns),
+    filters: parsePlanFilters(step.filters),
+    dedupe,
+    keyCoercion,
+    ...guardField(parseGuard(step.guard)),
+  };
+}
+
+function parseUnionStep(step: Record<string, unknown>): MergeUnionStep {
+  knownFields(step, UNION_STEP_FIELDS, "A union step has an unknown field.");
+  if (!Array.isArray(step.inputs) || step.inputs.length < 2 || step.inputs.length > MAX_MERGE_SOURCES) {
+    fail("invalid_spec", "A union needs two or more inputs.");
+  }
+  const inputs = step.inputs.map((input) => identifier(input, "A union input"));
+  const provenance =
+    step.provenance === undefined
+      ? DEFAULT_PROVENANCE_COLUMN
+      : step.provenance === false
+        ? false
+        : identifier(step.provenance, "A provenance column");
+  return {
+    op: "union",
+    ...(step.as === undefined ? {} : { as: identifier(step.as, "A step name") }),
+    inputs,
+    ...(step.mapping === undefined ? {} : { mapping: parseUnionMapping(step.mapping) }),
+    provenance,
+    dedupe: step.dedupe === undefined ? "all" : oneOf(step.dedupe, DEDUPE_RULES, "The dedupe rule is not valid."),
+  };
+}
+
+function finalNames(step: MergeStep): string[] | undefined {
+  if (step.op === "join") return step.columns.map((column) => column.output);
+  if (!step.mapping) return undefined;
+  const names = step.mapping.map((column) => column.output);
+  return step.provenance === false ? names : [step.provenance, ...names];
+}
+
+function parsePlan(spec: Record<string, unknown>, schema: readonly MergeOutputColumn[]): MergePlan {
+  knownFields(spec, PLAN_FIELDS, "The spec has an unknown field.");
+  if (!Array.isArray(spec.sources) || spec.sources.length < 2 || spec.sources.length > MAX_MERGE_SOURCES) {
+    fail("invalid_spec", "Name two or more sources.");
+  }
+  if (!Array.isArray(spec.steps) || spec.steps.length < 1 || spec.steps.length > MAX_MERGE_STEPS) {
+    fail("invalid_spec", "Add at least one step.");
+  }
+  const sources = spec.sources.map((item, index) => parsePlanSource(item, index));
+  const aliases = new Set<string>();
+  const resources = new Set<string>();
+  for (const source of sources) {
+    if (aliases.has(source.alias.toLowerCase())) fail("invalid_spec", "A source alias is repeated.");
+    aliases.add(source.alias.toLowerCase());
+    const id = `${source.dataSourceId}\u0000${source.resource}`;
+    if (resources.has(id)) fail("invalid_spec", "A source resource is repeated.");
+    resources.add(id);
+  }
+  const steps = spec.steps.map((item) => {
+    const step = asRecord(item, "A step is not an object.", "invalid_spec");
+    if (step.op === "join") return parseJoinStep(step);
+    if (step.op === "union") return parseUnionStep(step);
+    fail("invalid_spec", "A step must join or stack rows.");
+  });
+  const names = finalNames(steps[steps.length - 1]!);
+  if (names && (schema.length !== names.length || schema.some((column, index) => column.name !== names[index]))) {
+    fail("invalid_schema", "The schema does not match the column list.");
+  }
+  if (spec.outputSchema !== undefined) {
+    if (!Array.isArray(spec.outputSchema) || spec.outputSchema.length !== schema.length || spec.outputSchema.some((column, index) => !sameSchema(schema[index]!, column))) {
+      fail("invalid_schema", "The output schema does not match the schema.");
+    }
+  }
+  return { version: 2, sources, steps, outputSchema: schema.map((column) => ({ ...column })) };
+}
+
+function parseSpec(value: unknown, schema: readonly MergeOutputColumn[]): MergeSpec | MergePlan {
   const spec = asRecord(value, "The spec is not an object.", "invalid_spec");
+  if (spec.version === 2) return parsePlan(spec, schema);
+  if ("version" in spec || "sources" in spec || "steps" in spec) {
+    fail("invalid_spec", "Set version to 2 to use sources and steps.");
+  }
   for (const key of Object.keys(spec)) {
     if (!SPEC_FIELDS.has(key)) fail("invalid_spec", "The spec has an unknown field.");
   }
@@ -359,7 +556,7 @@ interface ParsedImport {
   name: string;
   description: string;
   prompt: string | null;
-  spec: MergeSpec | null;
+  spec: MergeSpec | MergePlan | null;
   schema: MergeOutputColumn[];
   rows: Record<string, unknown>[];
   truncated: boolean;
@@ -467,10 +664,10 @@ function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
   };
 }
 
-async function sourceRef(role: "a" | "b", ref: MergeSourceRef): Promise<DatasetSourceRef> {
+async function sourceRef(role: string, ref: MergeSourceRef): Promise<DatasetSourceRef> {
   const source = await getDataSource(ref.dataSourceId);
   if (!source) {
-    const side = role === "a" ? "A" : "B";
+    const side = role === "a" ? "A" : role === "b" ? "B" : role;
     throw new DatasetError(400, `Source ${side} data source does not exist.`, "source_not_found");
   }
   return {
@@ -590,7 +787,9 @@ export async function importMergedDataset(input: {
 }): Promise<DatasetImportSummary> {
   const parsed = parseMergedDatasetInput(input.payload);
   const sources = parsed.spec
-    ? [await sourceRef("a", parsed.spec.sourceA), await sourceRef("b", parsed.spec.sourceB)]
+    ? isMergePlan(parsed.spec)
+      ? await Promise.all(parsed.spec.sources.map((source) => sourceRef(source.alias, source)))
+      : [await sourceRef("a", parsed.spec.sourceA), await sourceRef("b", parsed.spec.sourceB)]
     : [];
   await assertUserExists(input.createdBy);
   const id = randomId();

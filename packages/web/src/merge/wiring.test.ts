@@ -274,7 +274,7 @@ describe("merge service wiring", () => {
     expect(await getDataset(owner, saved.datasetId)).toBeUndefined();
     const stored = await getDataset(owner, next.datasetId);
     expect(stored?.provenance.prompt).toBeNull();
-    expect(stored?.provenance.spec?.joinType).toBe("inner");
+    expect(stored?.provenance.spec && "joinType" in stored.provenance.spec ? stored.provenance.spec.joinType : undefined).toBe("inner");
     expect(await listDatasets(owner)).toHaveLength(1);
   }, 60_000);
 

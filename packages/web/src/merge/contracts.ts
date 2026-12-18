@@ -3,7 +3,11 @@ import type {
   MergeAdapters,
   MergeExecuteOptions,
   MergeOutputColumn,
+  MergePlan,
+  MergePlanAdapters,
+  MergePlanInput,
   MergeResult,
+  MergeSchemaMap,
   MergeSchemaPair,
   MergeSpec,
   MergeSpecInput,
@@ -37,7 +41,11 @@ export type {
   MergeIssue,
   MergeJoinKey,
   MergeOutputColumn,
+  MergePlan,
+  MergePlanAdapters,
+  MergePlanInput,
   MergeResult,
+  MergeSchemaMap,
   MergeSchemaPair,
   MergeSourceRef,
   MergeSpec,
@@ -48,10 +56,13 @@ export type {
 
 /** The merge runtime from `@dash/merge`. This flow calls these two functions. */
 export interface MergeRuntime {
-  validateMergeSpec(input: MergeSpecInput, schemas?: MergeSchemaPair): MergeSpec;
+  validateMergeSpec(
+    input: MergeSpecInput | MergePlanInput,
+    schemas?: MergeSchemaPair | MergeSchemaMap,
+  ): MergeSpec | MergePlan;
   executeMerge(
-    spec: MergeSpecInput,
-    adapters: MergeAdapters,
+    spec: MergeSpecInput | MergePlanInput,
+    adapters: MergeAdapters | MergePlanAdapters,
     options?: MergeExecuteOptions,
   ): Promise<MergeResult>;
 }
@@ -77,7 +88,7 @@ export interface MergeCatalog {
 }
 
 export interface DatasetProvenance {
-  spec: MergeSpec | null;
+  spec: MergeSpec | MergePlan | null;
   leftDataSourceId: string;
   rightDataSourceId: string;
   leftDataSourceName: string;
@@ -146,7 +157,7 @@ export interface ExportPreferenceStore {
 export interface MergeProposal {
   id: string;
   name: string;
-  spec: MergeSpec;
+  spec: MergeSpec | MergePlan;
   summary: string[];
   createdAt: string;
   /** The model prompt. Absent when the caller did not send one. */

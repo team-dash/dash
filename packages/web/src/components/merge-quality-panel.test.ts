@@ -42,6 +42,34 @@ describe("MergeQualityPanel", () => {
     expect(markup).toContain('role="status"');
   });
 
+  it("shows each step when the merge has more than one", () => {
+    const blocked = quality(true);
+    blocked.steps = [
+      {
+        name: "ab",
+        op: "join",
+        join: quality(true),
+      },
+      {
+        name: "stack",
+        op: "union",
+        union: {
+          inputs: [
+            { name: "a", rows: 2 },
+            { name: "b", rows: 1 },
+          ],
+          outputRows: 3,
+          droppedRows: 0,
+        },
+      },
+    ];
+    const markup = renderToStaticMarkup(createElement(MergeQualityPanel, { quality: blocked }));
+    expect(markup).toContain('aria-label="Step ab"');
+    expect(markup).toContain('aria-label="Step stack"');
+    expect(markup).toContain("a 2, b 1");
+    expect(markup).toContain(">3<");
+  });
+
   it("omits the warning when the guard does not block", () => {
     const markup = renderToStaticMarkup(createElement(MergeQualityPanel, { quality: quality(false) }));
     expect(markup).toContain("A 100% · B 100%");

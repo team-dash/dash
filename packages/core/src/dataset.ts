@@ -21,6 +21,15 @@ export const MAX_MERGE_KEYS = 8;
 /** The most filters. This matches `MAX_MERGE_FILTERS`. */
 export const MAX_MERGE_FILTERS = 32;
 
+/** The most sources in one version 2 plan. */
+export const MAX_MERGE_SOURCES = 8;
+
+/** The most steps in one version 2 plan. */
+export const MAX_MERGE_STEPS = 8;
+
+/** The default provenance column on a union step. */
+export const DEFAULT_PROVENANCE_COLUMN = "_source";
+
 /** The default number of rows in one preview page. */
 export const DATASET_PAGE_SIZE = 100;
 
@@ -118,6 +127,26 @@ export interface MergeGuardResult {
   reasons: string[];
 }
 
+/** Row counts for one union step. */
+export interface MergeUnionReport {
+  inputs: { name: string; rows: number }[];
+  outputRows: number;
+  droppedRows: number;
+}
+
+/**
+ * Quality for one step of a version 2 plan.
+ * A join step sets `join`. A union step sets `union`.
+ */
+export interface MergeStepReport {
+  name: string;
+  op: "join" | "union";
+  /** Present for a join step. This object omits `steps`. */
+  join?: MergeQuality;
+  /** Present for a union step. */
+  union?: MergeUnionReport;
+}
+
 /** Match, key, and fan-out facts for one merge. */
 export interface MergeQuality {
   left: MergeSideQuality;
@@ -128,6 +157,8 @@ export interface MergeQuality {
   outputRows: number;
   leftRows: number;
   guard: MergeGuardResult;
+  /** One report for each step. A two-source spec omits this. */
+  steps?: MergeStepReport[];
 }
 
 /** The same object as `MergedColumn`. */
@@ -151,6 +182,98 @@ export interface MergeSpec {
   guard?: MergeFanOutGuard;
 }
 
+/** One named source in a version 2 plan. */
+export interface MergePlanSource {
+  alias: string;
+  dataSourceId: string;
+  /** An `AdapterQuery` resource name, such as `public.orders`. */
+  resource: string;
+}
+
+/** One output column of a join step. `from` is a source alias or an earlier step name. */
+export interface MergePlanColumn {
+  output: string;
+  from: string;
+  column: string;
+  coerce?: ValueCoercion;
+}
+
+/** One filter on a join step. `from` is a source alias or an earlier step name. */
+export interface MergePlanFilter {
+  from: string;
+  column: string;
+  op: FilterOperator;
+  value: unknown;
+}
+
+/** One input column in a union mapping. */
+export interface MergeUnionBinding {
+  input: string;
+  column: string;
+}
+
+/** One output column of a union step. Omit an input to store null for that input. */
+export interface MergeUnionMapping {
+  output: string;
+  from: MergeUnionBinding[];
+  coerce?: ValueCoercion;
+}
+
+/** One join in a version 2 plan. Later steps use `as` to name this result. */
+export interface MergeJoinStep {
+  op: "join";
+  /** Name later steps use. The last step can omit it. */
+  as?: string;
+  left: string;
+  right: string;
+  joinType: JoinType;
+  keys: MergeJoinKey[];
+  columns: MergePlanColumn[];
+  filters: MergePlanFilter[];
+  dedupe: DedupeRule;
+  keyCoercion: KeyCoercion;
+  /** The fan-out limit for this step. Omit it to use the default limit. */
+  guard?: MergeFanOutGuard;
+}
+
+/**
+ * One union in a version 2 plan.
+ * Rows stack in input order. Columns align by name when `mapping` is omitted.
+ */
+export interface MergeUnionStep {
+  op: "union";
+  /** Name later steps use. The last step can omit it. */
+  as?: string;
+  inputs: string[];
+  /** Explicit column map. Omit it to align columns by name. */
+  mapping?: MergeUnionMapping[];
+  /**
+   * Column that stores the input name.
+   * The default name is `_source`. `false` omits the column.
+   */
+  provenance: string | false;
+  dedupe: DedupeRule;
+}
+
+/** One step of a version 2 plan. Steps run in order. */
+export type MergeStep = MergeJoinStep | MergeUnionStep;
+
+/**
+ * A version 2 merge spec.
+ * `sources` names two or more inputs. `steps` joins or stacks them in order.
+ */
+export interface MergePlan {
+  version: 2;
+  sources: MergePlanSource[];
+  steps: MergeStep[];
+  outputSchema: MergeOutputColumn[];
+}
+
+/** True when the spec is a version 2 plan. A two-source spec returns false. */
+export function isMergePlan(spec: MergeSpec | MergePlan): spec is MergePlan {
+  return "version" in spec && spec.version === 2;
+}
+
 /**
  * Rows and a schema from `executeMerge` or `streamMerge`, plus the model prompt and spec when the caller has them.
  * `schema`, `rows`, and `rowCount` match `MergeResult`.
@@ -159,7 +282,7 @@ export interface MergedDatasetInput {
   name: string;
   description?: string;
   prompt?: string;
-  spec?: MergeSpec;
+  spec?: MergeSpec | MergePlan;
   schema: MergeOutputColumn[];
   rows: Record<string, unknown>[];
   /** Must equal `rows.length` when the caller sets it. */
@@ -179,7 +302,8 @@ export interface DatasetImportSummary {
 
 /** A data source as it was at import time. */
 export interface DatasetSourceRef {
-  role: "a" | "b";
+  /** `a` or `b` for a two-source spec. An alias for a version 2 plan. */
+  role: string;
   dataSourceId: string;
   name: string;
   kind: DataSourceKind;
@@ -189,7 +313,7 @@ export interface DatasetSourceRef {
 /** The facts that say where a merged dataset came from. */
 export interface DatasetProvenance {
   prompt: string | null;
-  spec: MergeSpec | null;
+  spec: MergeSpec | MergePlan | null;
   sources: DatasetSourceRef[];
   createdAt: string;
 }

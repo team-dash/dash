@@ -1,17 +1,30 @@
 import {
   FILTER_OPERATORS,
-  type AdapterColumn,
   type AdapterResource,
   type AdapterSchema,
   type FilterOperator,
   type MergeFanOutGuard,
-  QueryValidationError,
-  isReservedIdentifier,
-  splitResourceName,
 } from "@dash/core";
 import { z } from "zod";
 import { MergeSpecError, type MergeIssue } from "./errors.ts";
+import {
+  isPlanInput,
+  mergePlanSchema,
+  validateMergePlan,
+  type MergePlan,
+  type MergePlanInput,
+  type MergeSchemaMap,
+} from "./plan.ts";
 import { MAX_FAN_OUT_RATIO } from "./quality.ts";
+import {
+  columnTypeFamily,
+  locateMergeColumn,
+  locateMergeResource,
+  mergeIdentifierSchema,
+  mergeOutputType,
+} from "./schema-match.ts";
+
+export { columnTypeFamily };
 
 /** The most join keys in one spec. */
 export const MAX_MERGE_KEYS = 8;
@@ -21,8 +34,6 @@ export const MAX_MERGE_COLUMNS = 64;
 
 /** The most filters in one spec. */
 export const MAX_MERGE_FILTERS = 32;
-
-const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 export const JOIN_TYPES = ["inner", "left", "full"] as const;
 export const KEY_COERCIONS = ["strict", "string", "number"] as const;
@@ -115,10 +126,7 @@ interface DraftIssue extends MergeIssue {
   ambiguous?: boolean;
 }
 
-const identifierSchema = z
-  .string()
-  .regex(IDENTIFIER, "Use a letter or underscore, then letters, digits, _, or -.")
-  .refine((name) => !isReservedIdentifier(name), "The name is reserved.");
+const identifierSchema = mergeIdentifierSchema;
 
 const jsonScalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
@@ -184,98 +192,10 @@ export const mergeSpecSchema = z.strictObject({
   guard: guardSchema.optional(),
 });
 
-/** JSON Schema for the spec a model writes. */
-export const MERGE_SPEC_JSON_SCHEMA: unknown = mergeSpecSchema.toJSONSchema();
-
-const NUMBER_TYPES = new Set([
-  "number",
-  "numeric",
-  "decimal",
-  "int",
-  "integer",
-  "bigint",
-  "smallint",
-  "float",
-  "double",
-  "real",
-  "int2",
-  "int4",
-  "int8",
-  "int16",
-  "int32",
-  "int64",
-  "int128",
-  "int256",
-  "uint8",
-  "uint16",
-  "uint32",
-  "uint64",
-  "uint128",
-  "uint256",
-  "float4",
-  "float8",
-  "float32",
-  "float64",
-  "decimal32",
-  "decimal64",
-  "decimal128",
-  "decimal256",
-  "money",
-]);
-const STRING_TYPES = new Set([
-  "string",
-  "text",
-  "varchar",
-  "char",
-  "character",
-  "uuid",
-  "objectid",
-  "json",
-  "jsonb",
-  "nvarchar",
-  "nchar",
-]);
-const BOOLEAN_TYPES = new Set(["bool", "boolean"]);
-
-/**
- * Drop ClickHouse `Nullable` and `LowCardinality` wrappers, then drop parameters.
- * Other adapters use the same parameter form, such as `varchar(32)`.
- */
-function typeBase(type: string): string {
-  let current = type.trim().toLowerCase();
-  for (let depth = 0; depth < 4; depth += 1) {
-    const wrapped = /^(?:nullable|lowcardinality)\((.*)\)$/.exec(current);
-    if (!wrapped?.[1]) break;
-    current = wrapped[1].trim();
-  }
-  return current.replace(/\([^()]*\)$/, "").trim();
-}
-
-/** Map an adapter type name to a small family. Unknown types stay `unknown`. */
-export function columnTypeFamily(type: string): MergeTypeFamily {
-  const base = typeBase(type);
-  if (
-    base.startsWith("timestamp") ||
-    base === "time" ||
-    base === "date" ||
-    base === "date32" ||
-    base === "datetime" ||
-    base === "datetime64"
-  ) {
-    return "date";
-  }
-  if (base.startsWith("character") || base === "double precision") {
-    return base === "double precision" ? "number" : "string";
-  }
-  if (NUMBER_TYPES.has(base)) return "number";
-  if (STRING_TYPES.has(base)) return "string";
-  if (BOOLEAN_TYPES.has(base)) return "boolean";
-  return "unknown";
-}
-
-function resourceKey(resource: AdapterResource): string {
-  return resource.namespace ? `${resource.namespace}.${resource.name}` : resource.name;
-}
+/** JSON Schema for the spec a model writes. The model can send a two-source spec or a version 2 plan. */
+export const MERGE_SPEC_JSON_SCHEMA: unknown = {
+  oneOf: [mergeSpecSchema.toJSONSchema(), mergePlanSchema.toJSONSchema()],
+};
 
 function sourceLabel(side: "a" | "b"): string {
   return side === "a" ? "source A" : "source B";
@@ -287,62 +207,7 @@ function matchResource(
   side: "a" | "b",
 ): { resource: AdapterResource } | { issue: DraftIssue } {
   const path = side === "a" ? "sourceA.resource" : "sourceB.resource";
-  const label = sourceLabel(side);
-  try {
-    splitResourceName(resourceName);
-  } catch (error) {
-    if (error instanceof QueryValidationError) {
-      return { issue: { path, message: error.message } };
-    }
-    throw error;
-  }
-
-  const qualified = schema.resources.filter((resource) => resourceKey(resource) === resourceName);
-  if (qualified.length === 1) return { resource: qualified[0]! };
-  if (qualified.length > 1) {
-    return {
-      issue: {
-        path,
-        message: `Resource \`${resourceName}\` is not unique on ${label}.`,
-        ambiguous: true,
-      },
-    };
-  }
-
-  const parts = resourceName.split(".");
-  if (parts.length >= 2) {
-    const name = parts[parts.length - 1]!;
-    const namespace = parts[parts.length - 2]!;
-    const pair = schema.resources.filter((resource) => resource.name === name && resource.namespace === namespace);
-    if (pair.length === 1) return { resource: pair[0]! };
-    if (pair.length > 1) {
-      return {
-        issue: {
-          path,
-          message: `Resource \`${resourceName}\` is not unique on ${label}.`,
-          ambiguous: true,
-        },
-      };
-    }
-  }
-
-  const byName = schema.resources.filter((resource) => resource.name === resourceName);
-  if (byName.length === 1) return { resource: byName[0]! };
-  if (byName.length > 1) {
-    return {
-      issue: {
-        path,
-        message: `Resource \`${resourceName}\` matches more than one resource on ${label}. Use a qualified name.`,
-        ambiguous: true,
-      },
-    };
-  }
-
-  const names = schema.resources.map(resourceKey);
-  const shown = names.slice(0, 20).join(", ");
-  const suffix = names.length > 20 ? " More resources exist." : "";
-  const available = shown ? ` The resources are ${shown}.${suffix}` : " This source has no resources.";
-  return { issue: { path, message: `Resource \`${resourceName}\` is not in ${label}.${available}` } };
+  return locateMergeResource(schema, resourceName, path, sourceLabel(side));
 }
 
 function matchColumn(
@@ -350,26 +215,12 @@ function matchColumn(
   columnName: string,
   path: string,
   side: "a" | "b",
-): { column: AdapterColumn } | { issue: DraftIssue } {
-  const found = resource.columns.filter((column) => column.name === columnName);
-  if (found.length === 1) return { column: found[0]! };
-  if (found.length === 0) {
-    return { issue: { path, message: `Column \`${columnName}\` is not in ${sourceLabel(side)}.` } };
-  }
-  return {
-    issue: {
-      path,
-      message: `Column \`${columnName}\` is not unique on ${sourceLabel(side)}.`,
-      ambiguous: true,
-    },
-  };
+): ReturnType<typeof locateMergeColumn> {
+  return locateMergeColumn(resource, columnName, path, sourceLabel(side));
 }
 
-function outputType(column: AdapterColumn | undefined, coerce: ValueCoercion | undefined): string {
-  if (coerce) return coerce;
-  if (!column) return "unknown";
-  const family = columnTypeFamily(column.type);
-  return family === "unknown" ? column.type.trim() : family;
+function outputType(column: AdapterResource["columns"][number] | undefined, coerce: ValueCoercion | undefined): string {
+  return mergeOutputType(column, coerce);
 }
 
 function outputNullable(joinType: JoinType, side: "a" | "b", sourceNullable: boolean): boolean {
@@ -513,12 +364,41 @@ export interface PreparedMerge {
   keys: ResolvedMergeKey[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
 /**
- * Check a merge spec. Pass both schemas when you have them.
- * The result has defaults and an output schema.
+ * Check a merge spec.
+ * A two-source spec keeps its shape. A version 2 plan uses `sources` and `steps`.
+ * Pass schemas when you have them. The result has defaults and an output schema.
  */
-export function validateMergeSpec(input: unknown, schemas?: MergeSchemaPair): MergeSpec {
-  return prepareMerge(input, schemas).spec;
+export function validateMergeSpec(
+  input: {
+    sourceA: MergeSourceRef;
+    sourceB: MergeSourceRef;
+    joinType: JoinType;
+    guard?: MergeFanOutGuard;
+    outputSchema?: readonly MergeOutputColumn[];
+  },
+  schemas?: MergeSchemaPair,
+): MergeSpec;
+export function validateMergeSpec(input: MergePlanInput, schemas?: MergeSchemaMap): MergePlan;
+export function validateMergeSpec(
+  input: unknown,
+  schemas?: MergeSchemaPair | MergeSchemaMap,
+): MergeSpec | MergePlan;
+export function validateMergeSpec(
+  input: unknown,
+  schemas?: MergeSchemaPair | MergeSchemaMap,
+): MergeSpec | MergePlan {
+  if (isPlanInput(input)) return validateMergePlan(input, schemas as MergeSchemaMap | undefined);
+  if (isRecord(input) && ("sources" in input || "steps" in input || "version" in input)) {
+    throw new MergeSpecError("invalid", "Set version to 2 to use sources and steps.", [
+      { path: "version", message: "Set version to 2 to use sources and steps." },
+    ]);
+  }
+  return prepareMerge(input, schemas as MergeSchemaPair | undefined).spec;
 }
 
 /** Validate a spec and keep the key type families for the executor. */

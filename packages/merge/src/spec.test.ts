@@ -58,6 +58,7 @@ function validInput() {
 describe("validateMergeSpec", () => {
   it("accepts a spec and derives the output schema", () => {
     const spec = validateMergeSpec(validInput(), schemas());
+    if (!("sourceA" in spec)) throw new Error("expected a two-source spec");
     expect(spec.dedupe).toBe("all");
     expect(spec.filters).toEqual([]);
     expect(spec.outputSchema).toEqual([
@@ -245,11 +246,14 @@ describe("validateMergeSpec", () => {
 
 describe("MERGE_SPEC_JSON_SCHEMA", () => {
   it("names the fields a model must send", () => {
-    expect(MERGE_SPEC_JSON_SCHEMA).toMatchObject({
+    const schema = MERGE_SPEC_JSON_SCHEMA as { oneOf: Record<string, unknown>[] };
+    expect(schema.oneOf[0]).toMatchObject({
       type: "object",
       additionalProperties: false,
       required: expect.arrayContaining(["sourceA", "sourceB", "joinType", "keys", "columns"]),
     });
+    expect(JSON.stringify(schema.oneOf[1])).toContain("\"version\"");
+    expect(JSON.stringify(schema.oneOf[1])).toContain("union");
   });
 });
 

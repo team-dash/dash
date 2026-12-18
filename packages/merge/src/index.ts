@@ -9,7 +9,7 @@ export {
   streamMerge,
 } from "./execute.ts";
 export { DEFAULT_FAN_OUT_RATIO, MAX_FAN_OUT_RATIO } from "./quality.ts";
-export type { MergeAdapters, MergeExecuteOptions, MergeResult, MergeStream } from "./execute.ts";
+export type { MergeAdapters, MergeExecuteOptions, MergePlanAdapters, MergeResult, MergeStream } from "./execute.ts";
 
 export {
   DEDUPE_RULES,
@@ -39,3 +39,16 @@ export type {
   MergeTypeFamily,
   ValueCoercion,
 } from "./spec.ts";
+export type {
+  MergeJoinStep,
+  MergePlan,
+  MergePlanColumn,
+  MergePlanFilter,
+  MergePlanInput,
+  MergePlanSource,
+  MergeSchemaMap,
+  MergeStep,
+  MergeUnionMapping,
+  MergeUnionStep,
+} from "./plan.ts";
+export { isPlanInput, validateMergePlan } from "./plan.ts";
