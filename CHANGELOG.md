@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- A version 2 merge spec can stack rows or join three or more sources. Set `version` to 2 and give each source an alias. A spec with `sourceA` and `sourceB` stays valid. Each join step reports quality and uses the fan-out guard. See [ADR 0027](docs/adr/0027-merge-union-and-plans.md).
 - A merge preview returns quality facts. The facts are match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio. The Datasets page shows the same facts.
 - `guard.maxRatio` sets the fan-out limit. The default is 1.5. A ratio above the limit, or a many-to-many key, blocks the save until the user agrees. The 100000 row cap stays.
 - `@dash/merge` joins real Postgres, MySQL, MongoDB, and ClickHouse clusters. The pairs are Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. The tests use the database `merge_cross` and drop it at the end. They check inner, left, and full joins, null keys, duplicate keys, decimals, dates, and key text. A strict join does not match ClickHouse `Int32`, `Nullable(String)`, or `DateTime64` to a typed key. The tests record that result.

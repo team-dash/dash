@@ -132,6 +132,22 @@ function keyPart(value: unknown, coercion: KeyCoercion, family: MergeTypeFamily,
   return family === "unknown" ? `${runtime}:${canonical}` : canonical;
 }
 
+/**
+ * Cast a union cell to the agreed type.
+ * Null stays null. A value that already has the agreed type stays as it is.
+ */
+export function reconcileMergeValue(
+  value: unknown,
+  family: MergeTypeFamily,
+  coerce: ValueCoercion | undefined,
+  label: string,
+): unknown {
+  if (value === null || value === undefined) return null;
+  if (coerce) return coerceMergeValue(value, coerce, label);
+  if (family === "unknown" || runtimeFamily(value) === family) return value;
+  return coerceMergeValue(value, family, label);
+}
+
 /** Apply a column coercion. Null stays null. */
 export function coerceMergeValue(value: unknown, coerce: ValueCoercion, label: string): unknown {
   if (value === null || value === undefined) return null;

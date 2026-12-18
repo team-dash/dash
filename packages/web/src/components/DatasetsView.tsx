@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Users } from "lucide-react";
-import { DATASET_PAGE_SIZE, type DatasetPage, type DatasetRecord, type PublicUser } from "@dash/core";
+import {
+  DATASET_PAGE_SIZE,
+  isMergePlan,
+  type DatasetPage,
+  type DatasetRecord,
+  type MergeStep,
+  type PublicUser,
+} from "@dash/core";
 import { AccessForm, personName, visibilitySummary, type DatasetAccessState } from "~/components/dataset-access";
 import { MergeQualityPanel } from "~/components/merge-quality-panel";
 import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
@@ -45,15 +52,33 @@ function numericType(type: string): boolean {
   return /(int|float|double|decimal|numeric|number|real|money)/i.test(type) && !/interval/i.test(type);
 }
 
-function sourceNames(dataset: DatasetRecord): string | undefined {
-  const [sourceA, sourceB] = dataset.provenance.sources;
-  return sourceA && sourceB ? `${sourceA.name} and ${sourceB.name}` : undefined;
+function joinParts(parts: readonly string[]): string | undefined {
+  if (parts.length === 0) return undefined;
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
 }
 
-/** The two sources with their kinds, for example "Sales (postgres) and Support (mongodb)". */
+function sourceNames(dataset: DatasetRecord): string | undefined {
+  return joinParts(dataset.provenance.sources.map((source) => source.name));
+}
+
+/** The sources with their kinds, for example "Sales (postgres) and Support (mongodb)". */
 function sourceSummary(dataset: DatasetRecord): string | undefined {
-  const [sourceA, sourceB] = dataset.provenance.sources;
-  return sourceA && sourceB ? `${sourceA.name} (${sourceA.kind}) and ${sourceB.name} (${sourceB.kind})` : undefined;
+  return joinParts(dataset.provenance.sources.map((source) => `${source.name} (${source.kind})`));
+}
+
+function sourceLabel(role: string): string {
+  if (role === "a") return "Source A";
+  if (role === "b") return "Source B";
+  return role;
+}
+
+function stepText(step: MergeStep, index: number): string {
+  const name = step.as ?? `Step ${index + 1}`;
+  if (step.op === "union") return `${name} stacks ${step.inputs.join(", ")}.`;
+  const keys = step.keys.map((key) => `${key.left} = ${key.right}`).join(", ");
+  return `${name} joins ${step.left} to ${step.right} on ${keys}.`;
 }
 
 /**
@@ -180,24 +205,22 @@ function Fact({ label, children, wide }: { label: string; children: ReactNode; w
 function Provenance({ dataset, members }: { dataset: DatasetRecord; members: readonly PublicUser[] | undefined }) {
   const { provenance } = dataset;
   const spec = provenance.spec;
-  const [sourceA, sourceB] = provenance.sources;
   return (
     <section aria-label="Provenance" className="card p-4">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[13px] lg:grid-cols-4">
         <Fact label="Prompt" wide>
           {provenance.prompt ?? "No prompt."}
         </Fact>
-        {sourceA && sourceB ? (
-          <>
-            <Fact label="Source A">
-              {sourceA.name} ({sourceA.kind}) · {sourceA.resource}
-            </Fact>
-            <Fact label="Source B">
-              {sourceB.name} ({sourceB.kind}) · {sourceB.resource}
-            </Fact>
-          </>
-        ) : null}
-        {spec ? (
+        {provenance.sources.map((source) => (
+          <Fact key={`${source.role}:${source.resource}`} label={sourceLabel(source.role)}>
+            {source.name} ({source.kind}) · {source.resource}
+          </Fact>
+        ))}
+        {spec && isMergePlan(spec) ? (
+          <Fact label="Steps" wide>
+            {spec.steps.map((step, index) => stepText(step, index)).join(" ")}
+          </Fact>
+        ) : spec ? (
           <>
             <Fact label="Join">{spec.joinType}</Fact>
             <Fact label="Keys">{spec.keys.map((key) => `${key.left} = ${key.right}`).join(", ")}</Fact>

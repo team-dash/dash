@@ -5,6 +5,7 @@ import type {
   MergeAdapters,
   MergeExecuteOptions,
   MergeResult,
+  MergePlan,
   MergeSpec,
   MergeSpecInput,
 } from "./contracts.ts";
@@ -130,7 +131,7 @@ function harness(options?: {
   let executeCount = 0;
   const removed: string[] = [];
   const exported: string[] = [];
-  const proposals = new Map<string, { id: string; name: string; spec: MergeSpec; summary: string[]; createdAt: string }>();
+  const proposals = new Map<string, { id: string; name: string; spec: MergeSpec | MergePlan; summary: string[]; createdAt: string }>();
   const datasets = new Map<string, { id: string; name: string }>();
   let datasetSeq = 0;
   const preferences = options?.preferences ?? { providerId: "wh", providerLabel: "Warehouse" };
@@ -162,15 +163,53 @@ function harness(options?: {
       validateMergeSpec(input) {
         calls.push("validate");
         if (options?.failValidate) throw options.failValidate;
-        if (input.columns.some((column) => column.output.toLowerCase() === "email" && input.columns.filter((item) => item.output.toLowerCase() === "email").length > 1)) {
+        if ("version" in input && input.version === 2) {
+          const plan = input as MergePlan;
+          return {
+            version: 2 as const,
+            sources: plan.sources.map((source) => ({ ...source })),
+            steps: plan.steps.map((step) =>
+              step.op === "union"
+                ? { ...step, provenance: step.provenance ?? "_source", dedupe: step.dedupe ?? "all" }
+                : {
+                    ...step,
+                    filters: [...(step.filters ?? [])],
+                    dedupe: step.dedupe ?? "all",
+                    keyCoercion: step.keyCoercion ?? "strict",
+                  },
+            ),
+            outputSchema: [{ name: "_source", type: "string", nullable: false }],
+          } satisfies MergePlan;
+        }
+        const pair = input as MergeSpecInput;
+        if (pair.columns.some((column) => column.output.toLowerCase() === "email" && pair.columns.filter((item) => item.output.toLowerCase() === "email").length > 1)) {
           throw new MergeSpecError("ambiguous", "Two columns use the same output name.", [
             { path: "columns.1.output", message: "Two columns use the same output name." },
           ]);
         }
-        return validated(input);
+        return validated(pair);
       },
-      async executeMerge(_spec, _adapters, execute) {
+      async executeMerge(spec, _adapters, execute) {
         calls.push("execute");
+        if ("version" in spec && spec.version === 2) {
+          const plan = spec as MergePlan;
+          return previewResult({
+            quality: {
+              ...calmQuality(),
+              steps: [
+                {
+                  name: "step 1",
+                  op: "union",
+                  union: {
+                    inputs: plan.sources.map((source) => ({ name: source.alias, rows: 1 })),
+                    outputRows: 1,
+                    droppedRows: 0,
+                  },
+                },
+              ],
+            },
+          });
+        }
         if (execute) executeOptions.push(execute);
         const previews = calls.filter((call) => call === "execute").length;
         if (options?.failExecute && (!options.failOnRun || previews > 1)) throw options.failExecute;
@@ -292,6 +331,30 @@ describe("merge tools", () => {
     const { tools } = harness();
     const result = await tools.describeSources({ dataSourceIds: ["missing"] });
     expect(result).toMatchObject({ ok: false, code: "source_not_found" });
+  });
+
+  it("previews a version 2 union and keeps each source", async () => {
+    const { tools, calls } = harness();
+    const result = await tools.proposeMerge({
+      spec: {
+        version: 2,
+        sources: [
+          { alias: "people", dataSourceId: "pg", resource: "customers" },
+          { alias: "accounts", dataSourceId: "bq", resource: "orders" },
+        ],
+        steps: [{ op: "union", inputs: ["people", "accounts"] }],
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.summary).toContain("Dash reads customers from Fernway as people.");
+    expect(result.summary).toContain("Step 1 stacks people, accounts.");
+    expect(calls).toContain("schema:pg");
+    expect(calls).toContain("schema:bq");
+    expect(result.quality.steps).toEqual([
+      expect.objectContaining({ op: "union", name: "step 1" }),
+    ]);
+    expect(calls).not.toContain("import");
   });
 
   it("validates a model spec and returns a preview without importing", async () => {

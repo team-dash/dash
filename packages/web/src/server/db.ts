@@ -5,6 +5,7 @@ import type {
   DatasetVisibility,
   ExportPreference,
   MergeQuality,
+  MergePlan,
   MergeSpec,
   MergedColumn,
   PublicUser,
@@ -154,7 +155,7 @@ export interface DatasetDoc {
   rowCount: number;
   truncated: boolean;
   prompt: string | null;
-  spec: MergeSpec | null;
+  spec: MergeSpec | MergePlan | null;
   sources: DatasetSourceRef[];
   /** Present when the merge run stored quality facts. */
   quality?: MergeQuality;

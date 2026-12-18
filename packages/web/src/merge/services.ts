@@ -20,6 +20,8 @@ import type {
   ImportDatasetInput,
   MergeAdapters,
   MergeCatalog,
+  MergePlanAdapters,
+  MergePlanInput,
   MergeProposal,
   MergeProposalStore,
   MergeRuntime,
@@ -56,7 +58,7 @@ function viewerOf(caller: MergeCaller): DatasetViewer {
 export interface MergeServices {
   catalog: MergeCatalog;
   runtime: MergeRuntime;
-  openAdapters(spec: MergeSpecInput): Promise<MergeAdapters>;
+  openAdapters(spec: MergeSpecInput | MergePlanInput): Promise<MergeAdapters | MergePlanAdapters>;
   proposals: MergeProposalStore;
   importer: DatasetImporter;
   exporter: DatasetExporter;
@@ -224,7 +226,24 @@ function serviceError(cause: unknown): unknown {
   return cause;
 }
 
-async function openAdapters(spec: MergeSpecInput): Promise<MergeAdapters> {
+function isPlanSpec(spec: MergeSpecInput | MergePlanInput): spec is MergePlanInput {
+  return "version" in spec && spec.version === 2;
+}
+
+async function openAdapters(spec: MergeSpecInput | MergePlanInput): Promise<MergeAdapters | MergePlanAdapters> {
+  if (isPlanSpec(spec)) {
+    const sources: Record<string, ReturnType<typeof getAdapter>> = {};
+    for (const source of spec.sources) {
+      const config = await getDataSourceConfig(source.dataSourceId);
+      if (!config) {
+        throw new MergeSpecError("invalid", `Dash could not find data source ${source.alias}.`, [
+          { path: "sources", message: `Dash could not find data source ${source.alias}.` },
+        ]);
+      }
+      sources[source.alias] = getAdapter(source.dataSourceId, config);
+    }
+    return { sources };
+  }
   const [configA, configB] = await Promise.all([
     getDataSourceConfig(spec.sourceA.dataSourceId),
     getDataSourceConfig(spec.sourceB.dataSourceId),

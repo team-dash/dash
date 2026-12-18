@@ -223,6 +223,41 @@ describe("Dataset details", () => {
     expect(detail({ preview: { status: "loading" } })).not.toContain(">partial<");
   });
 
+  it("lists every source and the steps of a plan", () => {
+    const plan = dataset({
+      provenance: {
+        ...dataset().provenance,
+        spec: {
+          version: 2,
+          sources: [
+            { alias: "finance", dataSourceId: "l", resource: "mart_revenue" },
+            { alias: "support", dataSourceId: "r", resource: "tickets" },
+            { alias: "sales", dataSourceId: "s", resource: "deals" },
+          ],
+          steps: [
+            {
+              op: "union",
+              inputs: ["finance", "support", "sales"],
+              provenance: "_source",
+              dedupe: "all",
+            },
+          ],
+          outputSchema: dataset().schema,
+        },
+        sources: [
+          { role: "finance", dataSourceId: "l", name: "Finance warehouse", kind: "postgres", resource: "mart_revenue" },
+          { role: "support", dataSourceId: "r", name: "Support store", kind: "mongodb", resource: "tickets" },
+          { role: "sales", dataSourceId: "s", name: "Sales", kind: "mysql", resource: "deals" },
+        ],
+      },
+    });
+    const markup = detail({ dataset: plan, preview: { status: "loading" } });
+    const list = html(createElement(DatasetList, { datasets: [plan], renderLink: link }));
+    expect(list).toContain("Finance warehouse (postgres), Support store (mongodb), and Sales (mysql)");
+    expect(markup).toContain("Step 1 stacks finance, support, sales.");
+    expect(markup).toContain(">sales<");
+  });
+
   it("shows merge quality next to the preview when the dataset has it", () => {
     const plain = detail({ preview: { status: "loading" } });
     expect(plain).not.toContain("Merge quality");

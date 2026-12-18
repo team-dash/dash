@@ -1,4 +1,5 @@
 import type { AdapterSchema, MergeQuality } from "@dash/core";
+import type { MergePlan, MergePlanInput } from "@dash/merge";
 import { randomId } from "../server/crypto.ts";
 import type {
   DatasetExporter,
@@ -9,9 +10,11 @@ import type {
   MergeCatalog,
   MergeIssue,
   MergeOutputColumn,
+  MergePlanAdapters,
   MergeProposalStore,
   MergeRuntime,
   MergeSource,
+  MergeSpec,
   MergeSpecInput,
   SourceSample,
 } from "./contracts.ts";
@@ -28,7 +31,7 @@ export interface DescribeSourcesInput {
 }
 
 export interface ProposeMergeInput {
-  spec: MergeSpecInput;
+  spec: MergeSpecInput | MergePlanInput;
   name?: string;
   /** The user prompt. Dash stores it with the dataset when you send it. */
   prompt?: string;
@@ -65,7 +68,7 @@ export type ToolSuccess<T> = { ok: true } & T;
 export interface MergeToolDeps {
   catalog: MergeCatalog;
   runtime: MergeRuntime;
-  openAdapters(spec: MergeSpecInput): Promise<MergeAdapters>;
+  openAdapters(spec: MergeSpecInput | MergePlanInput): Promise<MergeAdapters | MergePlanAdapters>;
   proposals: MergeProposalStore;
   importer: DatasetImporter;
   exporter: DatasetExporter;
@@ -94,7 +97,7 @@ export interface ProposeMergeResult {
   summary: string[];
   preview: { columns: MergeOutputColumn[]; rows: Record<string, unknown>[]; rowCount: number };
   quality: MergeQuality;
-  spec: MergeSpecInput;
+  spec: MergeSpec | MergePlan;
   next: string;
 }
 
@@ -122,7 +125,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
             ok: true,
             sources,
             mergeSpecSchema: MERGE_SPEC_JSON_SCHEMA,
-            hint: "Pass dataSourceIds to get schemas. Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema.",
+            hint: "Pass dataSourceIds to get schemas. Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema. A version 2 plan names sources and steps.",
           };
         }
         const known = new Set(sources.map((source) => source.id));
@@ -157,36 +160,29 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
     async proposeMerge(input) {
       try {
         const draft = input.spec;
-        if (!draft?.sourceA?.dataSourceId || !draft?.sourceB?.dataSourceId) {
-          return fail("invalid_spec", "Each side of the merge needs a data source.");
-        }
-        const [schemaA, schemaB, nameA, nameB] = await Promise.all([
-          deps.catalog.loadSchema(draft.sourceA.dataSourceId),
-          deps.catalog.loadSchema(draft.sourceB.dataSourceId),
-          deps.sourceName(draft.sourceA.dataSourceId),
-          deps.sourceName(draft.sourceB.dataSourceId),
-        ]);
-        const spec = deps.runtime.validateMergeSpec(draft, { a: schemaA, b: schemaB });
-        const name = datasetName(input.name, spec.sourceA.resource, spec.sourceB.resource);
+        const ready = await prepareSpec(deps, draft);
+        if (!ready.ok) return ready;
+        const { spec, name, summary } = ready;
+        const named = datasetName(input.name, name);
+        const lines = describeMergeSpec(spec, summary, named);
         const adapters = await deps.openAdapters(spec);
         const preview = await deps.runtime.executeMerge(spec, adapters);
         const previewRows = preview.rows.slice(0, PREVIEW_ROWS);
-        const summary = describeMergeSpec(spec, { a: nameA, b: nameB }, name);
         const proposalId = randomId();
         const prompt = input.prompt?.trim();
         await deps.proposals.save({
           id: proposalId,
-          name,
+          name: named,
           spec,
-          summary,
+          summary: lines,
           createdAt: new Date().toISOString(),
           ...(prompt ? { prompt } : {}),
         });
         return {
           ok: true,
           proposalId,
-          name,
-          summary,
+          name: named,
+          summary: lines,
           preview: { columns: preview.schema, rows: previewRows, rowCount: preview.rowCount },
           quality: preview.quality,
           spec,
@@ -218,13 +214,9 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
         };
       }
       try {
-        const [schemaA, schemaB, nameA, nameB] = await Promise.all([
-          deps.catalog.loadSchema(proposal.spec.sourceA.dataSourceId),
-          deps.catalog.loadSchema(proposal.spec.sourceB.dataSourceId),
-          deps.sourceName(proposal.spec.sourceA.dataSourceId),
-          deps.sourceName(proposal.spec.sourceB.dataSourceId),
-        ]);
-        const spec = deps.runtime.validateMergeSpec(proposal.spec, { a: schemaA, b: schemaB });
+        const ready = await prepareSpec(deps, proposal.spec);
+        if (!ready.ok) return ready;
+        const { spec, ends } = ready;
         const adapters = await deps.openAdapters(spec);
         const result = await deps.runtime.executeMerge(spec, adapters);
         if (result.quality.guard.blocked && input.acknowledgeGuard !== true) {
@@ -244,10 +236,10 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           provenance: {
             // The result schema can mark more columns nullable than the spec. The import needs both to agree.
             spec: { ...spec, outputSchema: result.schema },
-            leftDataSourceId: spec.sourceA.dataSourceId,
-            rightDataSourceId: spec.sourceB.dataSourceId,
-            leftDataSourceName: nameA,
-            rightDataSourceName: nameB,
+            leftDataSourceId: ends.leftId,
+            rightDataSourceId: ends.rightId,
+            leftDataSourceName: ends.leftName,
+            rightDataSourceName: ends.rightName,
           },
         });
         return {
@@ -292,10 +284,82 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
   };
 }
 
-function datasetName(name: string | undefined, left: string, right: string): string {
+function isDraftPlan(spec: MergeSpecInput | MergePlanInput): spec is MergePlanInput {
+  return "version" in spec && spec.version === 2;
+}
+
+interface SpecEnds {
+  leftId: string;
+  rightId: string;
+  leftName: string;
+  rightName: string;
+}
+
+type Prepared =
+  | { ok: true; spec: MergeSpec | MergePlan; name: string; summary: { a: string; b: string } | Record<string, string>; ends: SpecEnds }
+  | ToolFailure;
+
+async function prepareSpec(deps: MergeToolDeps, draft: MergeSpecInput | MergePlanInput | undefined): Promise<Prepared> {
+  if (!draft || typeof draft !== "object") {
+    return fail("invalid_spec", "Each side of the merge needs a data source.");
+  }
+  if (isDraftPlan(draft)) {
+    if (draft.sources.length < 2 || draft.sources.some((source) => !source.dataSourceId || !source.alias)) {
+      return fail("invalid_spec", "Each source needs an alias and a data source.");
+    }
+    const labels: Record<string, string> = {};
+    const schemas: Record<string, AdapterSchema> = {};
+    for (const source of draft.sources) {
+      if (schemas[source.alias]) continue;
+      schemas[source.alias] = await deps.catalog.loadSchema(source.dataSourceId);
+      labels[source.alias] = await deps.sourceName(source.dataSourceId);
+    }
+    const spec = deps.runtime.validateMergeSpec(draft, schemas);
+    if (!isDraftPlan(spec)) return fail("invalid_spec", "Set version to 2 to use sources and steps.");
+    const first = spec.sources[0]!;
+    const second = spec.sources[1] ?? first;
+    return {
+      ok: true,
+      spec,
+      name: spec.sources.map((source) => source.alias).join(" "),
+      summary: labels,
+      ends: {
+        leftId: first.dataSourceId,
+        rightId: second.dataSourceId,
+        leftName: labels[first.alias] ?? first.alias,
+        rightName: labels[second.alias] ?? second.alias,
+      },
+    };
+  }
+  if (!draft.sourceA?.dataSourceId || !draft.sourceB?.dataSourceId) {
+    return fail("invalid_spec", "Each side of the merge needs a data source.");
+  }
+  const [schemaA, schemaB, nameA, nameB] = await Promise.all([
+    deps.catalog.loadSchema(draft.sourceA.dataSourceId),
+    deps.catalog.loadSchema(draft.sourceB.dataSourceId),
+    deps.sourceName(draft.sourceA.dataSourceId),
+    deps.sourceName(draft.sourceB.dataSourceId),
+  ]);
+  const spec = deps.runtime.validateMergeSpec(draft, { a: schemaA, b: schemaB });
+  if (isDraftPlan(spec)) return fail("invalid_spec", "Each side of the merge needs a data source.");
+  return {
+    ok: true,
+    spec,
+    name: `${spec.sourceA.resource} and ${spec.sourceB.resource}`,
+    summary: { a: nameA, b: nameB },
+    ends: {
+      leftId: spec.sourceA.dataSourceId,
+      rightId: spec.sourceB.dataSourceId,
+      leftName: nameA,
+      rightName: nameB,
+    },
+  };
+}
+
+function datasetName(name: string | undefined, fallback: string): string {
   const trimmed = name?.trim();
   if (trimmed) return trimmed.slice(0, 80);
-  return `${left} and ${right}`.slice(0, 80);
+  return fallback.slice(0, 80);
 }
 
 function wantedHint(resources: DescribeSourcesInput["resources"]): string | null {

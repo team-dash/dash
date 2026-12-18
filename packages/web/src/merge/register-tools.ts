@@ -56,6 +56,77 @@ const mergeSpecSchema = z.object({
     .describe("Optional fan-out limit. Omit it to use 1.5."),
 });
 
+const planColumn = z.object({
+  output: z.string().describe("Unique name in the step output."),
+  from: z.string().describe("Source alias or an earlier step name."),
+  column: z.string(),
+  coerce: z.enum(VALUE_COERCIONS).optional(),
+});
+
+const planSpecSchema = z.object({
+  version: z.literal(2).describe("Use 2 for a union or for three or more sources."),
+  sources: z
+    .array(
+      z.object({
+        alias: z.string().describe("Short name later steps use."),
+        dataSourceId: z.string().describe("Id from describe_sources."),
+        resource: z.string(),
+      }),
+    )
+    .min(2)
+    .max(8),
+  steps: z
+    .array(
+      z.union([
+        z.object({
+          op: z.literal("join"),
+          as: z.string().optional().describe("Name later steps use. The last step can omit it."),
+          left: z.string(),
+          right: z.string(),
+          joinType: z.enum(JOIN_TYPES),
+          keys: z.array(z.object({ left: z.string(), right: z.string() })).min(1).max(8),
+          columns: z.array(planColumn).min(1).max(64),
+          filters: z
+            .array(
+              z.object({
+                from: z.string(),
+                column: z.string(),
+                op: z.enum(FILTER_OPERATORS),
+                value: z.unknown(),
+              }),
+            )
+            .max(32)
+            .optional(),
+          dedupe: z.enum(DEDUPE_RULES).optional(),
+          keyCoercion: z.enum(KEY_COERCIONS).optional(),
+          guard: z.object({ maxRatio: z.number().positive().max(10_000).optional() }).optional(),
+        }),
+        z.object({
+          op: z.literal("union"),
+          as: z.string().optional(),
+          inputs: z.array(z.string()).min(2).max(8).describe("Source aliases or earlier step names, in stack order."),
+          mapping: z
+            .array(
+              z.object({
+                output: z.string(),
+                from: z.array(z.object({ input: z.string(), column: z.string() })).min(1),
+                coerce: z.enum(VALUE_COERCIONS).optional(),
+              }),
+            )
+            .optional()
+            .describe("Omit this to align columns by name."),
+          provenance: z
+            .union([z.string(), z.literal(false)])
+            .optional()
+            .describe("Column for the input name. The default is _source. false omits it."),
+          dedupe: z.enum(DEDUPE_RULES).optional().describe("all keeps every row. first or last drops duplicate rows."),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(8),
+});
+
 function textResult(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
 }
@@ -137,9 +208,13 @@ export function registerMergeTools(
         "columns has output, source (a or b), and column.",
         "Do not set outputSchema. Dash sets it.",
         "When the key types differ, set keyCoercion to string or number.",
+        "A version 2 spec has sources and steps.",
+        "Use union to stack rows from two or more sources.",
+        "Use join steps in order for three or more sources.",
+        "Each join step has its own fan-out guard.",
       ].join(" "),
       inputSchema: z.object({
-        spec: mergeSpecSchema,
+        spec: z.union([mergeSpecSchema, planSpecSchema]),
         name: z.string().max(80).optional().describe("Dataset name. Dash uses the resource names when you omit it."),
         prompt: z.string().max(8_000).optional().describe("The user prompt. Dash stores it with the dataset when you send it."),
       }),

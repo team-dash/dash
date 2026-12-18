@@ -1,6 +1,14 @@
 import type { AdapterQuery, DataAdapter, MergeQuality } from "@dash/core";
 import { MergeExecutionError } from "./errors.ts";
+import { executeMergePlan, type MergePlanAdapters } from "./pipeline.ts";
+import { isPlanInput, type MergePlanInput } from "./plan.ts";
 import { createQualityCollector, rowHasEmptyKey, type QualityCollector } from "./quality.ts";
+import {
+  readMergeSource,
+  resolveMergeOptions,
+  type MergeExecuteOptions,
+  type ResolvedMergeOptions,
+} from "./source-read.ts";
 import {
   type MergeSchemaPair,
   type MergeSpec,
@@ -10,28 +18,19 @@ import {
 } from "./spec.ts";
 import { coerceMergeValue, mergeJoinKey } from "./values.ts";
 
-/** Rows in one adapter page. The adapter max limit is 10000. */
-export const DEFAULT_MERGE_BATCH_SIZE = 1_000;
-
-/** Largest page the adapter contract accepts. */
-export const MAX_MERGE_BATCH_SIZE = 10_000;
-
-/** Default cap for each source and for the output. */
-export const DEFAULT_MAX_MERGE_ROWS = 100_000;
+export {
+  DEFAULT_MAX_MERGE_ROWS,
+  DEFAULT_MERGE_BATCH_SIZE,
+  MAX_MERGE_BATCH_SIZE,
+  type MergeExecuteOptions,
+} from "./source-read.ts";
 
 export interface MergeAdapters {
   a: DataAdapter;
   b: DataAdapter;
 }
 
-export interface MergeExecuteOptions {
-  /** Rows in one `query` call. The default is 1000. The max is 10000. */
-  batchSize?: number;
-  /** Most rows to read from one source. The default is 100000. */
-  maxSourceRows?: number;
-  /** Most rows to emit. The default is 100000. */
-  maxOutputRows?: number;
-}
+export type { MergePlanAdapters };
 
 export interface MergeResult {
   schema: MergeSpec["outputSchema"];
@@ -50,34 +49,15 @@ export interface MergeStream {
   rows: AsyncIterable<Record<string, unknown>>;
 }
 
-interface ResolvedOptions {
-  batchSize: number;
-  maxSourceRows: number;
-  maxOutputRows: number;
-}
+type ResolvedOptions = ResolvedMergeOptions;
 
 interface RightIndex {
   groups: Map<string, Record<string, unknown>[]>;
   nullRows: Record<string, unknown>[];
 }
 
-function positiveInteger(value: number, label: string, max?: number): void {
-  const inRange = Number.isInteger(value) && value >= 1 && (max === undefined || value <= max);
-  if (inRange) return;
-  if (max === undefined) {
-    throw new MergeExecutionError(`${label} must be a positive integer.`);
-  }
-  throw new MergeExecutionError(`${label} must be an integer from 1 to ${max}.`);
-}
-
 function resolveOptions(options: MergeExecuteOptions | undefined): ResolvedOptions {
-  const batchSize = options?.batchSize ?? DEFAULT_MERGE_BATCH_SIZE;
-  const maxSourceRows = options?.maxSourceRows ?? DEFAULT_MAX_MERGE_ROWS;
-  const maxOutputRows = options?.maxOutputRows ?? DEFAULT_MAX_MERGE_ROWS;
-  positiveInteger(batchSize, "batchSize", MAX_MERGE_BATCH_SIZE);
-  positiveInteger(maxSourceRows, "maxSourceRows");
-  positiveInteger(maxOutputRows, "maxOutputRows");
-  return { batchSize, maxSourceRows, maxOutputRows };
+  return resolveMergeOptions(options);
 }
 
 function unique(values: readonly string[]): string[] {
@@ -132,11 +112,7 @@ async function readAll(
   options: ResolvedOptions,
   label: "A" | "B",
 ): Promise<Record<string, unknown>[]> {
-  const rows: Record<string, unknown>[] = [];
-  for await (const page of readPages(adapter, query, options, label)) {
-    rows.push(...page);
-  }
-  return rows;
+  return readMergeSource(adapter, query, options, label);
 }
 
 function indexRight(
@@ -265,14 +241,26 @@ function nullableFromRows(
  * The right source stays in memory. The engine reads the left source in pages.
  * The schema marks a column nullable when a returned row holds null in it.
  */
+function planAdapters(adapters: MergeAdapters | MergePlanAdapters): MergePlanAdapters {
+  if ("sources" in adapters) return adapters;
+  throw new MergeExecutionError("A plan needs one adapter for each source.");
+}
+
+function pairAdapters(adapters: MergeAdapters | MergePlanAdapters): MergeAdapters {
+  if ("a" in adapters && "b" in adapters) return adapters;
+  throw new MergeExecutionError("A two-source merge needs source A and source B.");
+}
+
 export async function executeMerge(
-  spec: MergeSpecInput,
-  adapters: MergeAdapters,
+  spec: MergeSpecInput | MergePlanInput,
+  adapters: MergeAdapters | MergePlanAdapters,
   options?: MergeExecuteOptions,
 ): Promise<MergeResult> {
-  const opened = await openMerge(spec, adapters, options);
+  if (isPlanInput(spec)) return executeMergePlan(spec, planAdapters(adapters), options);
+  const pair = pairAdapters(adapters);
+  const opened = await openMerge(spec, pair, options);
   const rows: Record<string, unknown>[] = [];
-  for await (const row of joinRows(opened.prepared, adapters, opened.options, opened.index, opened.collector)) {
+  for await (const row of joinRows(opened.prepared, pair, opened.options, opened.index, opened.collector)) {
     rows.push(row);
   }
   return {
@@ -290,13 +278,23 @@ export async function executeMerge(
  * The schema is ready before the first row. Discard read rows when the stream throws.
  */
 export async function streamMerge(
-  spec: MergeSpecInput,
-  adapters: MergeAdapters,
+  spec: MergeSpecInput | MergePlanInput,
+  adapters: MergeAdapters | MergePlanAdapters,
   options?: MergeExecuteOptions,
 ): Promise<MergeStream> {
-  const opened = await openMerge(spec, adapters, options);
+  if (isPlanInput(spec)) {
+    const result = await executeMergePlan(spec, planAdapters(adapters), options);
+    return {
+      schema: result.schema,
+      rows: (async function* () {
+        yield* result.rows;
+      })(),
+    };
+  }
+  const pair = pairAdapters(adapters);
+  const opened = await openMerge(spec, pair, options);
   return {
     schema: opened.prepared.spec.outputSchema,
-    rows: joinRows(opened.prepared, adapters, opened.options, opened.index, opened.collector),
+    rows: joinRows(opened.prepared, pair, opened.options, opened.index, opened.collector),
   };
 }
