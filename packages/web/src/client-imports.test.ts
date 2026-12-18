@@ -7,8 +7,11 @@ const srcRoot = new URL("./", import.meta.url);
 /** UI modules that Vite can place in the browser bundle. */
 const CLIENT_DIRS = ["components", "lib", "mcp-app", "routes"];
 
-const FORBIDDEN =
-  /(?:^|\n)\s*(?:import|export)[\s\S]*?\sfrom\s*["'](@dash\/adapter-[^"']+|node:[^"']+)["']|(?:^|\n)\s*import\s*["'](@dash\/adapter-[^"']+|node:[^"']+)["']|(?:^|\n)\s*import\s*\(\s*["'](@dash\/adapter-[^"']+|node:[^"']+)["']|(?:^|\n)\s*require\s*\(\s*["'](@dash\/adapter-[^"']+|node:[^"']+)["']/g;
+const SERVER_ONLY = String.raw`@dash\/adapter-[^"']+|node:[^"']+|@duckdb\/[^"']+|duckdb`;
+const FORBIDDEN = new RegExp(
+  String.raw`(?:^|\n)\s*(?:import|export)[\s\S]*?\sfrom\s*["'](${SERVER_ONLY})["']|(?:^|\n)\s*import\s*["'](${SERVER_ONLY})["']|(?:^|\n)\s*import\s*\(\s*["'](${SERVER_ONLY})["']|(?:^|\n)\s*require\s*\(\s*["'](${SERVER_ONLY})["']`,
+  "g",
+);
 
 function clientFiles(): string[] {
   const files: string[] = [new URL("./router.tsx", srcRoot).pathname];

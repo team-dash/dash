@@ -28,6 +28,7 @@ import {
   type ValueCoercion,
 } from "@dash/core";
 import { z } from "zod";
+import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT } from "./agent-text.ts";
 import { MergeSpecError, type MergeIssue } from "./errors.ts";
 import { MAX_FAN_OUT_RATIO } from "./quality.ts";
 import {
@@ -58,6 +59,8 @@ export interface MergePlanInput {
   sources: readonly MergePlanSource[];
   steps: readonly MergeStepInput[];
   outputSchema?: readonly MergeOutputColumn[];
+  /** `auto` picks the engine from the row count. Omit it to use auto. */
+  engine?: "auto" | "memory" | "duckdb";
 }
 
 export type MergeStepInput = MergeJoinStepInput | MergeUnionStepInput;
@@ -199,13 +202,13 @@ const joinStepSchema = z.strictObject({
     .min(1, "Add at least one output column.")
     .max(MAX_MERGE_COLUMNS, `Use at most ${MAX_MERGE_COLUMNS} output columns.`),
   filters: z.array(planFilterSchema).max(MAX_MERGE_FILTERS, `Use at most ${MAX_MERGE_FILTERS} filters.`).optional(),
-  dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional(),
-  keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional(),
-  guard: guardSchema.optional(),
+  dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional().describe("all keeps every right row. first keeps the first. last keeps the last."),
+  keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional().describe(KEY_COERCION_TEXT),
+  guard: guardSchema.optional().describe(GUARD_FIELD_TEXT),
 });
 
 const unionStepSchema = z.strictObject({
-  op: z.literal("union"),
+  op: z.literal("union").describe("Stack rows from two or more inputs."),
   as: mergeIdentifierSchema.optional(),
   inputs: z
     .array(mergeIdentifierSchema)
@@ -217,7 +220,7 @@ const unionStepSchema = z.strictObject({
     .max(MAX_MERGE_COLUMNS, `Use at most ${MAX_MERGE_COLUMNS} output columns.`)
     .optional(),
   provenance: z.union([mergeIdentifierSchema, z.literal(false)]).optional(),
-  dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional(),
+  dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional().describe("all keeps every row. first keeps the first copy. last keeps the last copy."),
 });
 
 /** JSON shape for a version 2 plan. */
@@ -241,6 +244,7 @@ export const mergePlanSchema = z.strictObject({
     )
     .max(MAX_MERGE_COLUMNS)
     .optional(),
+  engine: z.enum(["auto", "memory", "duckdb"], "engine must be auto, memory, or duckdb.").optional().describe(ENGINE_FIELD_TEXT),
 });
 
 /** True when the value is a version 2 plan. */
@@ -471,6 +475,7 @@ export function prepareMergePlan(input: unknown, schemas?: MergeSchemaMap): Prep
       sources,
       steps: specSteps,
       outputSchema: draft.outputSchema && schemas === undefined ? [...draft.outputSchema] : finalSchema,
+      ...(draft.engine ? { engine: draft.engine } : {}),
     },
     steps,
     resources,

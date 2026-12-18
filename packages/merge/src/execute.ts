@@ -1,14 +1,9 @@
-import type { AdapterQuery, DataAdapter, MergeQuality } from "@dash/core";
+import type { AdapterColumn, AdapterQuery, AdapterSchema, DataAdapter, MergeQuality } from "@dash/core";
 import { MergeExecutionError } from "./errors.ts";
+import { engineColumns, openEngineSession, type EngineJoinRequest, type MergeEngineReport } from "./engine.ts";
 import { executeMergePlan, type MergePlanAdapters } from "./pipeline.ts";
 import { isPlanInput, type MergePlanInput } from "./plan.ts";
-import { createQualityCollector, rowHasEmptyKey, type QualityCollector } from "./quality.ts";
-import {
-  readMergeSource,
-  resolveMergeOptions,
-  type MergeExecuteOptions,
-  type ResolvedMergeOptions,
-} from "./source-read.ts";
+import { readMergeSource, resolveMergeOptions, type MergeExecuteOptions, type ResolvedMergeOptions } from "./source-read.ts";
 import {
   type MergeSchemaPair,
   type MergeSpec,
@@ -16,7 +11,6 @@ import {
   type PreparedMerge,
   prepareMerge,
 } from "./spec.ts";
-import { coerceMergeValue, mergeJoinKey } from "./values.ts";
 
 export {
   DEFAULT_MAX_MERGE_ROWS,
@@ -41,23 +35,26 @@ export interface MergeResult {
   /** The output cap for this run. */
   outputLimit: number;
   quality: MergeQuality;
+  /** The engine that produced the rows. */
+  engine: "memory" | "duckdb";
+  /** True when DuckDB did not load and Dash used the in-memory engine. */
+  engineFallback: boolean;
 }
 
 export interface MergeStream {
   schema: MergeSpec["outputSchema"];
   /** Discard rows already read when this stream throws. */
   rows: AsyncIterable<Record<string, unknown>>;
+  engine: "memory" | "duckdb";
+  engineFallback: boolean;
 }
 
-type ResolvedOptions = ResolvedMergeOptions;
-
-interface RightIndex {
-  groups: Map<string, Record<string, unknown>[]>;
-  nullRows: Record<string, unknown>[];
-}
-
-function resolveOptions(options: MergeExecuteOptions | undefined): ResolvedOptions {
-  return resolveMergeOptions(options);
+interface PairRun {
+  prepared: PreparedMerge;
+  rows: Record<string, unknown>[];
+  quality: MergeQuality;
+  options: ResolvedMergeOptions;
+  report: MergeEngineReport;
 }
 
 function unique(values: readonly string[]): string[] {
@@ -79,148 +76,58 @@ function sourceQuery(spec: MergeSpec, side: "a" | "b"): Omit<AdapterQuery, "limi
   };
 }
 
-/**
- * Read one source in pages. Adapters expose `limit` and `offset`, not a cursor.
- * An empty page ends the read. A full cap with more rows throws.
- */
-async function* readPages(
-  adapter: DataAdapter,
-  query: Omit<AdapterQuery, "limit" | "offset">,
-  options: ResolvedOptions,
-  label: "A" | "B",
-): AsyncGenerator<Record<string, unknown>[]> {
-  let offset = 0;
-  let seen = 0;
-  while (seen < options.maxSourceRows) {
-    const limit = Math.min(options.batchSize, options.maxSourceRows - seen);
-    const page = await adapter.query({ ...query, limit, offset });
-    if (page.rows.length === 0) return;
-    seen += page.rows.length;
-    if (seen > options.maxSourceRows) {
-      throw new MergeExecutionError(`Source ${label} has more than ${options.maxSourceRows} rows.`);
-    }
-    yield page.rows;
-    offset += page.rows.length;
-    if (!page.truncated) return;
-  }
-  throw new MergeExecutionError(`Source ${label} has more than ${options.maxSourceRows} rows.`);
+function resourceColumns(schema: AdapterSchema, resourceName: string): AdapterColumn[] {
+  const resource = schema.resources.find((item) => {
+    const qualified = item.namespace ? `${item.namespace}.${item.name}` : item.name;
+    return qualified === resourceName || item.name === resourceName;
+  });
+  return resource?.columns ?? [];
 }
 
-async function readAll(
-  adapter: DataAdapter,
-  query: Omit<AdapterQuery, "limit" | "offset">,
-  options: ResolvedOptions,
-  label: "A" | "B",
-): Promise<Record<string, unknown>[]> {
-  return readMergeSource(adapter, query, options, label);
+function tableColumns(schema: AdapterSchema, resourceName: string, names: readonly string[]) {
+  const known = new Map(resourceColumns(schema, resourceName).map((column) => [column.name, column]));
+  return engineColumns(
+    names.map((name) => known.get(name) ?? { name, type: "unknown", nullable: true }),
+  );
 }
 
-function indexRight(
-  rows: readonly Record<string, unknown>[],
+function joinRequest(
   prepared: PreparedMerge,
-  collector: QualityCollector,
-): RightIndex {
-  const groups = new Map<string, Record<string, unknown>[]>();
-  const nullRows: Record<string, unknown>[] = [];
-  const columns = prepared.keys.map((key) => key.right);
-  const families = prepared.keys.map((key) => key.rightFamily);
-  for (const row of rows) {
-    const key = mergeJoinKey(row, columns, prepared.spec.keyCoercion, families, "Source B");
-    collector.observeRight(key, rowHasEmptyKey(row, columns));
-    if (key === null) {
-      nullRows.push(row);
-      continue;
-    }
-    const group = groups.get(key);
-    if (group) group.push(row);
-    else groups.set(key, [row]);
-  }
-  return { groups, nullRows };
-}
-
-function selectGroup(rows: readonly Record<string, unknown>[], dedupe: MergeSpec["dedupe"]): Record<string, unknown>[] {
-  if (dedupe === "all" || rows.length === 0) return [...rows];
-  if (dedupe === "first") return [rows[0]!];
-  return [rows[rows.length - 1]!];
-}
-
-function project(spec: MergeSpec, left: Record<string, unknown> | null, right: Record<string, unknown> | null): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const column of spec.columns) {
-    const sourceRow = column.source === "a" ? left : right;
-    const raw =
-      sourceRow && Object.hasOwn(sourceRow, column.column) ? sourceRow[column.column] : null;
-    const value = raw === undefined ? null : raw;
-    out[column.output] = column.coerce
-      ? coerceMergeValue(value, column.coerce, `Output column \`${column.output}\``)
-      : value;
-  }
-  return out;
-}
-
-async function* joinRows(
-  prepared: PreparedMerge,
-  adapters: MergeAdapters,
-  options: ResolvedOptions,
-  index: RightIndex,
-  collector: QualityCollector,
-): AsyncGenerator<Record<string, unknown>> {
+  leftRows: Record<string, unknown>[],
+  rightRows: Record<string, unknown>[],
+  schemas: MergeSchemaPair,
+  options: ResolvedMergeOptions,
+): EngineJoinRequest {
   const spec = prepared.spec;
-  const leftColumns = prepared.keys.map((key) => key.left);
-  const leftFamilies = prepared.keys.map((key) => key.leftFamily);
-  const matched = new Set<string>();
-  let emitted = 0;
-
-  function emit(row: Record<string, unknown>): Record<string, unknown> {
-    emitted += 1;
-    if (emitted > options.maxOutputRows) {
-      throw new MergeExecutionError(`The merge returned more than ${options.maxOutputRows} rows.`);
-    }
-    return row;
-  }
-
-  for await (const page of readPages(adapters.a, sourceQuery(spec, "a"), options, "A")) {
-    for (const row of page) {
-      const key = mergeJoinKey(row, leftColumns, spec.keyCoercion, leftFamilies, "Source A");
-      const matchedKey = key !== null && index.groups.has(key);
-      collector.observeLeft(key, rowHasEmptyKey(row, leftColumns), matchedKey);
-      if (!matchedKey) {
-        if (spec.joinType !== "inner") yield emit(project(spec, row, null));
-        continue;
-      }
-      matched.add(key);
-      for (const right of selectGroup(index.groups.get(key)!, spec.dedupe)) {
-        yield emit(project(spec, row, right));
-      }
-    }
-  }
-
-  if (spec.joinType !== "full") return;
-
-  for (const [key, group] of index.groups) {
-    if (matched.has(key)) continue;
-    for (const right of selectGroup(group, spec.dedupe)) {
-      yield emit(project(spec, null, right));
-    }
-  }
-  for (const right of index.nullRows) {
-    yield emit(project(spec, null, right));
-  }
-}
-
-async function openMerge(
-  input: MergeSpecInput,
-  adapters: MergeAdapters,
-  options: MergeExecuteOptions | undefined,
-): Promise<{ prepared: PreparedMerge; options: ResolvedOptions; index: RightIndex; collector: QualityCollector }> {
-  const resolved = resolveOptions(options);
-  const [schemaA, schemaB] = await Promise.all([adapters.a.introspectSchema(), adapters.b.introspectSchema()]);
-  const schemas: MergeSchemaPair = { a: schemaA, b: schemaB };
-  const prepared = prepareMerge(input, schemas);
-  const collector = createQualityCollector();
-  // The right source is the build side. Adapters do not share one sort order.
-  const rightRows = await readAll(adapters.b, sourceQuery(prepared.spec, "b"), resolved, "B");
-  return { prepared, options: resolved, index: indexRight(rightRows, prepared, collector), collector };
+  const leftQuery = sourceQuery(spec, "a");
+  const rightQuery = sourceQuery(spec, "b");
+  return {
+    joinType: spec.joinType,
+    dedupe: spec.dedupe,
+    keyCoercion: spec.keyCoercion,
+    ...(spec.guard ? { guard: spec.guard } : {}),
+    leftLabel: "Source A",
+    rightLabel: "Source B",
+    leftKeys: prepared.keys.map((key) => key.left),
+    rightKeys: prepared.keys.map((key) => key.right),
+    leftFamilies: prepared.keys.map((key) => key.leftFamily),
+    rightFamilies: prepared.keys.map((key) => key.rightFamily),
+    columns: spec.columns.map((column) => ({
+      output: column.output,
+      side: column.source === "a" ? ("left" as const) : ("right" as const),
+      column: column.column,
+      ...(column.coerce ? { coerce: column.coerce } : {}),
+    })),
+    left: {
+      columns: tableColumns(schemas.a, spec.sourceA.resource, leftQuery.columns ?? []),
+      rows: leftRows,
+    },
+    right: {
+      columns: tableColumns(schemas.b, spec.sourceB.resource, rightQuery.columns ?? []),
+      rows: rightRows,
+    },
+    maxOutputRows: options.maxOutputRows,
+  };
 }
 
 /**
@@ -236,11 +143,6 @@ function nullableFromRows(
   );
 }
 
-/**
- * Join two adapters and return every row.
- * The right source stays in memory. The engine reads the left source in pages.
- * The schema marks a column nullable when a returned row holds null in it.
- */
 function planAdapters(adapters: MergeAdapters | MergePlanAdapters): MergePlanAdapters {
   if ("sources" in adapters) return adapters;
   throw new MergeExecutionError("A plan needs one adapter for each source.");
@@ -251,31 +153,60 @@ function pairAdapters(adapters: MergeAdapters | MergePlanAdapters): MergeAdapter
   throw new MergeExecutionError("A two-source merge needs source A and source B.");
 }
 
+async function runPair(
+  input: MergeSpecInput,
+  adapters: MergeAdapters,
+  options: MergeExecuteOptions | undefined,
+): Promise<PairRun> {
+  const resolved = resolveMergeOptions(options);
+  const [schemaA, schemaB] = await Promise.all([adapters.a.introspectSchema(), adapters.b.introspectSchema()]);
+  const schemas: MergeSchemaPair = { a: schemaA, b: schemaB };
+  const prepared = prepareMerge(input, schemas);
+  const spec = prepared.spec;
+  const session = await openEngineSession(resolved, spec.engine);
+  try {
+    const rightRows = await readMergeSource(adapters.b, sourceQuery(spec, "b"), resolved, "B");
+    const leftRows = await readMergeSource(adapters.a, sourceQuery(spec, "a"), resolved, "A");
+    const engine = await session.engineFor(leftRows.length + rightRows.length);
+    const joined = await engine.join(joinRequest(prepared, leftRows, rightRows, schemas, resolved));
+    return { prepared, rows: joined.rows, quality: joined.quality, options: resolved, report: session.report() };
+  } finally {
+    await session.close();
+  }
+}
+
+function resultFrom(run: PairRun, schema: MergeSpec["outputSchema"]): MergeResult {
+  return {
+    schema,
+    rows: run.rows,
+    rowCount: run.rows.length,
+    truncated: run.rows.length >= run.options.maxOutputRows,
+    outputLimit: run.options.maxOutputRows,
+    quality: run.quality,
+    engine: run.report.engine,
+    engineFallback: run.report.engineFallback,
+  };
+}
+
+/**
+ * Join the adapters and return every row.
+ * Each source is read with the pushed-down query.
+ * The schema marks a column nullable when a returned row holds null in it.
+ */
 export async function executeMerge(
   spec: MergeSpecInput | MergePlanInput,
   adapters: MergeAdapters | MergePlanAdapters,
   options?: MergeExecuteOptions,
 ): Promise<MergeResult> {
   if (isPlanInput(spec)) return executeMergePlan(spec, planAdapters(adapters), options);
-  const pair = pairAdapters(adapters);
-  const opened = await openMerge(spec, pair, options);
-  const rows: Record<string, unknown>[] = [];
-  for await (const row of joinRows(opened.prepared, pair, opened.options, opened.index, opened.collector)) {
-    rows.push(row);
-  }
-  return {
-    schema: nullableFromRows(opened.prepared.spec.outputSchema, rows),
-    rows,
-    rowCount: rows.length,
-    truncated: rows.length >= opened.options.maxOutputRows,
-    outputLimit: opened.options.maxOutputRows,
-    quality: opened.collector.finish(rows.length, opened.prepared.spec),
-  };
+  const run = await runPair(spec, pairAdapters(adapters), options);
+  return resultFrom(run, nullableFromRows(run.prepared.spec.outputSchema, run.rows));
 }
 
 /**
- * Join two adapters and stream the rows.
+ * Join the adapters and return the rows as a stream.
  * The schema is ready before the first row. Discard read rows when the stream throws.
+ * A two-source stream keeps the schema from the spec. It does not mark extra nulls.
  */
 export async function streamMerge(
   spec: MergeSpecInput | MergePlanInput,
@@ -289,12 +220,17 @@ export async function streamMerge(
       rows: (async function* () {
         yield* result.rows;
       })(),
+      engine: result.engine,
+      engineFallback: result.engineFallback,
     };
   }
-  const pair = pairAdapters(adapters);
-  const opened = await openMerge(spec, pair, options);
+  const run = await runPair(spec, pairAdapters(adapters), options);
   return {
-    schema: opened.prepared.spec.outputSchema,
-    rows: joinRows(opened.prepared, pair, opened.options, opened.index, opened.collector),
+    schema: run.prepared.spec.outputSchema,
+    rows: (async function* () {
+      yield* run.rows;
+    })(),
+    engine: run.report.engine,
+    engineFallback: run.report.engineFallback,
   };
 }

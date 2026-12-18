@@ -180,6 +180,8 @@ export interface MergeSpec {
   outputSchema: MergeOutputColumn[];
   /** The fan-out limit. Omit it to use the default limit. */
   guard?: MergeFanOutGuard;
+  /** `auto` picks the engine from the row count. Omit it to use auto. */
+  engine?: "auto" | "memory" | "duckdb";
 }
 
 /** One named source in a version 2 plan. */
@@ -267,6 +269,8 @@ export interface MergePlan {
   sources: MergePlanSource[];
   steps: MergeStep[];
   outputSchema: MergeOutputColumn[];
+  /** `auto` picks the engine from the row count. Omit it to use auto. */
+  engine?: "auto" | "memory" | "duckdb";
 }
 
 /** True when the spec is a version 2 plan. A two-source spec returns false. */

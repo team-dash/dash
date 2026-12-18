@@ -95,9 +95,21 @@ export interface ProposeMergeResult {
   proposalId: string;
   name: string;
   summary: string[];
-  preview: { columns: MergeOutputColumn[]; rows: Record<string, unknown>[]; rowCount: number };
+  preview: {
+    columns: MergeOutputColumn[];
+    rows: Record<string, unknown>[];
+    rowCount: number;
+    /** True when the row count reached the output cap. The default cap is 100000. */
+    truncated: boolean;
+    /** The output cap for this run. */
+    outputLimit: number;
+  };
   quality: MergeQuality;
   spec: MergeSpec | MergePlan;
+  /** The engine that produced the rows. */
+  engine: "memory" | "duckdb";
+  /** True when DuckDB did not load and Dash used the in-memory engine. */
+  engineFallback: boolean;
   next: string;
 }
 
@@ -106,8 +118,12 @@ export interface RunMergeResult {
   name: string;
   rowCount: number;
   truncated: boolean;
+  /** The output cap for this run. */
+  outputLimit: number;
   datasetUrl: string;
   quality: MergeQuality;
+  engine: "memory" | "duckdb";
+  engineFallback: boolean;
 }
 
 const CONFIRM_NEXT =
@@ -125,7 +141,7 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
             ok: true,
             sources,
             mergeSpecSchema: MERGE_SPEC_JSON_SCHEMA,
-            hint: "Pass dataSourceIds to get schemas. Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema. A version 2 plan names sources and steps.",
+            hint: "Pass dataSourceIds to get schemas. Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema. A version 2 plan names sources and steps. Set engine, keyCoercion, and guard on that spec.",
           };
         }
         const known = new Set(sources.map((source) => source.id));
@@ -183,9 +199,17 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           proposalId,
           name: named,
           summary: lines,
-          preview: { columns: preview.schema, rows: previewRows, rowCount: preview.rowCount },
+          preview: {
+            columns: preview.schema,
+            rows: previewRows,
+            rowCount: preview.rowCount,
+            truncated: preview.truncated,
+            outputLimit: preview.outputLimit,
+          },
           quality: preview.quality,
           spec,
+          engine: preview.engine,
+          engineFallback: preview.engineFallback,
           next: CONFIRM_NEXT,
         };
       } catch (cause) {
@@ -248,8 +272,11 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           name: dataset.name,
           rowCount: dataset.rowCount,
           truncated: dataset.truncated,
+          outputLimit: result.outputLimit,
           datasetUrl: deps.datasetUrl(dataset.id),
           quality: result.quality,
+          engine: result.engine,
+          engineFallback: result.engineFallback,
         };
       } catch (cause) {
         return fromCause(cause, "merge_failed");

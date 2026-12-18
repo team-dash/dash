@@ -25,7 +25,14 @@ export function describeMergeSpec(
     JOIN_LINE[spec.joinType],
     ...keys,
     `The new dataset is ${datasetName}.`,
+    engineLine(spec.engine),
   ];
+}
+
+function engineLine(engine: "auto" | "memory" | "duckdb" | undefined): string {
+  if (engine === "duckdb") return "Dash uses the DuckDB engine.";
+  if (engine === "memory") return "Dash uses the in-memory engine.";
+  return "Dash picks the engine from the row count.";
 }
 
 function describePlan(spec: MergePlan, names: Record<string, string>, datasetName: string): string[] {
@@ -38,5 +45,5 @@ function describePlan(spec: MergePlan, names: Record<string, string>, datasetNam
     const keys = step.keys.map((key) => `Dash matches ${key.left} to ${key.right}.`);
     return [`${name} joins ${step.left} to ${step.right}.`, JOIN_LINE[step.joinType], ...keys].join(" ");
   });
-  return [...sources, ...steps, `The new dataset is ${datasetName}.`];
+  return [...sources, ...steps, `The new dataset is ${datasetName}.`, engineLine(spec.engine)];
 }

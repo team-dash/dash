@@ -110,6 +110,8 @@ function previewResult(patch: Partial<MergeResult> = {}): MergeResult {
     truncated: false,
     outputLimit: 100_000,
     quality: calmQuality(),
+    engine: "memory",
+    engineFallback: false,
     ...patch,
   };
 }
@@ -368,8 +370,14 @@ describe("merge tools", () => {
       "Dash keeps only rows that match.",
       "Dash matches email to email.",
       "The new dataset is customers and orders.",
+      "Dash picks the engine from the row count.",
     ]);
     expect(result.preview.rows).toEqual([{ email: "a@x", name: "Ada", total: 5 }]);
+    expect(result.preview.truncated).toBe(false);
+    expect(result.preview.outputLimit).toBe(100_000);
+    expect(result.engine).toBe("memory");
+    expect(result.engineFallback).toBe(false);
+    expect(result.quality.guard).toMatchObject({ blocked: false, maxRatio: 1.5 });
     expect(result.next).toContain("confirmed true");
     expect(executeOptions).toEqual([]);
     expect(result.preview.rows.length).toBeLessThanOrEqual(8);

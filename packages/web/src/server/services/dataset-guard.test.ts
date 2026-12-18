@@ -36,6 +36,12 @@ describe("merge spec fan-out guard", () => {
     expect(spec && "guard" in spec ? spec.guard : undefined).toEqual({ maxRatio: 2 });
   });
 
+  it("keeps an engine name on an imported spec", () => {
+    const parsed = parseMergedDatasetInput(payload({ engine: "duckdb" }));
+    expect(parsed.spec && "engine" in parsed.spec ? parsed.spec.engine : undefined).toBe("duckdb");
+    expect(() => parseMergedDatasetInput(payload({ engine: "cloud" }))).toThrow(/engine/);
+  });
+
   it("rejects a fan-out limit that is not positive", () => {
     expect(() => parseMergedDatasetInput(payload({ guard: { maxRatio: 0 } }))).toThrow(DatasetError);
     expect(() => parseMergedDatasetInput(payload({ guard: { maxRatio: 0 } }))).toThrow(/fan-out limit/);
