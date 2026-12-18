@@ -1,13 +1,15 @@
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { traceCouchbase } from "./trace-couchbase.mjs";
+import { traceCouchbase, traceRuntimePackage } from "./trace-couchbase.mjs";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
 const root = dirname(fileURLToPath(import.meta.url));
+const mergeRequire = createRequire(resolve(root, "../merge/package.json"));
 
 export default defineConfig({
   envDir: resolve(root, "../.."),
@@ -20,7 +22,7 @@ export default defineConfig({
   },
   // Keep native drivers out of the bundle so each one finds its own files.
   ssr: {
-    external: ["@sap/hana-client", "couchbase", "ibm_db"],
+    external: ["@sap/hana-client", "couchbase", "ibm_db", "@duckdb/node-api"],
   },
   plugins: [
     tailwindcss(),
@@ -33,13 +35,15 @@ export default defineConfig({
       plugins: ["./src/server/plugins/shutdown.ts"],
       // Leave ibm_db external. A bundle cannot find odbc_bindings.node.
       rollupConfig: {
-        external: ["ibm_db"],
+        external: ["ibm_db", "@duckdb/node-api"],
       },
       // Copy the SAP HANA driver and its native binary into the server output.
       traceDeps: ["@sap/hana-client"],
       hooks: {
         async compiled(nitro) {
           await traceCouchbase(nitro.options.output.serverDir);
+          // DuckDB is a native module. The server output must contain the binary.
+          await traceRuntimePackage(nitro.options.output.serverDir, "@duckdb/node-api", mergeRequire);
         },
       },
     }),

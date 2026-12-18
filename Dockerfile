@@ -16,6 +16,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 RUN pnpm install --frozen-lockfile --filter @dash/web...
 RUN pnpm --filter @dash/web build
+# The build copies the DuckDB native module into .output.
+# A host that cannot load that module uses the in-memory merge engine.
 # The server imports ibm_db from node_modules. Deploy copies the driver and its CLI libraries.
 RUN pnpm --filter @dash/adapter-db2 deploy --prod /opt/db2-runtime
 

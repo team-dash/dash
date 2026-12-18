@@ -110,6 +110,8 @@ function previewResult(patch: Partial<MergeResult> = {}): MergeResult {
     truncated: false,
     outputLimit: 100_000,
     quality: calmQuality(),
+    engine: "memory",
+    engineFallback: false,
     ...patch,
   };
 }

@@ -58,6 +58,8 @@ export interface MergePlanInput {
   sources: readonly MergePlanSource[];
   steps: readonly MergeStepInput[];
   outputSchema?: readonly MergeOutputColumn[];
+  /** `auto` picks the engine from the row count. Omit it to use auto. */
+  engine?: "auto" | "memory" | "duckdb";
 }
 
 export type MergeStepInput = MergeJoinStepInput | MergeUnionStepInput;
@@ -241,6 +243,7 @@ export const mergePlanSchema = z.strictObject({
     )
     .max(MAX_MERGE_COLUMNS)
     .optional(),
+  engine: z.enum(["auto", "memory", "duckdb"], "engine must be auto, memory, or duckdb.").optional(),
 });
 
 /** True when the value is a version 2 plan. */
@@ -471,6 +474,7 @@ export function prepareMergePlan(input: unknown, schemas?: MergeSchemaMap): Prep
       sources,
       steps: specSteps,
       outputSchema: draft.outputSchema && schemas === undefined ? [...draft.outputSchema] : finalSchema,
+      ...(draft.engine ? { engine: draft.engine } : {}),
     },
     steps,
     resources,

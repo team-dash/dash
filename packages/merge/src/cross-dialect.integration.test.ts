@@ -3,7 +3,7 @@ import { Decimal128 } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openMergeCluster, type MergeCluster } from "./cross-dialect-cluster.ts";
 import { MergeSpecError } from "./errors.ts";
-import { executeMerge, streamMerge, type MergeResult } from "./execute.ts";
+import { executeMerge as runMergeEngine, streamMerge, type MergeExecuteOptions, type MergeResult } from "./execute.ts";
 import type { DedupeRule, JoinType, KeyCoercion, MergeColumn, MergeSpecInput } from "./spec.ts";
 
 const INSTANT = "2026-06-15T13:45:30.000Z";
@@ -68,6 +68,51 @@ function sorted(rows: readonly Row[]): Row[] {
 function expectRows(result: MergeResult, expected: readonly Row[]): void {
   expect(sorted(result.rows)).toEqual(sorted(expected));
   expect(result.rowCount).toBe(expected.length);
+}
+
+function comparable(result: MergeResult): Omit<MergeResult, "engine" | "engineFallback"> {
+  return {
+    schema: result.schema,
+    rows: result.rows,
+    rowCount: result.rowCount,
+    truncated: result.truncated,
+    outputLimit: result.outputLimit,
+    quality: result.quality,
+  };
+}
+
+/** Run both engines. The rows and the quality must match. */
+async function executeMerge(spec: MergeSpecInput, adapters: Adapters, options?: MergeExecuteOptions): Promise<MergeResult> {
+  let memory: MergeResult | undefined;
+  let memoryError: unknown;
+  try {
+    memory = await runMergeEngine(spec, adapters, { ...options, engine: "memory" });
+  } catch (error) {
+    memoryError = error;
+  }
+  let duck: MergeResult | undefined;
+  let duckError: unknown;
+  try {
+    duck = await runMergeEngine(spec, adapters, { ...options, engine: "duckdb" });
+  } catch (error) {
+    duckError = error;
+  }
+  if (memoryError || duckError || !memory || !duck) {
+    if (memoryError && duckError) {
+      const memoryText = memoryError instanceof Error ? memoryError.message : String(memoryError);
+      const duckText = duckError instanceof Error ? duckError.message : String(duckError);
+      if (memoryText !== duckText) {
+        throw new Error(`The engines threw different errors. Memory: ${memoryText} DuckDB: ${duckText}`);
+      }
+      throw memoryError;
+    }
+    throw memoryError ?? duckError ?? new Error("The merge did not return a result.");
+  }
+  expect(comparable(duck)).toEqual(comparable(memory));
+  expect(memory.engine).toBe("memory");
+  expect(duck.engine).toBe("duckdb");
+  expect(duck.engineFallback).toBe(false);
+  return memory;
 }
 
 function partyRows(withNulls: boolean): { inner: Row[]; left: Row[]; full: Row[] } {
@@ -378,11 +423,15 @@ describe("cross-dialect container merges", () => {
 
     it("returns the same full join from streamMerge", async () => {
       const executed = await executeMerge(partySpec("full"), adapters());
-      const stream = await streamMerge(partySpec("full"), adapters());
-      const rows: Row[] = [];
-      for await (const row of stream.rows) rows.push(row);
-      expectRows({ ...executed, rows }, executed.rows);
-      expect(stream.schema.every((column) => column.nullable)).toBe(true);
+      for (const engine of ["memory", "duckdb"] as const) {
+        const stream = await streamMerge(partySpec("full"), adapters(), { engine });
+        const rows: Row[] = [];
+        for await (const row of stream.rows) rows.push(row);
+        expectRows({ ...executed, rows }, executed.rows);
+        expect(stream.schema.every((column) => column.nullable)).toBe(true);
+        expect(stream.engine).toBe(engine);
+        expect(stream.engineFallback).toBe(false);
+      }
     });
   });
 

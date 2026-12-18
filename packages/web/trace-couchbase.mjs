@@ -10,9 +10,14 @@ const require = createRequire(import.meta.url);
  * The production image contains only that output.
  */
 export async function traceCouchbase(serverDir) {
+  await traceRuntimePackage(serverDir, "couchbase", require);
+}
+
+/** Copy one runtime package and its dependencies into the server output. */
+export async function traceRuntimePackage(serverDir, name, fromRequire) {
   const root = join(serverDir, "node_modules");
   await mkdir(root, { recursive: true });
-  await copyPackage("couchbase", require, root, new Set());
+  await copyPackage(name, fromRequire, root, new Set());
 }
 
 function packageRoot(fromRequire, name) {
@@ -20,7 +25,12 @@ function packageRoot(fromRequire, name) {
   try {
     entry = fromRequire.resolve(name);
   } catch {
-    return undefined;
+    try {
+      // A native package can omit `main`. Resolve its manifest instead.
+      entry = fromRequire.resolve(`${name}/package.json`);
+    } catch {
+      return undefined;
+    }
   }
   let dir = dirname(entry);
   while (dir !== dirname(dir)) {

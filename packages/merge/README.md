@@ -9,7 +9,12 @@ This package merges Dash data sources.
 - Each join step reports quality and uses the fan-out guard. `quality.steps` lists every step.
 - `MERGE_SPEC_JSON_SCHEMA` is the JSON Schema for a two-source spec or a version 2 plan.
 - `mergeToolError` turns a thrown error into `code`, `message`, and `issues`.
-- `executeMerge` returns rows, a schema, quality facts, and a truncated flag.
+- `executeMerge` returns rows, a schema, quality facts, a truncated flag, and the engine name.
+- `engine` is `auto`, `memory`, or `duckdb`. Set it on the spec or on `MergeExecuteOptions`. The option wins when both are set.
+- `auto` uses the in-memory engine for a small merge. It uses DuckDB when the input has more than 10000 rows. Set `duckdbRowThreshold` to change that count.
+- DuckDB is `@duckdb/node-api` 2.0.1-r.1. It runs in the process. It does not open a server. It does not read a new source. It joins rows that the existing adapters already returned.
+- DuckDB uses a 256MB memory limit and a 1GB spill limit. The output cap stays 100000 rows.
+- `engineFallback` is true when DuckDB did not load. Dash then uses the in-memory engine. The demo container copies the native module into the server output. A host that cannot load it still returns rows.
 - Quality has match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio.
 - `guard.maxRatio` sets the fan-out limit. The default is 1.5. A many-to-many key also blocks a save until the caller agrees.
 - `truncated` is true when the output row count reaches the output cap. The default cap is 100000.
@@ -26,7 +31,9 @@ pnpm --filter @dash/merge test
 
 Unit tests use in-memory adapters. They do not call a model.
 
-`src/cross-dialect.integration.test.ts` joins real adapters. The pairs are Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. The file creates the database `merge_cross` on each cluster and drops it at the end. It does not change the fixture tables in `dash`.
+`src/engine-parity.test.ts` runs one spec on both engines. The rows, the schema, and the quality must match. The cases are inner, left, and full joins, unions, a three-source chain, null keys, duplicate keys, decimals, and dates.
+
+`src/cross-dialect.integration.test.ts` joins real adapters. Each case runs on both engines. The pairs are Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. The file creates the database `merge_cross` on each cluster and drops it at the end. It does not change the fixture tables in `dash`.
 
 The tests check inner, left, and full joins. They also check null keys, duplicate keys, decimals, dates, and key text. Case and spaces stay in the key.
 

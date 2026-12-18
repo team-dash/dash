@@ -28,4 +28,4 @@ A merge can need more than two sources. A user may also want to stack rows inste
 
 - A stored two-source spec still loads. A new dataset can store a version 2 plan.
 - `MERGE_SPEC_JSON_SCHEMA` lists both shapes. The model can write either one.
-- A chain holds each step result in memory. The row caps from ADR 0020 still apply.
+- A chain holds each step result in memory. The row caps from ADR 0020 still apply. A large step can run in DuckDB. See [ADR 0028](0028-duckdb-merge-engine.md).

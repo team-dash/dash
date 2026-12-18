@@ -7,20 +7,17 @@ import type {
   MergeQuality,
   MergeStepReport,
 } from "@dash/core";
-import { DEFAULT_FAN_OUT_RATIO } from "./quality.ts";
+import { engineColumns, openEngineSession, type EngineJoinRequest, type EngineUnionRequest } from "./engine.ts";
 import { MergeExecutionError } from "./errors.ts";
 import {
   prepareMergePlan,
   type MergePlanInput,
   type MergeSchemaMap,
   type PreparedJoinStep,
-  type PreparedStep,
-  type PreparedUnionColumn,
   type PreparedUnionStep,
 } from "./plan.ts";
-import { createQualityCollector, rowHasEmptyKey } from "./quality.ts";
+import { DEFAULT_FAN_OUT_RATIO } from "./quality.ts";
 import { readMergeSource, resolveMergeOptions, type MergeExecuteOptions } from "./source-read.ts";
-import { mergeJoinKey, reconcileMergeValue } from "./values.ts";
 
 /** Adapters for a version 2 plan. The key is the source alias. */
 export interface MergePlanAdapters {
@@ -96,156 +93,40 @@ function applyFilters(rows: readonly Record<string, unknown>[], filters: readonl
   return rows.filter((row) => filters.every((filter) => matchFilter(row, filter)));
 }
 
-function selectGroup(rows: readonly Record<string, unknown>[], dedupe: "all" | "first" | "last"): Record<string, unknown>[] {
-  if (dedupe === "all" || rows.length === 0) return [...rows];
-  if (dedupe === "first") return [rows[0]!];
-  return [rows[rows.length - 1]!];
-}
-
-function projectJoin(
-  step: PreparedJoinStep,
-  left: Record<string, unknown> | null,
-  right: Record<string, unknown> | null,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const column of step.step.columns) {
-    const sourceRow = column.from === step.step.left ? left : right;
-    const raw = sourceRow && Object.hasOwn(sourceRow, column.column) ? sourceRow[column.column] : null;
-    const value = raw === undefined ? null : raw;
-    out[column.output] = column.coerce
-      ? reconcileMergeValue(value, "unknown", column.coerce, `Output column \`${column.output}\``)
-      : value;
-  }
-  return out;
-}
-
-function runJoin(step: PreparedJoinStep, left: Frame, right: Frame, maxOutputRows: number): { frame: Frame; quality: MergeQuality } {
-  const collector = createQualityCollector();
-  const groups = new Map<string, Record<string, unknown>[]>();
-  const nullRows: Record<string, unknown>[] = [];
-  const rightColumns = step.keys.map((key) => key.right);
-  const rightFamilies = step.keys.map((key) => key.rightFamily);
-  for (const row of right.rows) {
-    const key = mergeJoinKey(row, rightColumns, step.step.keyCoercion, rightFamilies, step.step.right);
-    collector.observeRight(key, rowHasEmptyKey(row, rightColumns));
-    if (key === null) {
-      nullRows.push(row);
-      continue;
-    }
-    const group = groups.get(key);
-    if (group) group.push(row);
-    else groups.set(key, [row]);
-  }
-
-  const leftColumns = step.keys.map((key) => key.left);
-  const leftFamilies = step.keys.map((key) => key.leftFamily);
-  const matched = new Set<string>();
-  const rows: Record<string, unknown>[] = [];
-
-  function emit(row: Record<string, unknown>): void {
-    if (rows.length + 1 > maxOutputRows) {
-      throw new MergeExecutionError(`The merge returned more than ${maxOutputRows} rows.`);
-    }
-    rows.push(row);
-  }
-
-  for (const row of left.rows) {
-    const key = mergeJoinKey(row, leftColumns, step.step.keyCoercion, leftFamilies, step.step.left);
-    const matchedKey = key !== null && groups.has(key);
-    collector.observeLeft(key, rowHasEmptyKey(row, leftColumns), matchedKey);
-    if (!matchedKey) {
-      if (step.step.joinType !== "inner") emit(projectJoin(step, row, null));
-      continue;
-    }
-    matched.add(key);
-    for (const rightRow of selectGroup(groups.get(key)!, step.step.dedupe)) {
-      emit(projectJoin(step, row, rightRow));
-    }
-  }
-
-  if (step.step.joinType === "full") {
-    for (const [key, group] of groups) {
-      if (matched.has(key)) continue;
-      for (const rightRow of selectGroup(group, step.step.dedupe)) {
-        emit(projectJoin(step, null, rightRow));
-      }
-    }
-    for (const rightRow of nullRows) emit(projectJoin(step, null, rightRow));
-  }
-
-  const quality = collector.finish(rows.length, step.step);
+function joinRequestFromStep(step: PreparedJoinStep, left: Frame, right: Frame, maxOutputRows: number): EngineJoinRequest {
   return {
-    frame: { name: step.name, columns: step.schema.map((column) => ({ ...column })), rows },
-    quality,
+    joinType: step.step.joinType,
+    dedupe: step.step.dedupe,
+    keyCoercion: step.step.keyCoercion,
+    ...(step.step.guard ? { guard: step.step.guard } : {}),
+    leftLabel: step.step.left,
+    rightLabel: step.step.right,
+    leftKeys: step.keys.map((key) => key.left),
+    rightKeys: step.keys.map((key) => key.right),
+    leftFamilies: step.keys.map((key) => key.leftFamily),
+    rightFamilies: step.keys.map((key) => key.rightFamily),
+    columns: step.step.columns.map((column) => ({
+      output: column.output,
+      side: column.from === step.step.left ? ("left" as const) : ("right" as const),
+      column: column.column,
+      ...(column.coerce ? { coerce: column.coerce } : {}),
+    })),
+    left: { columns: engineColumns(left.columns), rows: left.rows },
+    right: { columns: engineColumns(right.columns), rows: right.rows },
+    maxOutputRows,
   };
 }
 
-function agreedFamily(column: PreparedUnionColumn): "string" | "number" | "boolean" | "date" | "unknown" {
-  if (column.coerce) return column.coerce;
-  if (column.type === "string" || column.type === "number" || column.type === "boolean" || column.type === "date") {
-    return column.type;
-  }
-  return "unknown";
-}
-
-function projectUnion(
-  columns: readonly PreparedUnionColumn[],
-  provenance: string | false,
-  input: string,
-  row: Record<string, unknown>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (provenance !== false) out[provenance] = input;
-  for (const column of columns) {
-    const binding = column.from.find((item) => item.input === input);
-    const raw = binding?.column && Object.hasOwn(row, binding.column) ? row[binding.column] : null;
-    const value = raw === undefined ? null : raw;
-    out[column.name] = reconcileMergeValue(value, agreedFamily(column), column.coerce, `Output column \`${column.name}\``);
-  }
-  return out;
-}
-
-function rowKey(row: Record<string, unknown>, columns: readonly PreparedUnionColumn[]): string {
-  return JSON.stringify(columns.map((column) => row[column.name] ?? null));
-}
-
-function runUnion(step: PreparedUnionStep, inputs: readonly Frame[], maxOutputRows: number): { frame: Frame; union: MergeStepReport["union"] } {
-  const stacked: { input: string; row: Record<string, unknown> }[] = [];
-  const inputRows = inputs.map((frame) => {
-    for (const row of frame.rows) stacked.push({ input: frame.name, row });
-    return { name: frame.name, rows: frame.rows.length };
-  });
-  const kept = new Map<string, Record<string, unknown>>();
-  const order: string[] = [];
-  let dropped = 0;
-  for (const item of stacked) {
-    const projected = projectUnion(step.columns, step.step.provenance, item.input, item.row);
-    if (step.step.dedupe === "all") {
-      order.push(String(order.length));
-      kept.set(String(kept.size), projected);
-      continue;
-    }
-    const key = rowKey(projected, step.columns);
-    if (kept.has(key)) {
-      dropped += 1;
-      if (step.step.dedupe === "last") {
-        kept.set(key, projected);
-        const at = order.indexOf(key);
-        if (at >= 0) order.splice(at, 1);
-        order.push(key);
-      }
-      continue;
-    }
-    kept.set(key, projected);
-    order.push(key);
-  }
-  if (kept.size > maxOutputRows) {
-    throw new MergeExecutionError(`The merge returned more than ${maxOutputRows} rows.`);
-  }
-  const rows = order.map((key) => kept.get(key)!);
+function unionRequestFromStep(step: PreparedUnionStep, inputs: readonly Frame[], maxOutputRows: number): EngineUnionRequest {
   return {
-    frame: { name: step.name, columns: step.schema.map((column) => ({ ...column })), rows },
-    union: { inputs: inputRows, outputRows: rows.length, droppedRows: dropped },
+    columns: step.columns,
+    provenance: step.step.provenance,
+    dedupe: step.step.dedupe,
+    inputs: inputs.map((frame) => ({
+      name: frame.name,
+      table: { columns: engineColumns(frame.columns), rows: frame.rows },
+    })),
+    maxOutputRows,
   };
 }
 
@@ -346,6 +227,8 @@ export interface MergePlanResult {
   truncated: boolean;
   outputLimit: number;
   quality: MergeQuality;
+  engine: "memory" | "duckdb";
+  engineFallback: boolean;
 }
 
 export async function executeMergePlan(
@@ -368,6 +251,7 @@ export async function executeMergePlan(
   const prepared = prepareMergePlan(input, schemaMap);
   const frames = new Map<string, Frame>();
   const reports: MergeStepReport[] = [];
+  const session = await openEngineSession(resolved, prepared.spec.engine);
 
   async function frameFor(name: string, step: PreparedJoinStep | undefined, role: "left" | "right" | "union"): Promise<Frame> {
     const stored = frames.get(name);
@@ -397,22 +281,33 @@ export async function executeMergePlan(
     return loadSource(name, adapter, schema, query, resolved);
   }
 
-  for (const step of prepared.steps) {
-    if (step.op === "join") {
-      const left = await frameFor(step.step.left, step, "left");
-      const right = await frameFor(step.step.right, step, "right");
-      const joined = runJoin(step, left, right, resolved.maxOutputRows);
-      frames.set(step.name, joined.frame);
-      reports.push({ name: step.name, op: "join", join: joined.quality });
-      continue;
+  try {
+    for (const step of prepared.steps) {
+      if (step.op === "join") {
+        const left = await frameFor(step.step.left, step, "left");
+        const right = await frameFor(step.step.right, step, "right");
+        const engine = await session.engineFor(left.rows.length + right.rows.length);
+        const joined = await engine.join(joinRequestFromStep(step, left, right, resolved.maxOutputRows));
+        frames.set(step.name, { name: step.name, columns: step.schema.map((column) => ({ ...column })), rows: joined.rows });
+        reports.push({ name: step.name, op: "join", join: joined.quality });
+        continue;
+      }
+      const inputs: Frame[] = [];
+      for (const inputName of step.step.inputs) {
+        inputs.push(await frameFor(inputName, undefined, "union"));
+      }
+      const rowCount = inputs.reduce((sum, frame) => sum + frame.rows.length, 0);
+      const engine = await session.engineFor(rowCount);
+      const stacked = await engine.union(unionRequestFromStep(step, inputs, resolved.maxOutputRows));
+      frames.set(step.name, {
+        name: step.name,
+        columns: step.schema.map((column) => ({ ...column })),
+        rows: stacked.rows,
+      });
+      reports.push({ name: step.name, op: "union", union: stacked.union });
     }
-    const inputs: Frame[] = [];
-    for (const inputName of step.step.inputs) {
-      inputs.push(await frameFor(inputName, undefined, "union"));
-    }
-    const stacked = runUnion(step, inputs, resolved.maxOutputRows);
-    frames.set(step.name, stacked.frame);
-    reports.push({ name: step.name, op: "union", union: stacked.union });
+  } finally {
+    await session.close();
   }
 
   const last = prepared.steps[prepared.steps.length - 1];
@@ -420,6 +315,7 @@ export async function executeMergePlan(
   if (!finalFrame) throw new MergeExecutionError("The plan has no steps.");
   const schema = nullableFromRows(finalFrame.columns, finalFrame.rows);
   const quality = aggregateQuality(reports, finalFrame.rows.length);
+  const report = session.report();
   return {
     schema,
     rows: finalFrame.rows,
@@ -427,5 +323,7 @@ export async function executeMergePlan(
     truncated: finalFrame.rows.length >= resolved.maxOutputRows,
     outputLimit: resolved.maxOutputRows,
     quality,
+    engine: report.engine,
+    engineFallback: report.engineFallback,
   };
 }

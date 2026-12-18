@@ -53,7 +53,8 @@ The MCP tools are a separate change. That change owns `describe_sources`, `propo
 - It reads with `query`. Filters and the needed columns go in that query. The read uses `limit` and `offset`.
 - The default batch is 1000 rows. The maximum batch is 10000 rows.
 - The default cap is 100000 source rows for each source and 100000 output rows. `MergeExecuteOptions` can set a different cap.
-- The engine loads the right source in batches, then indexes it. The engine streams the left source in batches. Adapters do not share one sort order, so the engine uses a hash join.
+- The engine reads each source in pages. The query has the filters, the columns, and the key order.
+- The in-memory engine hash-joins those rows. A large merge can use DuckDB instead. See [ADR 0028](0028-duckdb-merge-engine.md).
 - A null key does not match a null key.
 - `strict` compares values in the schema type family. A value from another family throws `MergeExecutionError`. An unknown family keeps the runtime type, so the text `1` does not match the number `1`.
 - A number family also accepts numeric text. The engine compares a decimal string, so `10.50` matches `10.5`. A large value does not pass through a binary float.
@@ -62,7 +63,7 @@ The MCP tools are a separate change. That change owns `describe_sources`, `propo
 - `number` compares the numeric value. The text `1.0` matches the number `1`.
 - A date key accepts a `Date` or date text. A coerced date is a UTC ISO string.
 - `executeMerge` marks an output column nullable when a returned row holds null in it. Some adapters infer the schema from a sample, so a column can be null outside that sample. `streamMerge` returns the schema before the rows, so its schema does not change.
-- The stream can throw after it yields some rows. Discard those rows when the stream throws.
+- `streamMerge` returns the schema, then the rows. The output cap throws before the first row. Discard rows when the stream throws.
 - The engine does not write a dataset and does not export rows.
 
 ### Quality

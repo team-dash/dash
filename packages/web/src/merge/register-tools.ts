@@ -54,6 +54,10 @@ const mergeSpecSchema = z.object({
     })
     .optional()
     .describe("Optional fan-out limit. Omit it to use 1.5."),
+  engine: z
+    .enum(["auto", "memory", "duckdb"])
+    .optional()
+    .describe("auto picks the engine from the row count. memory or duckdb forces one engine."),
 });
 
 const planColumn = z.object({
@@ -125,6 +129,10 @@ const planSpecSchema = z.object({
     )
     .min(1)
     .max(8),
+  engine: z
+    .enum(["auto", "memory", "duckdb"])
+    .optional()
+    .describe("auto picks the engine from the row count. memory or duckdb forces one engine."),
 });
 
 function textResult(value: unknown) {

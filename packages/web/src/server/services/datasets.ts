@@ -77,6 +77,7 @@ const SPEC_FIELDS = new Set([
   "keyCoercion",
   "outputSchema",
   "guard",
+  "engine",
 ]);
 
 export class DatasetError extends Error {
@@ -283,7 +284,7 @@ function sameSchema(left: MergeOutputColumn, right: unknown): boolean {
   return column.name === left.name && column.type === left.type && column.nullable === left.nullable;
 }
 
-const PLAN_FIELDS = new Set(["version", "sources", "steps", "outputSchema"]);
+const PLAN_FIELDS = new Set(["version", "sources", "steps", "outputSchema", "engine"]);
 const PLAN_SOURCE_FIELDS = new Set(["alias", "dataSourceId", "resource"]);
 const JOIN_STEP_FIELDS = new Set([
   "op",
@@ -462,7 +463,13 @@ function parsePlan(spec: Record<string, unknown>, schema: readonly MergeOutputCo
       fail("invalid_schema", "The output schema does not match the schema.");
     }
   }
-  return { version: 2, sources, steps, outputSchema: schema.map((column) => ({ ...column })) };
+  return {
+    version: 2,
+    sources,
+    steps,
+    outputSchema: schema.map((column) => ({ ...column })),
+    ...engineField(parseEngine(spec.engine)),
+  };
 }
 
 function parseSpec(value: unknown, schema: readonly MergeOutputColumn[]): MergeSpec | MergePlan {
@@ -499,7 +506,20 @@ function parseSpec(value: unknown, schema: readonly MergeOutputColumn[]): MergeS
     keyCoercion: spec.keyCoercion === undefined ? "strict" : oneOf(spec.keyCoercion, KEY_COERCIONS, "The key coercion is not valid."),
     outputSchema: schema.map((column) => ({ ...column })),
     ...guardField(parseGuard(spec.guard)),
+    ...engineField(parseEngine(spec.engine)),
   };
+}
+
+const MERGE_ENGINES = new Set(["auto", "memory", "duckdb"]);
+
+function parseEngine(value: unknown): "auto" | "memory" | "duckdb" | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" && MERGE_ENGINES.has(value)) return value as "auto" | "memory" | "duckdb";
+  fail("invalid_spec", "The engine must be auto, memory, or duckdb.");
+}
+
+function engineField(engine: "auto" | "memory" | "duckdb" | undefined): { engine?: "auto" | "memory" | "duckdb" } {
+  return engine === undefined ? {} : { engine };
 }
 
 function parseGuard(value: unknown): MergeFanOutGuard | undefined {
