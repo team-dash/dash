@@ -39,6 +39,8 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- A strict join maps ClickHouse integer, float, decimal, and date names to a type family. `Nullable` and `LowCardinality` expose the inner type. `DateTime64` maps to date.
+- A strict number key accepts decimal text from the driver. The text `10.50` matches the number `10.5`. The comparison keeps a decimal string, so a large value stays exact.
 - `run_merge` sets `truncated` from the output cap of that merge. Before this change, a result of 1000 rows or more was marked truncated.
 - A Snowflake select gives each requested column a quoted alias. The result uses the spelling from the query, so a chart can read the Fernway column names.
 - The Snowflake connection test keeps the session on the host that issued the token. A redirect to another Snowflake host sends the session token again. Before this change, the next request lost the token and Snowflake rejected the session.

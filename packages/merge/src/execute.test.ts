@@ -194,6 +194,84 @@ describe("executeMerge", () => {
     expect(postgres.introspections).toBe(1);
   });
 
+  it("joins decimal text to a number in strict mode and keeps a large value exact", async () => {
+    const amounts = {
+      name: "amounts",
+      kind: "table" as const,
+      columns: [
+        { name: "amt", type: "numeric", nullable: false },
+        { name: "tag", type: "text", nullable: false },
+      ],
+    };
+    const other = {
+      ...amounts,
+      columns: [
+        { name: "amt", type: "decimal", nullable: false },
+        { name: "tag", type: "text", nullable: false },
+      ],
+    };
+    const postgres = memoryAdapter("postgres", [
+      {
+        resource: amounts,
+        rows: [
+          { amt: "10.50", tag: "a" },
+          { amt: "9007199254740993.50", tag: "big" },
+        ],
+      },
+    ]);
+    const mysql = memoryAdapter("mysql", [
+      {
+        resource: other,
+        rows: [
+          { amt: 10.5, tag: "n" },
+          { amt: "9007199254740993.5", tag: "exact" },
+          { amt: "9007199254740993.6", tag: "near" },
+        ],
+      },
+    ]);
+    const result = await executeMerge(
+      {
+        sourceA: { dataSourceId: "src_pg", resource: "amounts" },
+        sourceB: { dataSourceId: "src_my", resource: "amounts" },
+        joinType: "inner",
+        keys: [{ left: "amt", right: "amt" }],
+        columns: [
+          { output: "left_tag", source: "a", column: "tag" },
+          { output: "right_tag", source: "b", column: "tag" },
+        ],
+        keyCoercion: "strict",
+      },
+      { a: postgres, b: mysql },
+    );
+    expect(result.rows).toEqual([
+      { left_tag: "a", right_tag: "n" },
+      { left_tag: "big", right_tag: "exact" },
+    ]);
+  });
+
+  it("rejects text that is not a number when the schema type is number", async () => {
+    const amounts = {
+      name: "amounts",
+      kind: "table" as const,
+      columns: [{ name: "amt", type: "numeric", nullable: false }],
+    };
+    const postgres = memoryAdapter("postgres", [{ resource: amounts, rows: [{ amt: "abc" }] }]);
+    const mysql = memoryAdapter("mysql", [{ resource: amounts, rows: [{ amt: 1 }] }]);
+    await expect(
+      executeMerge(
+        {
+          sourceA: { dataSourceId: "src_pg", resource: "amounts" },
+          sourceB: { dataSourceId: "src_my", resource: "amounts" },
+          joinType: "inner",
+          keys: [{ left: "amt", right: "amt" }],
+          columns: [{ output: "amt", source: "a", column: "amt" }],
+          keyCoercion: "strict",
+        },
+        { a: postgres, b: mysql },
+      ),
+    ).rejects.toThrow(/schema type is number/);
+  });
+
   it("rejects a runtime value whose type does not match the schema", async () => {
     const textCustomers = {
       ...customers,

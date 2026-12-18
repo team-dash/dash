@@ -86,7 +86,7 @@ pnpm test
 pnpm test:services:stop
 ```
 
-`@dash/merge` joins Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. Those tests create the database `merge_cross` and drop it at the end. They do not change the fixture tables. Start the clusters before `pnpm --filter @dash/merge test`.
+`@dash/merge` joins Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. Those tests create the database `merge_cross` and drop it at the end. They do not change the fixture tables. Start the clusters before `pnpm --filter @dash/merge test`. A strict number key accepts decimal text. ClickHouse integer, float, decimal, and date names map to a type family.
 
 Postgres listens on `127.0.0.1:54329` (`dash` / `dash`, database `dash`).
 MySQL listens on `127.0.0.1:33029` (`dash` / `dash`, database `dash`).

@@ -201,8 +201,25 @@ const NUMBER_TYPES = new Set([
   "int2",
   "int4",
   "int8",
+  "int16",
+  "int32",
+  "int64",
+  "int128",
+  "int256",
+  "uint8",
+  "uint16",
+  "uint32",
+  "uint64",
+  "uint128",
+  "uint256",
   "float4",
   "float8",
+  "float32",
+  "float64",
+  "decimal32",
+  "decimal64",
+  "decimal128",
+  "decimal256",
   "money",
 ]);
 const STRING_TYPES = new Set([
@@ -220,10 +237,33 @@ const STRING_TYPES = new Set([
 ]);
 const BOOLEAN_TYPES = new Set(["bool", "boolean"]);
 
+/**
+ * Drop ClickHouse `Nullable` and `LowCardinality` wrappers, then drop parameters.
+ * Other adapters use the same parameter form, such as `varchar(32)`.
+ */
+function typeBase(type: string): string {
+  let current = type.trim().toLowerCase();
+  for (let depth = 0; depth < 4; depth += 1) {
+    const wrapped = /^(?:nullable|lowcardinality)\((.*)\)$/.exec(current);
+    if (!wrapped?.[1]) break;
+    current = wrapped[1].trim();
+  }
+  return current.replace(/\([^()]*\)$/, "").trim();
+}
+
 /** Map an adapter type name to a small family. Unknown types stay `unknown`. */
 export function columnTypeFamily(type: string): MergeTypeFamily {
-  const base = type.trim().toLowerCase().replace(/\(.*\)$/, "").trim();
-  if (base.startsWith("timestamp") || base === "date" || base === "datetime" || base === "time") return "date";
+  const base = typeBase(type);
+  if (
+    base.startsWith("timestamp") ||
+    base === "time" ||
+    base === "date" ||
+    base === "date32" ||
+    base === "datetime" ||
+    base === "datetime64"
+  ) {
+    return "date";
+  }
   if (base.startsWith("character") || base === "double precision") {
     return base === "double precision" ? "number" : "string";
   }

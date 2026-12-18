@@ -2,15 +2,9 @@ import type { DataAdapter } from "@dash/core";
 import { Decimal128 } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openMergeCluster, type MergeCluster } from "./cross-dialect-cluster.ts";
-import { MergeExecutionError, MergeSpecError } from "./errors.ts";
+import { MergeSpecError } from "./errors.ts";
 import { executeMerge, streamMerge, type MergeResult } from "./execute.ts";
 import type { DedupeRule, JoinType, KeyCoercion, MergeColumn, MergeSpecInput } from "./spec.ts";
-
-// Known failures. The tests record the current result.
-// ClickHouse Int32 does not match a number key in strict mode.
-// ClickHouse Nullable(String) does not match a string key in strict mode.
-// ClickHouse DateTime64 does not match a date key in strict mode.
-// Each of those type names is outside the type families, so the key keeps the runtime name.
 
 const INSTANT = "2026-06-15T13:45:30.000Z";
 const INSTANT_TEXT = "2026-06-15 13:45:30";
@@ -295,22 +289,24 @@ describe("cross-dialect container merges", () => {
       ).rejects.toThrow(/is not a number/);
     });
 
-    it("rejects a decimal key in strict mode when the driver returns text", async () => {
+    it("joins decimal text to a number in strict mode and keeps string coercion exact", async () => {
       await expect(cell(ready().postgres, "amounts", "amt", "Ada")).resolves.toBe("10.50");
-      const input = spec({
-        joinType: "inner",
-        left: "amounts",
-        right: "amounts_num",
-        leftKey: "amt",
-        rightKey: "amt",
-        columns: ["left_tag", "right_tag"],
-      });
-      await expect(executeMerge(input, adapters())).rejects.toBeInstanceOf(MergeExecutionError);
-      await expect(executeMerge(input, adapters())).rejects.toThrow(/schema type is number/);
-    });
-
-    it("joins decimal text and numbers only under the matching coercion", async () => {
       const columns = ["left_amt", "left_tag", "right_amt", "right_tag"];
+      const strictJoin = await executeMerge(
+        spec({
+          joinType: "inner",
+          left: "amounts",
+          right: "amounts_num",
+          leftKey: "amt",
+          rightKey: "amt",
+          columns,
+        }),
+        adapters(),
+      );
+      expectRows(strictJoin, [
+        { left_amt: "10.50", left_tag: "Ada", right_amt: 10.5, right_tag: "us" },
+        { left_amt: "2.00", left_tag: "Bea", right_amt: 2, right_tag: "eu" },
+      ]);
       const asNumber = await executeMerge(
         spec({
           joinType: "inner",
@@ -424,7 +420,7 @@ describe("cross-dialect container merges", () => {
       ]);
     });
 
-    it("joins decimal text with string or number coercion and rejects strict mode", async () => {
+    it("joins decimal text in strict mode", async () => {
       const columns = ["left_amt", "right_amt"];
       const base = {
         joinType: "inner" as const,
@@ -434,7 +430,11 @@ describe("cross-dialect container merges", () => {
         rightKey: "amt",
         columns,
       };
-      await expect(executeMerge(spec(base), adapters())).rejects.toBeInstanceOf(MergeExecutionError);
+      const strictJoin = await executeMerge(spec(base), adapters());
+      expectRows(strictJoin, [
+        { left_amt: "10.50", right_amt: "10.50" },
+        { left_amt: "2.00", right_amt: "2.00" },
+      ]);
       const asText = await executeMerge(spec({ ...base, keyCoercion: "string" }), adapters());
       expectRows(asText, [
         { left_amt: "10.50", right_amt: "10.50" },
@@ -521,73 +521,44 @@ describe("cross-dialect container merges", () => {
       await expectCase(adapters(), { left: "label_a", right: "labels" });
     });
 
-    it("known failure: strict mode does not match ClickHouse Int32 to a number", async () => {
+    it("joins ClickHouse Int32 to a number in strict mode", async () => {
       const mongoId = await cell(ready().mongodb, "id_num", "id", "Ada");
       const clickhouseId = await cell(ready().clickhouse, "ids", "id", "us");
       expect(mongoId).toBe(1);
       expect(clickhouseId).toBe(1);
-      const missed = await executeMerge(
+      const result = await executeMerge(
         spec({
           joinType: "inner",
           left: "id_num",
           right: "ids",
           leftKey: "id",
           rightKey: "id",
-          columns: ["left_id", "right_id"],
+          columns: ["left_id", "left_tag", "right_id", "right_tag"],
         }),
         adapters(),
       );
-      // Int32 is an unknown type family. The strict key is "number:1", not "1".
-      expect(missed.rowCount).toBe(0);
-
-      const columns = ["left_id", "left_tag", "right_id", "right_tag"];
-      const base = {
-        joinType: "inner" as const,
-        left: "id_num",
-        right: "ids",
-        leftKey: "id",
-        rightKey: "id",
-        columns,
-      };
-      const asString = await executeMerge(spec({ ...base, keyCoercion: "string" }), adapters());
-      const asNumber = await executeMerge(spec({ ...base, keyCoercion: "number" }), adapters());
-      const matched = [
+      expectRows(result, [
         { left_id: 1, left_tag: "Ada", right_id: 1, right_tag: "us" },
         { left_id: 2, left_tag: "Bea", right_id: 2, right_tag: "eu" },
-      ];
-      expectRows(asString, matched);
-      expectRows(asNumber, matched);
+      ]);
     });
 
-    it("known failure: strict mode does not match ClickHouse Nullable(String)", async () => {
+    it("joins ClickHouse Nullable(String) in strict mode and keeps null keys apart", async () => {
       const mongoCode = await cell(ready().mongodb, "null_keys", "code", "Ada");
       const clickhouseCode = await cell(ready().clickhouse, "null_keys", "code", "us");
       expect(mongoCode).toBe("a");
       expect(clickhouseCode).toBe("a");
-      const missed = await executeMerge(
+      const result = await executeMerge(
         spec({
-          joinType: "inner",
+          joinType: "full",
           left: "null_keys",
           right: "null_keys",
           leftKey: "code",
           rightKey: "code",
-          columns: ["left_tag", "right_tag"],
+          columns: PARTY_COLUMNS,
         }),
         adapters(),
       );
-      // Nullable(String) is an unknown type family. The strict key is "string:a", not "a".
-      expect(missed.rowCount).toBe(0);
-
-      const coerced = spec({
-        joinType: "full",
-        left: "null_keys",
-        right: "null_keys",
-        leftKey: "code",
-        rightKey: "code",
-        columns: PARTY_COLUMNS,
-        keyCoercion: "string",
-      });
-      const result = await executeMerge(coerced, adapters());
       expectRows(result, [
         { left_code: "a", left_tag: "Ada", right_code: "a", right_tag: "us" },
         { left_code: null, left_tag: "Nia", right_code: null, right_tag: null },
@@ -632,12 +603,12 @@ describe("cross-dialect container merges", () => {
       expect(timeJoin.rowCount).toBe(sameTime ? 1 : 0);
     });
 
-    it("known failure: strict mode does not match ClickHouse DateTime64 to a date", async () => {
+    it("joins ClickHouse DateTime64 to a date when the UTC forms match", async () => {
       const mongoAt = await cell(ready().mongodb, "events", "at", "us");
       const clickhouseAt = await cell(ready().clickhouse, "instants64", "at", "us");
       expect(mongoAt).toBe(INSTANT);
       expect(clickhouseAt).toBe(INSTANT_TEXT_MS);
-      const missed = await executeMerge(
+      const result = await executeMerge(
         spec({
           joinType: "inner",
           left: "events",
@@ -648,11 +619,12 @@ describe("cross-dialect container merges", () => {
         }),
         adapters(),
       );
-      // DateTime64 is an unknown type family. The strict key keeps the text, with a runtime prefix.
-      expect(missed.rowCount).toBe(0);
+      const sameTime = isoOf(mongoAt) === isoOf(clickhouseAt);
+      expect(result.rowCount).toBe(sameTime ? 1 : 0);
+      if (sameTime) expectRows(result, [{ left_tag: "us", right_tag: "us" }]);
     });
 
-    it("joins ClickHouse decimal numbers, and coerces Decimal128 text", async () => {
+    it("joins decimal text to a ClickHouse decimal in strict mode", async () => {
       const clickhouseAmt = await cell(ready().clickhouse, "amounts", "amt", "us");
       expect(clickhouseAmt).toBe(10.5);
       const strictJoin = await executeMerge(
@@ -679,7 +651,11 @@ describe("cross-dialect container merges", () => {
         rightKey: "amt",
         columns: ["left_amt", "right_amt"],
       };
-      await expect(executeMerge(spec(decimalInput), adapters())).rejects.toBeInstanceOf(MergeExecutionError);
+      const strictText = await executeMerge(spec(decimalInput), adapters());
+      expectRows(strictText, [
+        { left_amt: "10.50", right_amt: 10.5 },
+        { left_amt: "2.00", right_amt: 2 },
+      ]);
       const asNumber = await executeMerge(spec({ ...decimalInput, keyCoercion: "number" }), adapters());
       expectRows(asNumber, [
         { left_amt: "10.50", right_amt: 10.5 },
