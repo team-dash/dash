@@ -56,6 +56,17 @@ function validInput() {
 }
 
 describe("validateMergeSpec", () => {
+  it("stores trim and lower case and drops flags that are off", () => {
+    const kept = validateMergeSpec({ ...validInput(), keyNormalize: { trim: true, lower: false } }, schemas());
+    if (!("sourceA" in kept)) throw new Error("expected a two-source spec");
+    expect(kept.keyNormalize).toEqual({ trim: true });
+    const plain = validateMergeSpec(validInput(), schemas());
+    if (!("sourceA" in plain)) throw new Error("expected a two-source spec");
+    expect(plain.keyNormalize).toBeUndefined();
+    expect(() => validateMergeSpec({ ...validInput(), keyNormalize: { trim: "yes" } })).toThrow(/boolean/);
+    expect(() => validateMergeSpec({ ...validInput(), keyNormalize: { trim: true, extra: true } })).toThrow(/extra|unrecognized|Unexpected/i);
+  });
+
   it("accepts a spec and derives the output schema", () => {
     const spec = validateMergeSpec(validInput(), schemas());
     if (!("sourceA" in spec)) throw new Error("expected a two-source spec");
@@ -257,6 +268,10 @@ describe("MERGE_SPEC_JSON_SCHEMA", () => {
     const text = JSON.stringify(schema);
     expect(text).toContain("\"engine\"");
     expect(text).toContain("\"keyCoercion\"");
+    expect(text).toContain("\"keyNormalize\"");
+    expect(text).toContain("\"lower\"");
+    expect(text).toContain("\"trim\"");
+    expect(text).toContain("lower case");
     expect(text).toContain("\"guard\"");
     expect(text).toContain("10000");
     expect(text).toContain("100000");

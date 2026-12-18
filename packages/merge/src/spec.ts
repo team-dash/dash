@@ -3,10 +3,12 @@ import {
   type AdapterResource,
   type AdapterSchema,
   type FilterOperator,
+  type KeyNormalize,
   type MergeFanOutGuard,
 } from "@dash/core";
 import { z } from "zod";
 import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT } from "./agent-text.ts";
+import { keyNormalizeSchema, storedKeyNormalize } from "./key-normalize.ts";
 import { MergeSpecError, type MergeIssue } from "./errors.ts";
 import {
   isPlanInput,
@@ -44,6 +46,7 @@ export const MERGE_ENGINE_CHOICES = ["auto", "memory", "duckdb"] as const;
 
 export type MergeEngineChoice = (typeof MERGE_ENGINE_CHOICES)[number];
 
+export type { KeyNormalize };
 export type JoinType = (typeof JOIN_TYPES)[number];
 export type KeyCoercion = (typeof KEY_COERCIONS)[number];
 export type DedupeRule = (typeof DEDUPE_RULES)[number];
@@ -94,6 +97,8 @@ export interface MergeSpec {
   filters: MergeFilter[];
   dedupe: DedupeRule;
   keyCoercion: KeyCoercion;
+  /** Text changes for the join keys. Omit it to keep the key text. */
+  keyNormalize?: KeyNormalize;
   outputSchema: MergeOutputColumn[];
   /** The fan-out limit. Omit it to use the default limit. */
   guard?: MergeFanOutGuard;
@@ -111,6 +116,8 @@ export interface MergeSpecInput {
   filters?: readonly MergeFilter[];
   dedupe?: DedupeRule;
   keyCoercion?: KeyCoercion;
+  /** Text changes for the join keys. Omit it to keep the key text. */
+  keyNormalize?: KeyNormalize;
   outputSchema?: readonly MergeOutputColumn[];
   /** The fan-out limit. Omit it to use the default limit. */
   guard?: MergeFanOutGuard;
@@ -196,6 +203,7 @@ export const mergeSpecSchema = z.strictObject({
   filters: z.array(filterSchema).max(MAX_MERGE_FILTERS, `Use at most ${MAX_MERGE_FILTERS} filters.`).optional(),
   dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional(),
   keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional().describe(KEY_COERCION_TEXT),
+  keyNormalize: keyNormalizeSchema.optional(),
   outputSchema: z.array(outputColumnSchema).max(MAX_MERGE_COLUMNS).optional(),
   guard: guardSchema.optional().describe(GUARD_FIELD_TEXT),
   engine: z.enum(MERGE_ENGINE_CHOICES, "engine must be auto, memory, or duckdb.").optional().describe(ENGINE_FIELD_TEXT),
@@ -419,6 +427,7 @@ export function prepareMerge(input: unknown, schemas?: MergeSchemaPair): Prepare
   const filters = draft.filters ?? [];
   const dedupe = draft.dedupe ?? "all";
   const keyCoercion = draft.keyCoercion ?? "strict";
+  const keyNormalize = storedKeyNormalize(draft.keyNormalize);
   const guard = draft.guard ? storedGuard(draft.guard) : undefined;
   const issues: DraftIssue[] = [];
   checkFilters(filters, issues);
@@ -437,6 +446,7 @@ export function prepareMerge(input: unknown, schemas?: MergeSchemaPair): Prepare
     filters,
     dedupe,
     keyCoercion,
+    ...(keyNormalize ? { keyNormalize } : {}),
     ...(guard ? { guard } : {}),
     ...(draft.engine ? { engine: draft.engine } : {}),
   };

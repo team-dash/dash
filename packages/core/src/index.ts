@@ -65,6 +65,7 @@ export type {
   DedupeRule,
   JoinType,
   KeyCoercion,
+  KeyNormalize,
   MergeColumn,
   MergeFilter,
   MergeFanOutGuard,

@@ -1,3 +1,4 @@
+import type { KeyNormalize } from "@dash/core";
 import { MergeExecutionError } from "./errors.ts";
 import type { KeyCoercion, MergeTypeFamily, ValueCoercion } from "./spec.ts";
 
@@ -119,12 +120,23 @@ export function mergeString(value: unknown, label: string): string {
  * Map key for one row. A null or missing part returns null.
  * A null key does not match another null key.
  */
+/**
+ * Apply trim, then lower case.
+ * A missing object keeps the key text.
+ */
+export function normalizeKeyText(text: string, normalize: KeyNormalize | undefined): string {
+  if (!normalize) return text;
+  const trimmed = normalize.trim ? text.trim() : text;
+  return normalize.lower ? trimmed.toLowerCase() : trimmed;
+}
+
 export function mergeJoinKey(
   row: Record<string, unknown>,
   columns: readonly string[],
   coercion: KeyCoercion,
   families: readonly MergeTypeFamily[],
   sourceLabel: string,
+  normalize?: KeyNormalize,
 ): string | null {
   const parts: string[] = [];
   for (let index = 0; index < columns.length; index += 1) {
@@ -132,7 +144,7 @@ export function mergeJoinKey(
     const label = `${sourceLabel} join key \`${column}\``;
     const value = Object.hasOwn(row, column) ? row[column] : undefined;
     if (value === null || value === undefined) return null;
-    parts.push(keyPart(value, coercion, families[index] ?? "unknown", label));
+    parts.push(normalizeKeyText(keyPart(value, coercion, families[index] ?? "unknown", label), normalize));
   }
   return JSON.stringify(parts);
 }

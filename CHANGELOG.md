@@ -6,6 +6,9 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- The Datasets page can build a dataset from connected sources. You pick each source, then join or union. The page shows a preview, the quality panel, and the fan-out guard. Save uses the dataset import. See [ADR 0029](docs/adr/0029-dataset-builder.md).
+- A join key can use `keyNormalize`. `trim` removes space at the ends. `lower` compares lower case. Dash applies trim, then lower. The memory engine and the DuckDB engine use the same key text.
+- `suggest_join_keys` ranks join keys from the schema and a sample. The score uses the column names, the type families, and the sampled values. The result is JSON. An error has a stable `code` and a `message`. The reference is [Merge tools for agents](docs/agents/merge-tools.md).
 - `@dash/merge` can join or stack rows in DuckDB (`@duckdb/node-api` 2.0.1-r.1). DuckDB runs in the process and does not read a new source. `auto` uses DuckDB above 10000 input rows, and `engine` can force `memory` or `duckdb`. The output cap stays 100000 rows. The memory limit is 256MB and the spill limit is 1GB. The demo build copies the native module, and a host that cannot load it uses the in-memory engine ([ADR 0028](docs/adr/0028-duckdb-merge-engine.md)).
 - The merge MCP tools publish `engine`, `keyCoercion`, union steps, quality, `truncated`, and `engineFallback`. The result is JSON. An error has a stable `code` and a `message`. The reference is [Merge tools for agents](docs/agents/merge-tools.md).
 - A version 2 merge spec can stack rows or join three or more sources. Set `version` to 2 and give each source an alias. A spec with `sourceA` and `sourceB` stays valid. Each join step reports quality and uses the fan-out guard. See [ADR 0027](docs/adr/0027-merge-union-and-plans.md).

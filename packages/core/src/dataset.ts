@@ -56,6 +56,19 @@ export const VALUE_COERCIONS = ["string", "number", "boolean", "date"] as const;
 export type DatasetVisibilityKind = (typeof DATASET_VISIBILITIES)[number];
 export type JoinType = (typeof JOIN_TYPES)[number];
 export type KeyCoercion = (typeof KEY_COERCIONS)[number];
+
+/**
+ * Text changes for a join key.
+ * Dash trims first, then uses lower case.
+ * Omit the object to keep the key text.
+ */
+export interface KeyNormalize {
+  /** Remove space at the start and the end of each key. */
+  trim?: boolean;
+  /** Compare the key in lower case. */
+  lower?: boolean;
+}
+
 export type DedupeRule = (typeof DEDUPE_RULES)[number];
 export type ValueCoercion = (typeof VALUE_COERCIONS)[number];
 
@@ -177,6 +190,8 @@ export interface MergeSpec {
   filters: MergeFilter[];
   dedupe: DedupeRule;
   keyCoercion: KeyCoercion;
+  /** Text changes for the join keys. Omit it to keep the key text. */
+  keyNormalize?: KeyNormalize;
   outputSchema: MergeOutputColumn[];
   /** The fan-out limit. Omit it to use the default limit. */
   guard?: MergeFanOutGuard;
@@ -234,6 +249,8 @@ export interface MergeJoinStep {
   filters: MergePlanFilter[];
   dedupe: DedupeRule;
   keyCoercion: KeyCoercion;
+  /** Text changes for the join keys. Omit it to keep the key text. */
+  keyNormalize?: KeyNormalize;
   /** The fan-out limit for this step. Omit it to use the default limit. */
   guard?: MergeFanOutGuard;
 }

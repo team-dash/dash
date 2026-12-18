@@ -3,6 +3,7 @@ import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import type { DatasetPage, DatasetRecord, DatasetVisibility, PublicUser } from "@dash/core";
+import { DatasetBuilderPanel } from "~/components/dataset-builder-panel";
 import {
   DatasetDetail,
   DatasetList,
@@ -11,7 +12,7 @@ import {
 } from "~/components/DatasetsView";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { useWorkspace } from "~/components/WorkspaceProvider";
-import { EmptyState, ICON_STROKE, Panel } from "~/components/ui";
+import { Button, EmptyState, ICON_STROKE, Panel } from "~/components/ui";
 import { api } from "~/lib/api";
 import { datasetRowsPath } from "~/lib/dataset-rows";
 
@@ -124,18 +125,28 @@ function DatasetRows({ dataset, backLink }: { dataset: DatasetRecord; backLink: 
 
 function DatasetIndex({ list }: { list: UseQueryResult<DatasetRecord[]> }) {
   const { workspace } = useWorkspace();
+  const [builderOpen, setBuilderOpen] = useState(false);
   // The members give the name of the person who created each dataset.
   const members = useQuery({
     queryKey: ["members"],
     queryFn: async () => (await api<{ members: PublicUser[] }>("/api/members")).members,
   });
+  const canBuild = workspace.role !== "viewer";
   return (
     <>
       <PageHeader
         title="Datasets"
         description={`The merged datasets of the workspace ${workspace.name}, and the datasets that other people share with you.`}
+        actions={
+          canBuild ? (
+            <Button type="button" variant="primary" onClick={() => setBuilderOpen((open) => !open)}>
+              {builderOpen ? "Close builder" : "Build dataset"}
+            </Button>
+          ) : null
+        }
       />
       <PageBody column="wide">
+        {builderOpen && canBuild ? <DatasetBuilderPanel onClose={() => setBuilderOpen(false)} /> : null}
         <Panel
           title="All datasets"
           note="Select a dataset to see its details and its rows."

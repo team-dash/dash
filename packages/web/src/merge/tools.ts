@@ -1,5 +1,5 @@
 import type { AdapterSchema, MergeQuality } from "@dash/core";
-import type { MergePlan, MergePlanInput } from "@dash/merge";
+import type { KeySuggestion, MergePlan, MergePlanInput } from "@dash/merge";
 import { randomId } from "../server/crypto.ts";
 import type {
   DatasetExporter,
@@ -18,16 +18,22 @@ import type {
   MergeSpecInput,
   SourceSample,
 } from "./contracts.ts";
-import { MERGE_SPEC_JSON_SCHEMA, mergeToolError } from "@dash/merge";
+import { MERGE_SPEC_JSON_SCHEMA, locateMergeResource, mergeToolError, suggestJoinKeys } from "@dash/merge";
 import { describeMergeSpec } from "./describe-spec.ts";
 import { DatasetServiceError, MergeExecutionError, MergeSpecError } from "./errors.ts";
 
 const SAMPLE_ROWS = 5;
+const SUGGEST_ROWS = 50;
 const PREVIEW_ROWS = 8;
 
 export interface DescribeSourcesInput {
   dataSourceIds?: string[];
   resources?: { dataSourceId: string; resource: string }[];
+}
+
+export interface SuggestKeysInput {
+  left?: { dataSourceId?: string; resource?: string };
+  right?: { dataSourceId?: string; resource?: string };
 }
 
 export interface ProposeMergeInput {
@@ -79,9 +85,15 @@ export interface MergeToolDeps {
 
 export interface MergeTools {
   describeSources(input: DescribeSourcesInput): Promise<ToolSuccess<DescribeSourcesResult> | ToolFailure>;
+  suggestJoinKeys(input: SuggestKeysInput): Promise<ToolSuccess<SuggestKeysResult> | ToolFailure>;
   proposeMerge(input: ProposeMergeInput): Promise<ToolSuccess<ProposeMergeResult> | ToolFailure>;
   runMerge(input: RunMergeInput): Promise<ToolSuccess<RunMergeResult> | ToolFailure>;
   exportDataset(input: ExportDatasetInput): Promise<ToolSuccess<ExportResult> | ToolFailure>;
+}
+
+export interface SuggestKeysResult {
+  suggestions: KeySuggestion[];
+  sampleRows: { left: number; right: number };
 }
 
 export interface DescribeSourcesResult {
@@ -166,10 +178,56 @@ export function createMergeTools(deps: MergeToolDeps): MergeTools {
           mergeSpecSchema: MERGE_SPEC_JSON_SCHEMA,
           hint:
             wantedHint(input.resources) ??
-            "Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema.",
+            "Pass resources to get a sample of rows. Write the MergeSpec to match mergeSpecSchema. Call suggest_join_keys to rank join keys.",
         };
       } catch (cause) {
         return fromCause(cause, "source_not_found");
+      }
+    },
+
+    async suggestJoinKeys(input) {
+      try {
+        const left = input.left;
+        const right = input.right;
+        if (!left?.dataSourceId?.trim() || !left.resource?.trim() || !right?.dataSourceId?.trim() || !right.resource?.trim()) {
+          return fail("invalid_request", "Name a data source and a resource on each side.");
+        }
+        const sources = await deps.catalog.listSources();
+        const known = new Set(sources.map((source) => source.id));
+        if (!known.has(left.dataSourceId)) {
+          return fail("source_not_found", `Dash could not find data source ${left.dataSourceId}.`);
+        }
+        if (!known.has(right.dataSourceId)) {
+          return fail("source_not_found", `Dash could not find data source ${right.dataSourceId}.`);
+        }
+        const [leftSchema, rightSchema] = await Promise.all([
+          deps.catalog.loadSchema(left.dataSourceId),
+          deps.catalog.loadSchema(right.dataSourceId),
+        ]);
+        const leftResource = locateMergeResource(leftSchema, left.resource, "left.resource", "the left source");
+        if ("issue" in leftResource) {
+          return fail(leftResource.issue.ambiguous ? "ambiguous_spec" : "resource_not_found", leftResource.issue.message);
+        }
+        const rightResource = locateMergeResource(rightSchema, right.resource, "right.resource", "the right source");
+        if ("issue" in rightResource) {
+          return fail(rightResource.issue.ambiguous ? "ambiguous_spec" : "resource_not_found", rightResource.issue.message);
+        }
+        const [leftSample, rightSample] = await Promise.all([
+          deps.catalog.sample(left.dataSourceId, left.resource, SUGGEST_ROWS),
+          deps.catalog.sample(right.dataSourceId, right.resource, SUGGEST_ROWS),
+        ]);
+        return {
+          ok: true,
+          suggestions: suggestJoinKeys({
+            leftColumns: leftResource.resource.columns,
+            rightColumns: rightResource.resource.columns,
+            leftRows: leftSample.rows,
+            rightRows: rightSample.rows,
+          }),
+          sampleRows: { left: leftSample.rows.length, right: rightSample.rows.length },
+        };
+      } catch (cause) {
+        return fromCause(cause, "suggest_failed");
       }
     },
 

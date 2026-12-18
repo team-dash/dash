@@ -90,7 +90,7 @@ export function mergeServices(caller: MergeCaller): MergeServices {
   return {
     catalog,
     runtime: { validateMergeSpec, executeMerge },
-    openAdapters,
+    openAdapters: openMergeAdapters,
     proposals,
     importer: createDatasetImporter(caller),
     exporter: createDatasetExporter(caller),
@@ -230,7 +230,7 @@ function isPlanSpec(spec: MergeSpecInput | MergePlanInput): spec is MergePlanInp
   return "version" in spec && spec.version === 2;
 }
 
-async function openAdapters(spec: MergeSpecInput | MergePlanInput): Promise<MergeAdapters | MergePlanAdapters> {
+export async function openMergeAdapters(spec: MergeSpecInput | MergePlanInput): Promise<MergeAdapters | MergePlanAdapters> {
   if (isPlanSpec(spec)) {
     const sources: Record<string, ReturnType<typeof getAdapter>> = {};
     for (const source of spec.sources) {

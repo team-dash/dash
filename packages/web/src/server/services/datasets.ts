@@ -6,6 +6,7 @@ import {
   FILTER_OPERATORS,
   JOIN_TYPES,
   KEY_COERCIONS,
+  type KeyNormalize,
   MAX_DATASET_PEOPLE,
   DEFAULT_PROVENANCE_COLUMN,
   MAX_MERGE_FILTERS,
@@ -75,6 +76,7 @@ const SPEC_FIELDS = new Set([
   "filters",
   "dedupe",
   "keyCoercion",
+  "keyNormalize",
   "outputSchema",
   "guard",
   "engine",
@@ -297,6 +299,7 @@ const JOIN_STEP_FIELDS = new Set([
   "filters",
   "dedupe",
   "keyCoercion",
+  "keyNormalize",
   "guard",
 ]);
 const UNION_STEP_FIELDS = new Set(["op", "as", "inputs", "mapping", "provenance", "dedupe"]);
@@ -397,6 +400,7 @@ function parseJoinStep(step: Record<string, unknown>): MergeJoinStep {
     filters: parsePlanFilters(step.filters),
     dedupe,
     keyCoercion,
+    ...normalizeField(parseNormalize(step.keyNormalize)),
     ...guardField(parseGuard(step.guard)),
   };
 }
@@ -504,6 +508,7 @@ function parseSpec(value: unknown, schema: readonly MergeOutputColumn[]): MergeS
     filters: parseFilters(spec.filters),
     dedupe: spec.dedupe === undefined ? "all" : oneOf(spec.dedupe, DEDUPE_RULES, "The dedupe rule is not valid."),
     keyCoercion: spec.keyCoercion === undefined ? "strict" : oneOf(spec.keyCoercion, KEY_COERCIONS, "The key coercion is not valid."),
+    ...normalizeField(parseNormalize(spec.keyNormalize)),
     outputSchema: schema.map((column) => ({ ...column })),
     ...guardField(parseGuard(spec.guard)),
     ...engineField(parseEngine(spec.engine)),
@@ -520,6 +525,28 @@ function parseEngine(value: unknown): "auto" | "memory" | "duckdb" | undefined {
 
 function engineField(engine: "auto" | "memory" | "duckdb" | undefined): { engine?: "auto" | "memory" | "duckdb" } {
   return engine === undefined ? {} : { engine };
+}
+
+function parseNormalize(value: unknown): KeyNormalize | undefined {
+  if (value === undefined) return undefined;
+  const record = asRecord(value, "The key normalization is not an object.", "invalid_spec");
+  for (const key of Object.keys(record)) {
+    if (key !== "lower" && key !== "trim") fail("invalid_spec", "The key normalization has an unknown field.");
+  }
+  const stored: KeyNormalize = {};
+  if (record.trim !== undefined) {
+    if (typeof record.trim !== "boolean") fail("invalid_spec", "trim must be true or false.");
+    if (record.trim) stored.trim = true;
+  }
+  if (record.lower !== undefined) {
+    if (typeof record.lower !== "boolean") fail("invalid_spec", "lower must be true or false.");
+    if (record.lower) stored.lower = true;
+  }
+  return stored.trim || stored.lower ? stored : undefined;
+}
+
+function normalizeField(value: KeyNormalize | undefined): { keyNormalize: KeyNormalize } | Record<string, never> {
+  return value ? { keyNormalize: value } : {};
 }
 
 function parseGuard(value: unknown): MergeFanOutGuard | undefined {

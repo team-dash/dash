@@ -216,6 +216,40 @@ describe("engine parity", () => {
     expect(body(forced)).toEqual(body(joined.memory));
   });
 
+  it("matches trim and lower case on join keys", async () => {
+    const mixed = pair([{ id: "1", tag: " Ada " }], [{ id: "1", tag: "ada" }]);
+    const normalized = await both(spec({ keyNormalize: { trim: true, lower: true }, keys: [{ left: "tag", right: "tag" }] }), mixed);
+    expect(normalized.memory.rowCount).toBe(1);
+    const plain = await both(spec({ keys: [{ left: "tag", right: "tag" }] }), mixed);
+    expect(plain.memory.rowCount).toBe(0);
+
+    const plan: MergePlanInput = {
+      version: 2,
+      sources: [
+        { alias: "a", dataSourceId: "a", resource: "people" },
+        { alias: "b", dataSourceId: "b", resource: "accounts" },
+      ],
+      steps: [
+        {
+          op: "join",
+          left: "a",
+          right: "b",
+          joinType: "inner",
+          keys: [{ left: "tag", right: "tag" }],
+          keyNormalize: { trim: true, lower: true },
+          columns: [
+            { output: "left_tag", from: "a", column: "tag" },
+            { output: "right_tag", from: "b", column: "tag" },
+          ],
+        },
+      ],
+    };
+    const adapters = pair([{ id: "1", tag: " Ada " }], [{ id: "1", tag: "ada" }]);
+    const planned = await both(plan, { sources: { a: adapters.a, b: adapters.b } });
+    expect(planned.memory.rowCount).toBe(1);
+    expect(planned.memory.rows[0]).toEqual({ left_tag: " Ada ", right_tag: "ada" });
+  });
+
   it("matches the fan-out guard and stops at the same output cap", async () => {
     const guarded = await both(spec({ joinType: "inner" }), pair([{ id: "a", tag: "Ada" }], [{ id: "a", tag: "us" }, { id: "a", tag: "eu" }]));
     expect(guarded.memory.quality.guard.blocked).toBe(true);

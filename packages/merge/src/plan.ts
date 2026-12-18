@@ -14,6 +14,7 @@ import {
   type DedupeRule,
   type JoinType,
   type KeyCoercion,
+  type KeyNormalize,
   type MergeFanOutGuard,
   type MergeJoinKey,
   type MergeJoinStep,
@@ -29,6 +30,7 @@ import {
 } from "@dash/core";
 import { z } from "zod";
 import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT } from "./agent-text.ts";
+import { keyNormalizeSchema, storedKeyNormalize } from "./key-normalize.ts";
 import { MergeSpecError, type MergeIssue } from "./errors.ts";
 import { MAX_FAN_OUT_RATIO } from "./quality.ts";
 import {
@@ -76,6 +78,8 @@ export interface MergeJoinStepInput {
   filters?: readonly MergePlanFilter[];
   dedupe?: DedupeRule;
   keyCoercion?: KeyCoercion;
+  /** Text changes for the join keys. Omit it to keep the key text. */
+  keyNormalize?: KeyNormalize;
   guard?: MergeFanOutGuard;
 }
 
@@ -204,6 +208,7 @@ const joinStepSchema = z.strictObject({
   filters: z.array(planFilterSchema).max(MAX_MERGE_FILTERS, `Use at most ${MAX_MERGE_FILTERS} filters.`).optional(),
   dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional().describe("all keeps every right row. first keeps the first. last keeps the last."),
   keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional().describe(KEY_COERCION_TEXT),
+  keyNormalize: keyNormalizeSchema.optional(),
   guard: guardSchema.optional().describe(GUARD_FIELD_TEXT),
 });
 
@@ -514,6 +519,7 @@ function prepareJoin(
   });
 
   const keyCoercion = raw.keyCoercion ?? "strict";
+  const keyNormalize = storedKeyNormalize(raw.keyNormalize);
   const dedupe = raw.dedupe ?? "all";
   const leftFacts = known.get(raw.left);
   const rightFacts = known.get(raw.right);
@@ -590,6 +596,7 @@ function prepareJoin(
     filters: filters.map((filter) => ({ from: filter.from, column: filter.column, op: filter.op, value: filter.value })),
     dedupe,
     keyCoercion,
+    ...(keyNormalize ? { keyNormalize } : {}),
     ...(guard ? { guard } : {}),
   };
   return { step, keys: resolved, schema };
