@@ -24,9 +24,17 @@ export function describeMergeSpec(
     `Dash reads ${spec.sourceB.resource} from ${pair.b}.`,
     JOIN_LINE[spec.joinType],
     ...keys,
+    ...normalizeLines(spec.keyNormalize),
     `The new dataset is ${datasetName}.`,
     engineLine(spec.engine),
   ];
+}
+
+function normalizeLines(normalize: { trim?: boolean; lower?: boolean } | undefined): string[] {
+  const lines: string[] = [];
+  if (normalize?.trim) lines.push("Dash trims each join key.");
+  if (normalize?.lower) lines.push("Dash compares each join key in lower case.");
+  return lines;
 }
 
 function engineLine(engine: "auto" | "memory" | "duckdb" | undefined): string {
@@ -43,7 +51,7 @@ function describePlan(spec: MergePlan, names: Record<string, string>, datasetNam
     const name = step.as ?? `Step ${index + 1}`;
     if (step.op === "union") return `${name} stacks ${step.inputs.join(", ")}.`;
     const keys = step.keys.map((key) => `Dash matches ${key.left} to ${key.right}.`);
-    return [`${name} joins ${step.left} to ${step.right}.`, JOIN_LINE[step.joinType], ...keys].join(" ");
+    return [`${name} joins ${step.left} to ${step.right}.`, JOIN_LINE[step.joinType], ...keys, ...normalizeLines(step.keyNormalize)].join(" ");
   });
   return [...sources, ...steps, `The new dataset is ${datasetName}.`, engineLine(spec.engine)];
 }

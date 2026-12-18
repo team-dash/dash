@@ -9,3 +9,7 @@ export const KEY_COERCION_TEXT =
 /** Text the MCP tools show for the fan-out guard. */
 export const GUARD_FIELD_TEXT =
   "maxRatio is the fan-out limit. The default is 1.5. A higher ratio blocks the save until the user agrees. A key with many rows on both sides also blocks the save.";
+
+/** Text the MCP tools show for key normalization. */
+export const KEY_NORMALIZE_TEXT =
+  "trim removes space at the start and the end of each key. lower compares the key in lower case. Dash applies trim, then lower. Omit the field to keep the key text.";

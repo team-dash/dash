@@ -36,6 +36,16 @@ describe("merge spec fan-out guard", () => {
     expect(spec && "guard" in spec ? spec.guard : undefined).toEqual({ maxRatio: 2 });
   });
 
+  it("keeps trim and lower case on an imported spec", () => {
+    const parsed = parseMergedDatasetInput(payload({ keyNormalize: { trim: true, lower: true } }));
+    expect(parsed.spec && "keyNormalize" in parsed.spec ? parsed.spec.keyNormalize : undefined).toEqual({
+      trim: true,
+      lower: true,
+    });
+    expect(() => parseMergedDatasetInput(payload({ keyNormalize: { trim: "yes" } }))).toThrow(/trim/);
+    expect(() => parseMergedDatasetInput(payload({ keyNormalize: { case: true } }))).toThrow(/unknown field/);
+  });
+
   it("keeps an engine name on an imported spec", () => {
     const parsed = parseMergedDatasetInput(payload({ engine: "duckdb" }));
     expect(parsed.spec && "engine" in parsed.spec ? parsed.spec.engine : undefined).toBe("duckdb");

@@ -17,6 +17,8 @@ This package merges Dash data sources.
 - `engineFallback` is true when DuckDB did not load. Dash then uses the in-memory engine. The demo container copies the native module into the server output. A host that cannot load it still returns rows.
 - Quality has match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio.
 - `guard.maxRatio` sets the fan-out limit. The default is 1.5. A many-to-many key also blocks a save until the caller agrees.
+- `keyNormalize` can trim a join key and compare it in lower case. Dash applies trim, then lower. Omit it to keep the key text. The memory engine and the DuckDB engine use the same key text.
+- `suggestJoinKeys` ranks likely join keys from column names, type families, and sampled values. It does not read a new source.
 - `truncated` is true when the output row count reaches the output cap. The default cap is 100000.
 - `streamMerge` returns the same schema and a row stream.
 
@@ -31,11 +33,11 @@ pnpm --filter @dash/merge test
 
 Unit tests use in-memory adapters. They do not call a model.
 
-`src/engine-parity.test.ts` runs one spec on both engines. The rows, the schema, and the quality must match. The cases are inner, left, and full joins, unions, a three-source chain, null keys, duplicate keys, decimals, and dates.
+`src/engine-parity.test.ts` runs one spec on both engines. The rows, the schema, and the quality must match. The cases are inner, left, and full joins, unions, a three-source chain, null keys, duplicate keys, decimals, dates, and key normalization.
 
 `src/cross-dialect.integration.test.ts` joins real adapters. Each case runs on both engines. The pairs are Postgres with MongoDB, MySQL with Postgres, and MongoDB with ClickHouse. The file creates the database `merge_cross` on each cluster and drops it at the end. It does not change the fixture tables in `dash`.
 
-The tests check inner, left, and full joins. They also check null keys, duplicate keys, decimals, dates, and key text. Case and spaces stay in the key.
+The tests check inner, left, and full joins. They also check null keys, duplicate keys, decimals, dates, and key text. The default key keeps case and spaces. Set `keyNormalize` to trim the key or to compare it in lower case.
 
 A strict number key accepts decimal text. The text `10.50` matches `10.5`. The comparison keeps a decimal string, so a large value stays exact. String coercion still keeps the original text.
 

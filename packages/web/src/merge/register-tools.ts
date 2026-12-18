@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { FILTER_OPERATORS } from "@dash/core";
 import { datasetUrl as datasetPageUrl } from "../lib/dataset-links.ts";
-import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT } from "@dash/merge";
+import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT, KEY_NORMALIZE_TEXT } from "@dash/merge";
 import { DEDUPE_RULES, JOIN_TYPES, KEY_COERCIONS, VALUE_COERCIONS } from "./contracts.ts";
 import { mergeServices } from "./services.ts";
 import { createMergeTools, type MergeTools, type ToolFailure } from "./tools.ts";
@@ -46,6 +46,13 @@ const mergeSpecSchema = z.object({
     .optional(),
   dedupe: z.enum(DEDUPE_RULES).optional().describe("all, first, or last. The default is all."),
   keyCoercion: z.enum(KEY_COERCIONS).optional().describe(KEY_COERCION_TEXT),
+  keyNormalize: z
+    .object({
+      trim: z.boolean().optional().describe("Remove space at the start and the end of each key."),
+      lower: z.boolean().optional().describe("Compare the key in lower case."),
+    })
+    .optional()
+    .describe(KEY_NORMALIZE_TEXT),
   guard: z
     .object({
       maxRatio: z.number().positive().max(10_000).optional().describe("The largest fan-out ratio. The default is 1.5."),
@@ -98,6 +105,13 @@ const planSpecSchema = z.object({
             .optional(),
           dedupe: z.enum(DEDUPE_RULES).optional().describe("all keeps every right row. first keeps the first. last keeps the last."),
           keyCoercion: z.enum(KEY_COERCIONS).optional().describe(KEY_COERCION_TEXT),
+          keyNormalize: z
+            .object({
+              trim: z.boolean().optional(),
+              lower: z.boolean().optional(),
+            })
+            .optional()
+            .describe(KEY_NORMALIZE_TEXT),
           guard: z
             .object({ maxRatio: z.number().positive().max(10_000).optional() })
             .optional()
@@ -192,17 +206,42 @@ const proposeOutputSchema = z.looseObject({
   spec: z
     .looseObject({
       keyCoercion: z.enum(KEY_COERCIONS).optional(),
+      keyNormalize: z.object({ trim: z.boolean().optional(), lower: z.boolean().optional() }).optional(),
       engine: z.enum(["auto", "memory", "duckdb"]).optional(),
       joinType: z.enum(JOIN_TYPES).optional(),
       version: z.literal(2).optional(),
       guard: z.looseObject({ maxRatio: z.number().optional() }).optional(),
       steps: z.array(z.looseObject({ op: z.enum(["join", "union"]) })).optional(),
     })
-    .describe("The checked spec. It keeps keyCoercion, guard, engine, and each step."),
+    .describe("The checked spec. It keeps keyCoercion, keyNormalize, guard, engine, and each step."),
   engine: z.enum(["memory", "duckdb"]).describe("The engine that produced the rows."),
   engineFallback: z.boolean().describe("True when DuckDB did not load and Dash used the in-memory engine."),
   next: z.string(),
 });
+
+const suggestOutputSchema = z
+  .looseObject({
+    ok: z.literal(true),
+    suggestions: z.array(
+      z.looseObject({
+        left: z.string(),
+        right: z.string(),
+        score: z.number().describe("A rank score from 0 to 1. A higher score is a better key."),
+        rank: z.number().describe("1 is the best key."),
+        keyCoercion: z.enum(KEY_COERCIONS).describe("Use this value on the join."),
+        nameScore: z.number(),
+        typeScore: z.number(),
+        uniqueness: z.number().describe("Distinct sampled keys divided by non-null keys."),
+        overlap: z.number().describe("Shared sampled keys divided by the smaller set."),
+        reasons: z.array(z.string()),
+      }),
+    ),
+    sampleRows: z.looseObject({
+      left: z.number(),
+      right: z.number(),
+    }),
+  })
+  .describe("Ranked join keys. An error is JSON with ok false, a stable code, and message.");
 
 const runOutputSchema = z.looseObject({
   ok: z.literal(true),
@@ -284,6 +323,7 @@ export function registerMergeTools(
         "The schema accepts a two-source join or a version 2 plan with union and join steps.",
         "Set engine to auto, memory, or duckdb. auto uses DuckDB above 10000 input rows.",
         "Set keyCoercion when the key types differ. Set guard.maxRatio to change the fan-out limit.",
+        "Call suggest_join_keys to rank join keys. Set keyNormalize to trim a key or to compare it in lower case.",
         "Do not invent a column or a resource.",
       ].join(" "),
       inputSchema: z.object({
@@ -296,6 +336,37 @@ export function registerMergeTools(
       }),
     },
     async (input) => reply(await tools.describeSources(input)),
+  );
+
+  server.registerTool(
+    "suggest_join_keys",
+    {
+      description: [
+        "Rank likely join keys for two resources you already described.",
+        "Dash uses the schema and a sample of rows. It does not write to the source.",
+        "Each suggestion has left, right, score, rank, and keyCoercion.",
+        "score is from 0 to 1. Rank 1 is the best key.",
+        "The score uses the column names, the type families, and the sampled values.",
+        "Same type families use strict. Text and a number use number, so 1.0 matches 1.",
+        "Put keyCoercion on the join. Set keyNormalize when the key text needs trim or lower case.",
+        "keyNormalize example: {\"trim\":true,\"lower\":true}. Dash applies trim, then lower.",
+        "An error is JSON with ok false, a stable code, and message.",
+        "Codes include invalid_request, source_not_found, resource_not_found, and ambiguous_spec.",
+        "Example: {\"left\":{\"dataSourceId\":\"pg\",\"resource\":\"customers\"},\"right\":{\"dataSourceId\":\"bq\",\"resource\":\"orders\"}}.",
+      ].join(" "),
+      inputSchema: z.object({
+        left: z.object({
+          dataSourceId: z.string().describe("Id from describe_sources."),
+          resource: z.string().describe("Table, view, or collection from that source."),
+        }),
+        right: z.object({
+          dataSourceId: z.string().describe("Id from describe_sources."),
+          resource: z.string().describe("Table, view, or collection from that source."),
+        }),
+      }),
+      outputSchema: suggestOutputSchema,
+    },
+    async (input) => reply(await tools.suggestJoinKeys(input)),
   );
 
   server.registerTool(
@@ -312,7 +383,7 @@ export function registerMergeTools(
         "Show the summary, the preview, and the quality to the user.",
         "Do not call run_merge until the user confirms the preview.",
         "When quality.guard.blocked is true, ask the user before you save.",
-        "A two-source join example is {\"sourceA\":{\"dataSourceId\":\"pg\",\"resource\":\"customers\"},\"sourceB\":{\"dataSourceId\":\"bq\",\"resource\":\"orders\"},\"joinType\":\"inner\",\"keys\":[{\"left\":\"id\",\"right\":\"id\"}],\"columns\":[{\"output\":\"id\",\"source\":\"a\",\"column\":\"id\"}],\"keyCoercion\":\"strict\"}.",
+        "A two-source join example is {\"sourceA\":{\"dataSourceId\":\"pg\",\"resource\":\"customers\"},\"sourceB\":{\"dataSourceId\":\"bq\",\"resource\":\"orders\"},\"joinType\":\"inner\",\"keys\":[{\"left\":\"id\",\"right\":\"id\"}],\"columns\":[{\"output\":\"id\",\"source\":\"a\",\"column\":\"id\"}],\"keyCoercion\":\"strict\",\"keyNormalize\":{\"trim\":true,\"lower\":true}}.",
         "A union of three sources is {\"version\":2,\"sources\":[{\"alias\":\"a\",\"dataSourceId\":\"pg\",\"resource\":\"customers\"},{\"alias\":\"b\",\"dataSourceId\":\"bq\",\"resource\":\"orders\"},{\"alias\":\"c\",\"dataSourceId\":\"my\",\"resource\":\"tickets\"}],\"steps\":[{\"op\":\"union\",\"inputs\":[\"a\",\"b\",\"c\"]}]}.",
         "Force DuckDB with \"engine\":\"duckdb\" on the spec. Force memory with \"engine\":\"memory\".",
         "Do not set outputSchema. Dash sets it.",

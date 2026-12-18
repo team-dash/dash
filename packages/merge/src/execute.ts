@@ -105,6 +105,7 @@ function joinRequest(
     joinType: spec.joinType,
     dedupe: spec.dedupe,
     keyCoercion: spec.keyCoercion,
+    ...(spec.keyNormalize ? { keyNormalize: spec.keyNormalize } : {}),
     ...(spec.guard ? { guard: spec.guard } : {}),
     leftLabel: "Source A",
     rightLabel: "Source B",

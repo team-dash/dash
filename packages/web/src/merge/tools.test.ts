@@ -552,6 +552,36 @@ describe("merge tools", () => {
     expect(full.truncations).toEqual([true]);
   });
 
+  it("returns ranked join keys as JSON", async () => {
+    const { tools } = harness();
+    const result = await tools.suggestJoinKeys({
+      left: { dataSourceId: "pg", resource: "customers" },
+      right: { dataSourceId: "bq", resource: "orders" },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.suggestions[0]).toMatchObject({ left: "email", right: "email", rank: 1, keyCoercion: "strict" });
+    expect(result.sampleRows).toEqual({ left: 1, right: 1 });
+    expect(result.suggestions[0]?.score).toBeGreaterThan(0);
+  });
+
+  it("returns a stable error code when the key request is not valid", async () => {
+    const { tools } = harness();
+    const empty = await tools.suggestJoinKeys({});
+    expect(empty).toMatchObject({ ok: false, code: "invalid_request" });
+    expect(empty.ok === false && empty.message.length > 0).toBe(true);
+    const missing = await tools.suggestJoinKeys({
+      left: { dataSourceId: "missing", resource: "customers" },
+      right: { dataSourceId: "bq", resource: "orders" },
+    });
+    expect(missing).toMatchObject({ ok: false, code: "source_not_found" });
+    const unknown = await tools.suggestJoinKeys({
+      left: { dataSourceId: "pg", resource: "nope" },
+      right: { dataSourceId: "bq", resource: "orders" },
+    });
+    expect(unknown).toMatchObject({ ok: false, code: "resource_not_found" });
+  });
+
   it("asks for a provider when the user has no preference and no override", async () => {
     const { tools } = harness({ preferences: { providerId: null, providerLabel: null } });
     const proposed = await tools.proposeMerge({ spec: spec(), name: "People" });

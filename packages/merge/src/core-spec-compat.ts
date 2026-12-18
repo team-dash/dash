@@ -2,6 +2,7 @@ import type {
   DedupeRule as CoreDedupeRule,
   JoinType as CoreJoinType,
   KeyCoercion as CoreKeyCoercion,
+  KeyNormalize as CoreKeyNormalize,
   MergeColumn as CoreMergeColumn,
   MergeFilter as CoreMergeFilter,
   MergeJoinKey as CoreMergeJoinKey,
@@ -19,6 +20,7 @@ import type {
   DedupeRule,
   JoinType,
   KeyCoercion,
+  KeyNormalize,
   MergeColumn,
   MergeFilter,
   MergeJoinKey,
@@ -36,6 +38,7 @@ type Assert<T extends true> = T;
 
 type _join = Assert<Equal<CoreJoinType, JoinType>>;
 type _keyCoercion = Assert<Equal<CoreKeyCoercion, KeyCoercion>>;
+type _keyNormalize = Assert<Equal<CoreKeyNormalize, KeyNormalize>>;
 type _dedupe = Assert<Equal<CoreDedupeRule, DedupeRule>>;
 type _coerce = Assert<Equal<CoreValueCoercion, ValueCoercion>>;
 type _source = Assert<Equal<CoreMergeSourceRef, MergeSourceRef>>;

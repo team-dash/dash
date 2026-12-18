@@ -58,10 +58,29 @@ describe("published merge tool schemas", () => {
     const text = textOf(propose);
     expect(text).toContain("\"union\"");
     expect(text).toContain("\"keyCoercion\"");
+    expect(text).toContain("\"keyNormalize\"");
+    expect(text).toContain("\"lower\"");
+    expect(text).toContain("\"trim\"");
+    expect(text).toContain("lower case");
+    expect(propose?.description).toContain("\"keyNormalize\"");
     expect(text).toContain("10.50");
     expect(text).toContain("maxRatio");
     expect(propose?.description).toContain("\"op\":\"union\"");
     expect(propose?.description).toContain("\"engine\":\"duckdb\"");
+  });
+
+  it("publishes ranked key suggestions", () => {
+    const suggest = tools.find((tool) => tool.name === "suggest_join_keys");
+    const text = textOf(suggest);
+    expect(suggest?.description).toContain("ok false");
+    expect(suggest?.description).toContain("source_not_found");
+    expect(suggest?.description).toContain("\"trim\":true");
+    expect(text).toContain("\"suggestions\"");
+    expect(text).toContain("\"score\"");
+    expect(text).toContain("\"rank\"");
+    expect(text).toContain("\"keyCoercion\"");
+    expect(text).toContain("\"overlap\"");
+    expect(text).toContain("\"sampleRows\"");
   });
 
   it("returns engine and quality from the run_merge output schema", () => {

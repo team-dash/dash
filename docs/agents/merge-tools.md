@@ -15,6 +15,30 @@ List data sources, or describe the ones you name.
 
 The result has `sources`, `hint`, and `mergeSpecSchema`. Write the spec to match `mergeSpecSchema`. Do not invent a column or a resource.
 
+### suggest_join_keys
+
+Rank likely join keys for two resources.
+
+| Param | Meaning |
+| --- | --- |
+| `left` | `dataSourceId` and `resource` for one side. |
+| `right` | `dataSourceId` and `resource` for the other side. |
+
+The result has `suggestions` and `sampleRows`. Each suggestion has `left`, `right`, `score`, `rank`, and `keyCoercion`. `score` is from 0 to 1. Rank 1 is the best key.
+
+The score uses the column names, the type families, and the sampled values. Dash reads the sample. It does not write to the source.
+
+Use `keyCoercion` from the suggestion on the join. Same type families use `strict`. Text and a number use `number`, so `1.0` matches `1`.
+
+Example:
+
+```json
+{
+  "left": { "dataSourceId": "pg", "resource": "customers" },
+  "right": { "dataSourceId": "bq", "resource": "orders" }
+}
+```
+
 ### propose_merge
 
 Check a spec and return a preview.
@@ -33,6 +57,7 @@ The result JSON has `proposalId`, `summary`, `preview`, `quality`, `spec`, `engi
 - `quality.steps` lists each step of a version 2 plan. A join step has `join`. A union step has `union`.
 - `engine` is `memory` or `duckdb`. `engineFallback` is true when DuckDB did not load and Dash used the in-memory engine.
 - `spec.keyCoercion` is the coercion Dash kept. `strict` compares one type family. `string` compares text. `number` compares the numeric value.
+- `spec.keyNormalize` is optional. `trim` removes space at the start and the end of each key. `lower` compares the key in lower case. Dash applies trim, then lower. Omit the field to keep the key text. A join step can set the same object.
 
 Show the summary, the preview, and the quality to the user. Do not call `run_merge` until the user confirms the preview.
 
@@ -79,6 +104,17 @@ DuckDB runs in the process. It joins rows that the existing adapters already ret
 
 Set `string` or `number` when the families differ.
 
+## Key text
+
+`keyNormalize` is optional. Set it on a two-source spec or on a join step.
+
+- `trim` removes space at the start and the end of each key.
+- `lower` compares the key in lower case.
+- Dash applies trim, then lower.
+- Omit the field to keep the key text.
+
+The memory engine and the DuckDB engine use the same key text.
+
 ## Errors
 
 An error is JSON. `ok` is false. `code` is stable. `message` tells you what to do next. `issues` lists `path` and `message` when the spec is wrong.
@@ -86,6 +122,8 @@ An error is JSON. `ok` is false. `code` is stable. `message` tells you what to d
 | Code | Meaning |
 | --- | --- |
 | `invalid_spec` | Fix the spec and try again. |
+| `invalid_request` | Name a data source and a resource on each side. |
+| `resource_not_found` | Use a resource from `describe_sources`. |
 | `ambiguous_spec` | Use a qualified resource or column name. |
 | `malformed_spec` | The spec text is not valid JSON. |
 | `source_not_found` | Call `describe_sources` and use one of those ids. |
@@ -110,7 +148,8 @@ Two-source join:
   "joinType": "inner",
   "keys": [{ "left": "id", "right": "id" }],
   "columns": [{ "output": "id", "source": "a", "column": "id" }],
-  "keyCoercion": "strict"
+  "keyCoercion": "strict",
+  "keyNormalize": { "trim": true, "lower": true }
 }
 ```
 

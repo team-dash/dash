@@ -9,7 +9,7 @@ import {
   DEFAULT_DUCKDB_ROW_THRESHOLD,
   type ResolvedMergeOptions,
 } from "./source-read.ts";
-import type { DedupeRule, JoinType, KeyCoercion, MergeEngineChoice, MergeTypeFamily, ValueCoercion } from "./spec.ts";
+import type { DedupeRule, JoinType, KeyCoercion, KeyNormalize, MergeEngineChoice, MergeTypeFamily, ValueCoercion } from "./spec.ts";
 
 export { DEFAULT_DUCKDB_MAX_TEMP, DEFAULT_DUCKDB_MEMORY_LIMIT, DEFAULT_DUCKDB_ROW_THRESHOLD };
 
@@ -38,6 +38,8 @@ export interface EngineJoinRequest {
   joinType: JoinType;
   dedupe: DedupeRule;
   keyCoercion: KeyCoercion;
+  /** Text changes for the join keys. Omit it to keep the key text. */
+  keyNormalize?: KeyNormalize;
   guard?: MergeFanOutGuard;
   leftLabel: string;
   rightLabel: string;

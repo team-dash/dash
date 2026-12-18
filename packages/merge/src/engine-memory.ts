@@ -33,7 +33,14 @@ export function scanJoin(request: EngineJoinRequest): JoinScan {
   const nullRows: Record<string, unknown>[] = [];
   const rightKeys: (string | null)[] = [];
   for (const row of request.right.rows) {
-    const key = mergeJoinKey(row, request.rightKeys, request.keyCoercion, request.rightFamilies, request.rightLabel);
+    const key = mergeJoinKey(
+      row,
+      request.rightKeys,
+      request.keyCoercion,
+      request.rightFamilies,
+      request.rightLabel,
+      request.keyNormalize,
+    );
     rightKeys.push(key);
     collector.observeRight(key, rowHasEmptyKey(row, request.rightKeys));
     if (key === null) {
@@ -46,7 +53,14 @@ export function scanJoin(request: EngineJoinRequest): JoinScan {
   }
   const leftKeys: (string | null)[] = [];
   for (const row of request.left.rows) {
-    const key = mergeJoinKey(row, request.leftKeys, request.keyCoercion, request.leftFamilies, request.leftLabel);
+    const key = mergeJoinKey(
+      row,
+      request.leftKeys,
+      request.keyCoercion,
+      request.leftFamilies,
+      request.leftLabel,
+      request.keyNormalize,
+    );
     leftKeys.push(key);
     collector.observeLeft(key, rowHasEmptyKey(row, request.leftKeys), key !== null && groups.has(key));
   }

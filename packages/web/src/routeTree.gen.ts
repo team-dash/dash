@@ -51,8 +51,11 @@ import { Route as ApiDataSourcesIndexRouteImport } from './routes/api/data-sourc
 import { Route as ApiDataSourcesIdRouteImport } from './routes/api/data-sources.$id'
 import { Route as ApiDatasetsIndexRouteImport } from './routes/api/datasets.index'
 import { Route as ApiDatasetsIdRouteImport } from './routes/api/datasets.$id'
+import { Route as ApiDatasetsBuildRouteImport } from './routes/api/datasets.build'
 import { Route as ApiDatasetsExportRouteImport } from './routes/api/datasets.export'
 import { Route as ApiDatasetsImportRouteImport } from './routes/api/datasets.import'
+import { Route as ApiDatasetsPreviewRouteImport } from './routes/api/datasets.preview'
+import { Route as ApiDatasetsSuggestKeysRouteImport } from './routes/api/datasets.suggest-keys'
 import { Route as ApiInvitationsIndexRouteImport } from './routes/api/invitations.index'
 import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$id'
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
@@ -287,6 +290,11 @@ const ApiDatasetsIdRoute = ApiDatasetsIdRouteImport.update({
   path: '/api/datasets/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDatasetsBuildRoute = ApiDatasetsBuildRouteImport.update({
+  id: '/api/datasets/build',
+  path: '/api/datasets/build',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDatasetsExportRoute = ApiDatasetsExportRouteImport.update({
   id: '/api/datasets/export',
   path: '/api/datasets/export',
@@ -295,6 +303,16 @@ const ApiDatasetsExportRoute = ApiDatasetsExportRouteImport.update({
 const ApiDatasetsImportRoute = ApiDatasetsImportRouteImport.update({
   id: '/api/datasets/import',
   path: '/api/datasets/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatasetsPreviewRoute = ApiDatasetsPreviewRouteImport.update({
+  id: '/api/datasets/preview',
+  path: '/api/datasets/preview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDatasetsSuggestKeysRoute = ApiDatasetsSuggestKeysRouteImport.update({
+  id: '/api/datasets/suggest-keys',
+  path: '/api/datasets/suggest-keys',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiInvitationsIndexRoute = ApiInvitationsIndexRouteImport.update({
@@ -438,8 +456,11 @@ export interface FileRoutesByFullPath {
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
   '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
+  '/api/datasets/build': typeof ApiDatasetsBuildRoute
   '/api/datasets/export': typeof ApiDatasetsExportRoute
   '/api/datasets/import': typeof ApiDatasetsImportRoute
+  '/api/datasets/preview': typeof ApiDatasetsPreviewRoute
+  '/api/datasets/suggest-keys': typeof ApiDatasetsSuggestKeysRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -503,8 +524,11 @@ export interface FileRoutesByTo {
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
   '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
+  '/api/datasets/build': typeof ApiDatasetsBuildRoute
   '/api/datasets/export': typeof ApiDatasetsExportRoute
   '/api/datasets/import': typeof ApiDatasetsImportRoute
+  '/api/datasets/preview': typeof ApiDatasetsPreviewRoute
+  '/api/datasets/suggest-keys': typeof ApiDatasetsSuggestKeysRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -570,8 +594,11 @@ export interface FileRoutesById {
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
   '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
+  '/api/datasets/build': typeof ApiDatasetsBuildRoute
   '/api/datasets/export': typeof ApiDatasetsExportRoute
   '/api/datasets/import': typeof ApiDatasetsImportRoute
+  '/api/datasets/preview': typeof ApiDatasetsPreviewRoute
+  '/api/datasets/suggest-keys': typeof ApiDatasetsSuggestKeysRoute
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
@@ -637,8 +664,11 @@ export interface FileRouteTypes {
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
     | '/api/datasets/$id'
+    | '/api/datasets/build'
     | '/api/datasets/export'
     | '/api/datasets/import'
+    | '/api/datasets/preview'
+    | '/api/datasets/suggest-keys'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -702,8 +732,11 @@ export interface FileRouteTypes {
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
     | '/api/datasets/$id'
+    | '/api/datasets/build'
     | '/api/datasets/export'
     | '/api/datasets/import'
+    | '/api/datasets/preview'
+    | '/api/datasets/suggest-keys'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -768,8 +801,11 @@ export interface FileRouteTypes {
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
     | '/api/datasets/$id'
+    | '/api/datasets/build'
     | '/api/datasets/export'
     | '/api/datasets/import'
+    | '/api/datasets/preview'
+    | '/api/datasets/suggest-keys'
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
@@ -823,8 +859,11 @@ export interface RootRouteChildren {
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
   ApiDatasetsIdRoute: typeof ApiDatasetsIdRouteWithChildren
+  ApiDatasetsBuildRoute: typeof ApiDatasetsBuildRoute
   ApiDatasetsExportRoute: typeof ApiDatasetsExportRoute
   ApiDatasetsImportRoute: typeof ApiDatasetsImportRoute
+  ApiDatasetsPreviewRoute: typeof ApiDatasetsPreviewRoute
+  ApiDatasetsSuggestKeysRoute: typeof ApiDatasetsSuggestKeysRoute
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
@@ -1137,6 +1176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDatasetsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/datasets/build': {
+      id: '/api/datasets/build'
+      path: '/api/datasets/build'
+      fullPath: '/api/datasets/build'
+      preLoaderRoute: typeof ApiDatasetsBuildRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/datasets/export': {
       id: '/api/datasets/export'
       path: '/api/datasets/export'
@@ -1149,6 +1195,20 @@ declare module '@tanstack/react-router' {
       path: '/api/datasets/import'
       fullPath: '/api/datasets/import'
       preLoaderRoute: typeof ApiDatasetsImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/datasets/preview': {
+      id: '/api/datasets/preview'
+      path: '/api/datasets/preview'
+      fullPath: '/api/datasets/preview'
+      preLoaderRoute: typeof ApiDatasetsPreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/datasets/suggest-keys': {
+      id: '/api/datasets/suggest-keys'
+      path: '/api/datasets/suggest-keys'
+      fullPath: '/api/datasets/suggest-keys'
+      preLoaderRoute: typeof ApiDatasetsSuggestKeysRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/invitations/': {
@@ -1438,8 +1498,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,
   ApiDatasetsIdRoute: ApiDatasetsIdRouteWithChildren,
+  ApiDatasetsBuildRoute: ApiDatasetsBuildRoute,
   ApiDatasetsExportRoute: ApiDatasetsExportRoute,
   ApiDatasetsImportRoute: ApiDatasetsImportRoute,
+  ApiDatasetsPreviewRoute: ApiDatasetsPreviewRoute,
+  ApiDatasetsSuggestKeysRoute: ApiDatasetsSuggestKeysRoute,
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
