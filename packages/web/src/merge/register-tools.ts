@@ -2,9 +2,10 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { FILTER_OPERATORS } from "@dash/core";
 import { datasetUrl as datasetPageUrl } from "../lib/dataset-links.ts";
+import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT } from "@dash/merge";
 import { DEDUPE_RULES, JOIN_TYPES, KEY_COERCIONS, VALUE_COERCIONS } from "./contracts.ts";
 import { mergeServices } from "./services.ts";
-import { createMergeTools, toolErrorText, type MergeTools, type ToolFailure } from "./tools.ts";
+import { createMergeTools, type MergeTools, type ToolFailure } from "./tools.ts";
 
 const mergeSpecSchema = z.object({
   sourceA: z.object({
@@ -44,20 +45,14 @@ const mergeSpecSchema = z.object({
     .max(32)
     .optional(),
   dedupe: z.enum(DEDUPE_RULES).optional().describe("all, first, or last. The default is all."),
-  keyCoercion: z
-    .enum(KEY_COERCIONS)
-    .optional()
-    .describe("strict, string, or number. Use string or number when the key types differ."),
+  keyCoercion: z.enum(KEY_COERCIONS).optional().describe(KEY_COERCION_TEXT),
   guard: z
     .object({
       maxRatio: z.number().positive().max(10_000).optional().describe("The largest fan-out ratio. The default is 1.5."),
     })
     .optional()
-    .describe("Optional fan-out limit. Omit it to use 1.5."),
-  engine: z
-    .enum(["auto", "memory", "duckdb"])
-    .optional()
-    .describe("auto picks the engine from the row count. memory or duckdb forces one engine."),
+    .describe(GUARD_FIELD_TEXT),
+  engine: z.enum(["auto", "memory", "duckdb"]).optional().describe(ENGINE_FIELD_TEXT),
 });
 
 const planColumn = z.object({
@@ -101,9 +96,12 @@ const planSpecSchema = z.object({
             )
             .max(32)
             .optional(),
-          dedupe: z.enum(DEDUPE_RULES).optional(),
-          keyCoercion: z.enum(KEY_COERCIONS).optional(),
-          guard: z.object({ maxRatio: z.number().positive().max(10_000).optional() }).optional(),
+          dedupe: z.enum(DEDUPE_RULES).optional().describe("all keeps every right row. first keeps the first. last keeps the last."),
+          keyCoercion: z.enum(KEY_COERCIONS).optional().describe(KEY_COERCION_TEXT),
+          guard: z
+            .object({ maxRatio: z.number().positive().max(10_000).optional() })
+            .optional()
+            .describe(GUARD_FIELD_TEXT),
         }),
         z.object({
           op: z.literal("union"),
@@ -123,28 +121,125 @@ const planSpecSchema = z.object({
             .union([z.string(), z.literal(false)])
             .optional()
             .describe("Column for the input name. The default is _source. false omits it."),
-          dedupe: z.enum(DEDUPE_RULES).optional().describe("all keeps every row. first or last drops duplicate rows."),
+          dedupe: z.enum(DEDUPE_RULES).optional().describe("all keeps every row. first keeps the first copy. last keeps the last copy."),
         }),
       ]),
     )
     .min(1)
     .max(8),
-  engine: z
-    .enum(["auto", "memory", "duckdb"])
-    .optional()
-    .describe("auto picks the engine from the row count. memory or duckdb forces one engine."),
+  engine: z.enum(["auto", "memory", "duckdb"]).optional().describe(ENGINE_FIELD_TEXT),
 });
 
-function textResult(value: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
+const qualitySideSchema = z.looseObject({
+  rows: z.number(),
+  matchedRows: z.number(),
+  matchPercent: z.number().nullable().describe("Null when that side has no rows."),
+  unmatchedRows: z.number(),
+  unmatchedKeys: z.array(z.string()).describe("A short sample. A null key is not in this list."),
+  distinctKeys: z.number(),
+  duplicateKeys: z.number().describe("Keys that occur on more than one row."),
+  nullKeys: z.number().describe("A null key does not match a null key."),
+  emptyKeys: z.number().describe("Rows whose key text is blank."),
+});
+
+const qualitySchema = z
+  .looseObject({
+    left: qualitySideSchema,
+    right: qualitySideSchema,
+    fanOut: z.number().nullable().describe("Output rows divided by left rows."),
+    maxMatchesPerKey: z.number(),
+    outputRows: z.number(),
+    leftRows: z.number(),
+    guard: z.looseObject({
+      blocked: z.boolean().describe("True when the save must wait for the user."),
+      maxRatio: z.number().describe("The fan-out limit. The default is 1.5."),
+      fanOut: z.number().nullable(),
+      manyToMany: z.boolean().describe("True when one key matches many rows on both sides."),
+      reasons: z.array(z.string()),
+    }),
+    steps: z
+      .array(
+        z.looseObject({
+          name: z.string(),
+          op: z.enum(["join", "union"]),
+          union: z
+            .looseObject({
+              outputRows: z.number(),
+              droppedRows: z.number(),
+              inputs: z.array(z.looseObject({ name: z.string(), rows: z.number() })),
+            })
+            .optional(),
+        }),
+      )
+      .optional()
+      .describe("One report for each step. A two-source spec omits this."),
+  })
+  .describe("Match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio.");
+
+const proposeOutputSchema = z.looseObject({
+  ok: z.literal(true),
+  proposalId: z.string(),
+  name: z.string(),
+  summary: z.array(z.string()),
+  preview: z.looseObject({
+    columns: z.array(z.looseObject({ name: z.string(), type: z.string(), nullable: z.boolean() })),
+    rows: z.array(z.looseObject({})),
+    rowCount: z.number(),
+    truncated: z.boolean().describe("True when the row count reached the output cap. The default cap is 100000."),
+    outputLimit: z.number().describe("The output cap for this run. The default is 100000."),
+  }),
+  quality: qualitySchema,
+  spec: z
+    .looseObject({
+      keyCoercion: z.enum(KEY_COERCIONS).optional(),
+      engine: z.enum(["auto", "memory", "duckdb"]).optional(),
+      joinType: z.enum(JOIN_TYPES).optional(),
+      version: z.literal(2).optional(),
+      guard: z.looseObject({ maxRatio: z.number().optional() }).optional(),
+      steps: z.array(z.looseObject({ op: z.enum(["join", "union"]) })).optional(),
+    })
+    .describe("The checked spec. It keeps keyCoercion, guard, engine, and each step."),
+  engine: z.enum(["memory", "duckdb"]).describe("The engine that produced the rows."),
+  engineFallback: z.boolean().describe("True when DuckDB did not load and Dash used the in-memory engine."),
+  next: z.string(),
+});
+
+const runOutputSchema = z.looseObject({
+  ok: z.literal(true),
+  datasetId: z.string(),
+  name: z.string(),
+  rowCount: z.number(),
+  truncated: z.boolean().describe("True when the row count reached the output cap. The default cap is 100000."),
+  outputLimit: z.number().describe("The output cap for this run. The default is 100000."),
+  datasetUrl: z.string(),
+  quality: qualitySchema,
+  engine: z.enum(["memory", "duckdb"]).describe("The engine that produced the rows."),
+  engineFallback: z.boolean().describe("True when DuckDB did not load and Dash used the in-memory engine."),
+});
+
+function jsonBody(value: unknown): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
-function errorResult(text: string) {
-  return { content: [{ type: "text" as const, text }], isError: true };
+function textResult(value: unknown) {
+  const body = jsonBody(value);
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }],
+    structuredContent: body,
+  };
+}
+
+function errorResult(failure: ToolFailure) {
+  const body = jsonBody(failure);
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(body) }],
+    structuredContent: body,
+    isError: true,
+  };
 }
 
 async function reply(result: { ok: true } | ToolFailure) {
-  if (!result.ok) return errorResult(toolErrorText(result));
+  if (!result.ok) return errorResult(result);
   return textResult(result);
 }
 
@@ -186,6 +281,9 @@ export function registerMergeTools(
         "Pass dataSourceIds to get each schema.",
         "Pass resources to get a sample of rows.",
         "The result has mergeSpecSchema. Write the MergeSpec to match that schema.",
+        "The schema accepts a two-source join or a version 2 plan with union and join steps.",
+        "Set engine to auto, memory, or duckdb. auto uses DuckDB above 10000 input rows.",
+        "Set keyCoercion when the key types differ. Set guard.maxRatio to change the fan-out limit.",
         "Do not invent a column or a resource.",
       ].join(" "),
       inputSchema: z.object({
@@ -205,27 +303,27 @@ export function registerMergeTools(
     {
       description: [
         "Validate a MergeSpec that you wrote.",
-        "Dash returns a plain-language summary, a preview, and quality.",
-        "Quality has match percent, unmatched rows, duplicate keys, null keys, and the fan-out ratio.",
+        "Dash returns summary, preview, quality, engine, and engineFallback as JSON.",
+        "Quality has match percent, unmatched rows, duplicate keys, null keys, empty keys, and the fan-out ratio.",
+        "quality.guard.blocked is true when the fan-out ratio is above the limit or one key matches many rows on both sides.",
+        "preview.truncated is true when the row count reaches the output cap. The default cap is 100000.",
+        "engine is memory or duckdb. engineFallback is true when DuckDB did not load.",
         "Send prompt when the user gave you the request text. Dash stores that text with the dataset.",
         "Show the summary, the preview, and the quality to the user.",
         "Do not call run_merge until the user confirms the preview.",
         "When quality.guard.blocked is true, ask the user before you save.",
-        "joinType is inner, left, or full.",
-        "keys has left and right column names.",
-        "columns has output, source (a or b), and column.",
+        "A two-source join example is {\"sourceA\":{\"dataSourceId\":\"pg\",\"resource\":\"customers\"},\"sourceB\":{\"dataSourceId\":\"bq\",\"resource\":\"orders\"},\"joinType\":\"inner\",\"keys\":[{\"left\":\"id\",\"right\":\"id\"}],\"columns\":[{\"output\":\"id\",\"source\":\"a\",\"column\":\"id\"}],\"keyCoercion\":\"strict\"}.",
+        "A union of three sources is {\"version\":2,\"sources\":[{\"alias\":\"a\",\"dataSourceId\":\"pg\",\"resource\":\"customers\"},{\"alias\":\"b\",\"dataSourceId\":\"bq\",\"resource\":\"orders\"},{\"alias\":\"c\",\"dataSourceId\":\"my\",\"resource\":\"tickets\"}],\"steps\":[{\"op\":\"union\",\"inputs\":[\"a\",\"b\",\"c\"]}]}.",
+        "Force DuckDB with \"engine\":\"duckdb\" on the spec. Force memory with \"engine\":\"memory\".",
         "Do not set outputSchema. Dash sets it.",
-        "When the key types differ, set keyCoercion to string or number.",
-        "A version 2 spec has sources and steps.",
-        "Use union to stack rows from two or more sources.",
-        "Use join steps in order for three or more sources.",
-        "Each join step has its own fan-out guard.",
+        "An error is JSON with ok false, a stable code, and message. Codes include invalid_spec, ambiguous_spec, source_not_found, and fan_out_guard.",
       ].join(" "),
       inputSchema: z.object({
-        spec: z.union([mergeSpecSchema, planSpecSchema]),
+        spec: z.union([mergeSpecSchema, planSpecSchema]).describe("A two-source join or a version 2 plan."),
         name: z.string().max(80).optional().describe("Dataset name. Dash uses the resource names when you omit it."),
         prompt: z.string().max(8_000).optional().describe("The user prompt. Dash stores it with the dataset when you send it."),
       }),
+      outputSchema: proposeOutputSchema,
     },
     async (input) => reply(await tools.proposeMerge(input)),
   );
@@ -244,7 +342,10 @@ export function registerMergeTools(
         "Ask the user, then set overwrite to true only after the user agrees.",
         "Dash does not save a merge when the fan-out guard blocks it.",
         "Set acknowledgeGuard to true only after the user agrees.",
-        "The response has datasetId, datasetUrl, and quality. Give the link to the user.",
+        "The response JSON has datasetId, datasetUrl, quality, truncated, outputLimit, engine, and engineFallback.",
+        "Give the link to the user.",
+        "An error is JSON with ok false, a stable code, and message.",
+        "Codes include confirmation_required, proposal_not_found, overwrite_required, fan_out_guard, and merge_failed.",
       ].join(" "),
       inputSchema: z.object({
         proposalId: z.string(),
@@ -255,6 +356,7 @@ export function registerMergeTools(
           .optional()
           .describe("True only after the user agrees to a fan-out warning."),
       }),
+      outputSchema: runOutputSchema,
     },
     async (input) => reply(await tools.runMerge(input)),
   );

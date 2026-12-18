@@ -20,7 +20,7 @@ This package merges Dash data sources.
 - `truncated` is true when the output row count reaches the output cap. The default cap is 100000.
 - `streamMerge` returns the same schema and a row stream.
 
-The MCP tools that call this package are in a separate change. The two-source contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md). Unions and plans are [ADR 0027](../../docs/adr/0027-merge-union-and-plans.md).
+The MCP tools that call this package are in `@dash/web`. The agent reference is [Merge tools](../../docs/agents/merge-tools.md). The two-source contract is [ADR 0020](../../docs/adr/0020-merge-spec-and-engine.md). Unions and plans are [ADR 0027](../../docs/adr/0027-merge-union-and-plans.md). The engines are [ADR 0028](../../docs/adr/0028-duckdb-merge-engine.md).
 
 ## Tests
 

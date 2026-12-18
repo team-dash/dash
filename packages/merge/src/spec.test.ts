@@ -254,6 +254,14 @@ describe("MERGE_SPEC_JSON_SCHEMA", () => {
     });
     expect(JSON.stringify(schema.oneOf[1])).toContain("\"version\"");
     expect(JSON.stringify(schema.oneOf[1])).toContain("union");
+    const text = JSON.stringify(schema);
+    expect(text).toContain("\"engine\"");
+    expect(text).toContain("\"keyCoercion\"");
+    expect(text).toContain("\"guard\"");
+    expect(text).toContain("10000");
+    expect(text).toContain("100000");
+    expect(text).toContain("engineFallback");
+    expect(text).toContain("10.50");
   });
 });
 

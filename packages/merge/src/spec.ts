@@ -6,6 +6,7 @@ import {
   type MergeFanOutGuard,
 } from "@dash/core";
 import { z } from "zod";
+import { ENGINE_FIELD_TEXT, GUARD_FIELD_TEXT, KEY_COERCION_TEXT } from "./agent-text.ts";
 import { MergeSpecError, type MergeIssue } from "./errors.ts";
 import {
   isPlanInput,
@@ -194,10 +195,10 @@ export const mergeSpecSchema = z.strictObject({
     .max(MAX_MERGE_COLUMNS, `Use at most ${MAX_MERGE_COLUMNS} output columns.`),
   filters: z.array(filterSchema).max(MAX_MERGE_FILTERS, `Use at most ${MAX_MERGE_FILTERS} filters.`).optional(),
   dedupe: z.enum(DEDUPE_RULES, "dedupe must be all, first, or last.").optional(),
-  keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional(),
+  keyCoercion: z.enum(KEY_COERCIONS, "keyCoercion must be strict, string, or number.").optional().describe(KEY_COERCION_TEXT),
   outputSchema: z.array(outputColumnSchema).max(MAX_MERGE_COLUMNS).optional(),
-  guard: guardSchema.optional(),
-  engine: z.enum(MERGE_ENGINE_CHOICES, "engine must be auto, memory, or duckdb.").optional(),
+  guard: guardSchema.optional().describe(GUARD_FIELD_TEXT),
+  engine: z.enum(MERGE_ENGINE_CHOICES, "engine must be auto, memory, or duckdb.").optional().describe(ENGINE_FIELD_TEXT),
 });
 
 /** JSON Schema for the spec a model writes. The model can send a two-source spec or a version 2 plan. */

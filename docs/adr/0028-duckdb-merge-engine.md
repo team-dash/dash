@@ -21,6 +21,7 @@ The merge engine in [ADR 0020](0020-merge-spec-and-engine.md) holds the join in 
 - DuckDB uses a 256MB memory limit and a 1GB spill limit. Set `duckdbMemoryLimit` and `duckdbMaxTempDirectorySize` to change them. Use a size such as `256MB`. Spill files go to a temporary directory. Set `duckdbTempDirectory` to choose the directory.
 - The result field `engine` names the engine that ran. `engineFallback` is true when DuckDB did not load and Dash used the in-memory engine.
 - The browser bundle does not import DuckDB, an adapter package, or a `node:` module.
+- The MCP tools publish `engine`, the quality facts, and the version 2 plan. An agent can read the tool schema. The reference is [Merge tools for agents](../agents/merge-tools.md).
 - The demo image is `linux/amd64` Debian. The web build copies the native module into the server output. The container can load it. A host that cannot load the module uses the in-memory engine. The Cloudflare Worker does not run DuckDB. The container does.
 
 ## Consequences
