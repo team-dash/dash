@@ -161,6 +161,47 @@ describe("union", () => {
     expect(result.schema).toEqual([{ name: "n", type: "number", nullable: false }]);
   });
 
+  it("uses the ClickHouse type families when it aligns columns", async () => {
+    const left = {
+      name: "left_types",
+      kind: "table" as const,
+      columns: [
+        { name: "n", type: "Nullable(Int32)", nullable: true },
+        { name: "when", type: "DateTime64(3, 'UTC')", nullable: false },
+      ],
+    };
+    const right = {
+      name: "right_types",
+      kind: "table" as const,
+      columns: [
+        { name: "n", type: "Int32", nullable: false },
+        { name: "when", type: "Nullable(DateTime64(3))", nullable: true },
+      ],
+    };
+    const spec: MergePlanInput = {
+      version: 2,
+      sources: [
+        { alias: "a", dataSourceId: "src_a", resource: "left_types" },
+        { alias: "b", dataSourceId: "src_b", resource: "right_types" },
+      ],
+      steps: [{ op: "union", inputs: ["a", "b"], provenance: false }],
+    };
+    const result = await executeMerge(spec, {
+      sources: {
+        a: memoryAdapter("clickhouse", [{ resource: left, rows: [{ n: 1, when: "2026-06-15 13:45:30.000" }] }]),
+        b: memoryAdapter("clickhouse", [{ resource: right, rows: [{ n: 2, when: "2026-06-15 13:45:30.000" }] }]),
+      },
+    });
+    expect(result.schema).toEqual([
+      { name: "n", type: "number", nullable: true },
+      { name: "when", type: "date", nullable: true },
+    ]);
+    expect(result.rows).toEqual([
+      { n: 1, when: "2026-06-15T13:45:30.000Z" },
+      { n: 2, when: "2026-06-15T13:45:30.000Z" },
+    ]);
+  });
+
   it("casts boolean and number to text when the families differ", async () => {
     const spec: MergePlanInput = {
       version: 2,
