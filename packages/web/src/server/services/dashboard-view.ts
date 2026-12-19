@@ -3,6 +3,7 @@ import type { DashView } from "../../mcp-app/contract.ts";
 import { dashboardUrl, widgetUrl } from "../../lib/dashboard-links.ts";
 import { getDashboard } from "./dashboards.ts";
 import { queryDataSource } from "./query.ts";
+import type { DataSourceAccess } from "./data-sources.ts";
 
 const activeCallers = new Set<string>();
 const MAX_VIEW_BYTES = 2 * 1024 * 1024;
@@ -87,7 +88,8 @@ async function resolveView(workspaceId: string, origin: string, dashboardId: str
       item.truncated = true;
     } else {
       try {
-        const result = await queryDataSource(widget.dataSourceId, widget.query);
+        const access: DataSourceAccess = { workspaceId, includeUnowned: false };
+        const result = await queryDataSource(access, widget.dataSourceId, widget.query);
         item.rows = result.rows;
         item.truncated = result.truncated;
       } catch {

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, json } from "~/server/http";
 import { publicOrigin } from "~/server/oauth";
+import { dataSourceAccess } from "~/server/services/data-sources";
 import { DatasetError, importMergedDataset } from "~/server/services/datasets";
 
 function failure(cause: unknown): Response {
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/api/datasets/import")({
             createdBy: auth.user.id,
             origin: publicOrigin(request),
             payload,
+            access: dataSourceAccess(auth),
           });
           return json({ summary }, { status: 201 });
         } catch (cause) {

@@ -17,7 +17,7 @@ import {
   listDashboards,
   appendDashboardWidget,
 } from "./services/dashboards.ts";
-import { listDataSources } from "./services/data-sources.ts";
+import { dataSourceAccess, getDataSource, listDataSources } from "./services/data-sources.ts";
 import { queryDataSource, schemaForDataSource } from "./services/query.ts";
 import { registerMergeTools } from "../merge/register-tools.ts";
 
@@ -30,6 +30,12 @@ function textResult(value: unknown) {
 
 function errorResult(text: string) {
   return { content: [{ type: "text" as const, text }], isError: true };
+}
+
+const SOURCE_NOT_FOUND = { ok: false, code: "source_not_found", message: "Data source not found" };
+
+function sourceNotFound() {
+  return { content: [{ type: "text" as const, text: JSON.stringify(SOURCE_NOT_FOUND) }], isError: true as const };
 }
 
 /** Drop the undefined fields. MongoDB stores an undefined field as null. */
@@ -48,6 +54,8 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     dashboardUrl: dashboardUrl(origin, dashboard),
     widgets: dashboard.widgets.map((widget) => ({ ...widget, widgetUrl: widgetUrl(origin, dashboard, [widget.id]) })),
   });
+
+  const access = dataSourceAccess(auth);
 
   const server = new McpServer(
     {
@@ -68,7 +76,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
       content: [
         {
           type: "text",
-          text: JSON.stringify(await listDataSources(), null, 2),
+          text: JSON.stringify(await listDataSources(access), null, 2),
         },
       ],
     }),
@@ -83,7 +91,8 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
       }),
     },
     async ({ dataSourceId }) => {
-      const schema = await schemaForDataSource(dataSourceId);
+      if (!(await getDataSource(access, dataSourceId))) return sourceNotFound();
+      const schema = await schemaForDataSource(access, dataSourceId);
       return { content: [{ type: "text", text: JSON.stringify(schema, null, 2) }] };
     },
   );
@@ -139,7 +148,8 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         }),
     },
     async (input) => {
-      const result = await queryDataSource(input.dataSourceId, {
+      if (!(await getDataSource(access, input.dataSourceId))) return sourceNotFound();
+      const result = await queryDataSource(access, input.dataSourceId, {
         resource: input.resource ?? "cypher",
         statement: input.statement,
         parameters: input.parameters,
@@ -337,6 +347,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     workspaceId: auth.workspace.id,
     userId: auth.user.id,
     canManage: auth.workspace.canManage,
+    includeUnowned: access.includeUnowned,
   });
   registerDashboardApps(server, auth, origin);
   return server;
