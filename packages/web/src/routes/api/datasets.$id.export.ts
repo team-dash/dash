@@ -3,6 +3,7 @@ import type { ExportReport } from "@dash/core";
 import { z } from "zod";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
+import { dataSourceAccess } from "~/server/services/data-sources";
 import { exportWorkspaceDataset } from "~/server/services/dataset-export";
 import { datasetViewer } from "~/server/services/datasets";
 import { getExportPreference } from "~/server/services/export-preference";
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/api/datasets/$id/export")({
         const preference = await getExportPreference(auth.workspace.id);
         const report = await exportWorkspaceDataset({
           viewer: datasetViewer(auth),
+          access: dataSourceAccess(auth),
           datasetId: params.id,
           preference,
           ...(parsed.data.dataSourceId ? { dataSourceId: parsed.data.dataSourceId } : {}),

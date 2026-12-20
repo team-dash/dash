@@ -36,6 +36,8 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
+- A data source belongs to one workspace. Each list, read, query, merge, and export uses the current workspace. See [ADR 0031](docs/adr/0031-data-source-workspaces.md).
+- An older source with no workspace id belongs to the creator personal workspace. The sample record can also name that source for the sample workspace.
 - All sources gives one domain to a seedable source whose kind wins no domain. The domain is the best fit for that kind. A tie follows the domain order. Sources of one kind receive the same domain. The preferred sources keep their domains. The Receives column shows that domain and notes the best fit.
 - A MySQL URI `ssl-mode` of `REQUIRED` or `PREFERRED` skips the server certificate check. Before this change, those values turned SSL on and the adapter checked the certificate.
 - A Neo4j relationship query adds `startElementId`, `startLabels`, `endElementId`, and `endLabels` to each row. The relationship properties stay in the row.

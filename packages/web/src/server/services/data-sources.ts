@@ -24,7 +24,82 @@ import {
 } from "@dash/core";
 import { assertUserExists, getSecret } from "../auth.ts";
 import { decryptJson, encryptJson, randomId } from "../crypto.ts";
-import { dataSources, nowIso, type DataSourceDoc } from "../db.ts";
+import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
+import { personalWorkspaceId } from "./workspaces.ts";
+
+/** The workspace a caller selected, and whether that caller may see a source with no owner. */
+export interface DataSourceAccess {
+  workspaceId: string;
+  /**
+   * True only for an organization admin browser session in that admin personal workspace.
+   * A token never sets this flag.
+   */
+  includeUnowned: boolean;
+}
+
+export function dataSourceAccess(auth: {
+  via: "session" | "token";
+  user: { id: string; role: string };
+  workspace: { id: string };
+}): DataSourceAccess {
+  return {
+    workspaceId: auth.workspace.id,
+    includeUnowned:
+      auth.via === "session" && auth.user.role === "admin" && auth.workspace.id === personalWorkspaceId(auth.user.id),
+  };
+}
+
+function nonEmpty(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return value.trim() === "" ? null : value;
+}
+
+/**
+ * The workspace that owns a saved source.
+ * A stored workspace id wins. Otherwise Dash uses the creator personal workspace.
+ * Null means the document has no owner.
+ */
+export function ownerWorkspaceId(row: { workspaceId?: string | null; createdBy?: string | null }): string | null {
+  const stored = nonEmpty(row.workspaceId);
+  if (stored) return stored;
+  const createdBy = nonEmpty(row.createdBy);
+  if (createdBy) return personalWorkspaceId(createdBy);
+  return null;
+}
+
+/** True when this caller may use the source. A sample-data record can also name the sample workspace. */
+export function sourceReadable(
+  row: { _id: string; workspaceId?: string | null; createdBy?: string | null },
+  access: DataSourceAccess,
+  sampleWorkspaceId: string | null,
+): boolean {
+  const owner = ownerWorkspaceId(row);
+  if (owner !== null && owner === access.workspaceId) return true;
+  if (sampleWorkspaceId !== null && sampleWorkspaceId === access.workspaceId) return true;
+  return owner === null && access.includeUnowned;
+}
+
+interface SampleSeedDoc {
+  _id: "dev-seed";
+  workspaceId?: string | null;
+  owned?: Array<{ sourceId?: string }>;
+}
+
+async function sampleWorkspaceBySource(): Promise<Map<string, string>> {
+  const row = await (await getDb()).collection<SampleSeedDoc>("settings").findOne({ _id: "dev-seed" });
+  const workspaceId = nonEmpty(row?.workspaceId);
+  const map = new Map<string, string>();
+  if (!workspaceId || !row?.owned) return map;
+  for (const item of row.owned) {
+    const sourceId = nonEmpty(item?.sourceId);
+    if (sourceId) map.set(sourceId, workspaceId);
+  }
+  return map;
+}
+
+function canRead(row: DataSourceDoc, access: DataSourceAccess, sampleWorkspace: Map<string, string>): boolean {
+  return sourceReadable(row, access, sampleWorkspace.get(row._id) ?? null);
+}
 
 function databaseFromMongoUri(uri: string): string {
   try {
@@ -213,21 +288,27 @@ function toRecord(row: DataSourceDoc): DataSourceRecord {
   };
 }
 
-export async function listDataSources(): Promise<DataSourceRecord[]> {
-  const rows = await (await dataSources()).find({}).sort({ createdAt: -1 }).toArray();
-  return rows.map(toRecord);
+async function visibleRow(access: DataSourceAccess, id: string): Promise<DataSourceDoc | null> {
+  const row = await (await dataSources()).findOne({ _id: id });
+  if (!row) return null;
+  const sampleWorkspace = await sampleWorkspaceBySource();
+  return canRead(row, access, sampleWorkspace) ? row : null;
 }
 
-export async function getDataSource(id: string): Promise<DataSourceRecord | undefined> {
-  const row = await (await dataSources()).findOne({ _id: id });
+export async function listDataSources(access: DataSourceAccess): Promise<DataSourceRecord[]> {
+  const sampleWorkspace = await sampleWorkspaceBySource();
+  const rows = await (await dataSources()).find({}).sort({ createdAt: -1 }).toArray();
+  return rows.filter((row) => canRead(row, access, sampleWorkspace)).map(toRecord);
+}
+
+export async function getDataSource(access: DataSourceAccess, id: string): Promise<DataSourceRecord | undefined> {
+  const row = await visibleRow(access, id);
   return row ? toRecord(row) : undefined;
 }
 
-export async function getDataSourceConfig(id: string): Promise<ConnectionConfig | undefined> {
-  const row = await (await dataSources()).findOne({ _id: id });
-  if (!row) {
-    return undefined;
-  }
+export async function getDataSourceConfig(access: DataSourceAccess, id: string): Promise<ConnectionConfig | undefined> {
+  const row = await visibleRow(access, id);
+  if (!row) return undefined;
   return decryptJson<ConnectionConfig>(row.configEncrypted, getSecret());
 }
 
@@ -236,10 +317,13 @@ export async function createDataSource(input: {
   description: string;
   config: ConnectionConfig;
   createdBy: string;
+  /** Omit this to store the creator personal workspace. */
+  workspaceId?: string;
 }): Promise<DataSourceRecord> {
   await assertUserExists(input.createdBy);
   const id = randomId();
   const createdAt = nowIso();
+  const workspaceId = nonEmpty(input.workspaceId) ?? personalWorkspaceId(input.createdBy);
   await (
     await dataSources()
   ).insertOne({
@@ -249,13 +333,15 @@ export async function createDataSource(input: {
     description: input.description,
     configEncrypted: encryptJson(input.config, getSecret()),
     createdBy: input.createdBy,
+    workspaceId,
     createdAt,
     updatedAt: createdAt,
   });
-  return (await getDataSource(id))!;
+  return (await getDataSource({ workspaceId, includeUnowned: false }, id))!;
 }
 
 export async function updateDataSource(
+  access: DataSourceAccess,
   id: string,
   patch: {
     name?: string;
@@ -263,10 +349,8 @@ export async function updateDataSource(
     config?: ConnectionConfig;
   },
 ): Promise<DataSourceRecord | undefined> {
-  const row = await (await dataSources()).findOne({ _id: id });
-  if (!row) {
-    return undefined;
-  }
+  const row = await visibleRow(access, id);
+  if (!row) return undefined;
   const config = patch.config ?? decryptJson<ConnectionConfig>(row.configEncrypted, getSecret());
   const name = patch.name ?? row.name;
   const description = patch.description ?? row.description;
@@ -285,10 +369,12 @@ export async function updateDataSource(
       },
     },
   );
-  return getDataSource(id);
+  return getDataSource(access, id);
 }
 
-export async function deleteDataSource(id: string): Promise<boolean> {
+export async function deleteDataSource(access: DataSourceAccess, id: string): Promise<boolean> {
+  const row = await visibleRow(access, id);
+  if (!row) return false;
   const result = await (await dataSources()).deleteOne({ _id: id });
   return result.deletedCount === 1;
 }

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
 import { publicOrigin } from "~/server/oauth";
+import { dataSourceAccess } from "~/server/services/data-sources";
 import { saveBuiltDataset } from "~/server/services/dataset-build";
 import { DatasetError, datasetViewer } from "~/server/services/datasets";
 
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/api/datasets/build")({
         try {
           const summary = await saveBuiltDataset({
             viewer: datasetViewer(auth),
+            access: dataSourceAccess(auth),
             origin: publicOrigin(request),
             name: typeof record.name === "string" ? record.name : "",
             spec: record.spec,

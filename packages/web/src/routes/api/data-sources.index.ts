@@ -1,10 +1,11 @@
 import { MYSQL_CA_MAX, ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { isResponse, requireUser } from "~/server/guard";
+import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, isAdmin, json, readJson } from "~/server/http";
 import {
   createDataSource,
+  dataSourceAccess,
   listDataSources,
 } from "~/server/services/data-sources";
 import { testConnectionConfig } from "~/server/services/query";
@@ -253,14 +254,14 @@ export const Route = createFileRoute("/api/data-sources/")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const auth = await requireUser(request, "read");
+        const auth = await requireWorkspace(request, "read");
         if (isResponse(auth)) {
           return auth;
         }
-        return json({ dataSources: await listDataSources() });
+        return json({ dataSources: await listDataSources(dataSourceAccess(auth)) });
       },
       POST: async ({ request }) => {
-        const auth = await requireUser(request, "write");
+        const auth = await requireWorkspace(request, "write");
         if (isResponse(auth)) {
           return auth;
         }
@@ -280,6 +281,7 @@ export const Route = createFileRoute("/api/data-sources/")({
           description: parsed.data.description ?? "",
           config: parsed.data.config,
           createdBy: auth.user.id,
+          workspaceId: auth.workspace.id,
         });
         return json({ dataSource }, { status: 201 });
       },
