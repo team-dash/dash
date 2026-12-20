@@ -64,7 +64,7 @@ describe("MCP dashboard apps", () => {
     const view = viewSchema.parse(result.structuredContent);
     expect(view.mode).toBe("widget");
     expect(view.widgets.map((widget) => widget.id)).toEqual(["live"]);
-    expect(mocks.query).toHaveBeenCalledExactlyOnceWith("source", dashboard.widgets[0]!.query);
+    expect(mocks.query).toHaveBeenCalledExactlyOnceWith({ workspaceId: "workspace", includeUnowned: false }, "source", dashboard.widgets[0]!.query);
     expect(mocks.dashboard).toHaveBeenCalledWith("workspace", "dashboard");
     expect(view.widgets[0]).toMatchObject({ truncated: true, chart: dashboard.widgets[0]!.chart, rows: [{ name: "Example", sales: 10, cost: 4 }] });
     expect(view.url).toContain("live");

@@ -384,6 +384,14 @@ type Prepared =
   | { ok: true; spec: MergeSpec | MergePlan; name: string; summary: { a: string; b: string } | Record<string, string>; ends: SpecEnds }
   | ToolFailure;
 
+async function requireKnownSources(deps: MergeToolDeps, ids: string[]): Promise<ToolFailure | null> {
+  const sources = await deps.catalog.listSources();
+  const known = new Set(sources.map((source) => source.id));
+  const missing = ids.find((id) => !known.has(id));
+  if (!missing) return null;
+  return fail("source_not_found", `Dash could not find data source ${missing}.`);
+}
+
 async function prepareSpec(deps: MergeToolDeps, draft: MergeSpecInput | MergePlanInput | undefined): Promise<Prepared> {
   if (!draft || typeof draft !== "object") {
     return fail("invalid_spec", "Each side of the merge needs a data source.");
@@ -392,6 +400,11 @@ async function prepareSpec(deps: MergeToolDeps, draft: MergeSpecInput | MergePla
     if (draft.sources.length < 2 || draft.sources.some((source) => !source.dataSourceId || !source.alias)) {
       return fail("invalid_spec", "Each source needs an alias and a data source.");
     }
+    const missing = await requireKnownSources(
+      deps,
+      draft.sources.map((source) => source.dataSourceId),
+    );
+    if (missing) return missing;
     const labels: Record<string, string> = {};
     const schemas: Record<string, AdapterSchema> = {};
     for (const source of draft.sources) {
@@ -419,6 +432,8 @@ async function prepareSpec(deps: MergeToolDeps, draft: MergeSpecInput | MergePla
   if (!draft.sourceA?.dataSourceId || !draft.sourceB?.dataSourceId) {
     return fail("invalid_spec", "Each side of the merge needs a data source.");
   }
+  const missing = await requireKnownSources(deps, [draft.sourceA.dataSourceId, draft.sourceB.dataSourceId]);
+  if (missing) return missing;
   const [schemaA, schemaB, nameA, nameB] = await Promise.all([
     deps.catalog.loadSchema(draft.sourceA.dataSourceId),
     deps.catalog.loadSchema(draft.sourceB.dataSourceId),

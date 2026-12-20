@@ -43,7 +43,12 @@ export const Route = createFileRoute("/api/workspaces/$id/export-preference")({
           const parsed = bodySchema.safeParse(await readJson(request).catch(() => undefined));
           if (!parsed.success) return error(400, "Invalid export destination", "invalid_body");
           try {
-            return json({ preference: await setExportPreference(params.id, parsed.data) });
+            return json({
+              preference: await setExportPreference(params.id, parsed.data, {
+                workspaceId: params.id,
+                includeUnowned: user.role === "admin" && params.id === `personal:${user.id}`,
+              }),
+            });
           } catch (cause) {
             if (cause instanceof ExportPreferenceError) return error(400, cause.message, "export_preference");
             throw cause;

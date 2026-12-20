@@ -1,9 +1,10 @@
 import { MYSQL_CA_MAX, ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "@dash/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { isResponse, requireUser } from "~/server/guard";
+import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, isAdmin, json, readJson } from "~/server/http";
 import {
+  dataSourceAccess,
   deleteDataSource,
   getDataSource,
   updateDataSource,
@@ -255,18 +256,18 @@ export const Route = createFileRoute("/api/data-sources/$id")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const auth = await requireUser(request, "read");
+        const auth = await requireWorkspace(request, "read");
         if (isResponse(auth)) {
           return auth;
         }
-        const dataSource = await getDataSource(params.id);
+        const dataSource = await getDataSource(dataSourceAccess(auth), params.id);
         if (!dataSource) {
           return error(404, "Data source not found", "not_found");
         }
         return json({ dataSource });
       },
       PATCH: async ({ request, params }) => {
-        const auth = await requireUser(request, "write");
+        const auth = await requireWorkspace(request, "write");
         if (isResponse(auth)) {
           return auth;
         }
@@ -286,14 +287,14 @@ export const Route = createFileRoute("/api/data-sources/$id")({
             return error(400, test.message, "connection_failed");
           }
         }
-        const dataSource = await updateDataSource(params.id, parsed.data);
+        const dataSource = await updateDataSource(dataSourceAccess(auth), params.id, parsed.data);
         if (!dataSource) {
           return error(404, "Data source not found", "not_found");
         }
         return json({ dataSource });
       },
       DELETE: async ({ request, params }) => {
-        const auth = await requireUser(request, "write");
+        const auth = await requireWorkspace(request, "write");
         if (isResponse(auth)) {
           return auth;
         }
@@ -303,7 +304,7 @@ export const Route = createFileRoute("/api/data-sources/$id")({
         if (await isDevSeedRunning()) {
           return error(409, "A sample data run is in progress. Try again when it finishes.", "dev_seed_running");
         }
-        if (!(await deleteDataSource(params.id))) {
+        if (!(await deleteDataSource(dataSourceAccess(auth), params.id))) {
           return error(404, "Data source not found", "not_found");
         }
         return json({ ok: true });
