@@ -40,6 +40,7 @@ async function call(
   if (options.token) headers.set("authorization", `Bearer ${options.token}`);
   if (options.workspaceId) headers.set("x-dash-workspace-id", options.workspaceId);
   if (options.body !== undefined || options.rawBody !== undefined) headers.set("content-type", "application/json");
+  if (session && method !== "GET") headers.set("origin", "http://localhost");
   const request = new Request(`http://localhost/api/datasets?${options.query ?? ""}`, {
     method,
     headers,

@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Refresh recipes now record approval metadata. REST and MCP check the caller before a refresh, a status read, or a cancel. Refresh stays off. See [ADR 0032](docs/adr/0032-refresh-authorization.md) and [Refresh tools for agents](docs/agents/refresh-tools.md).
 - Refresh stays off until a deployment operator turns a switch on. The flag `DASH_REFRESH_DISABLED` turns refresh off when it is missing or when the read fails. The flag also turns refresh off unless the value is `0` or `false`. A missing or bad `refresh_control` document blocks new work. See [ADR 0030](docs/adr/0030-refresh-controls.md).
 - The Datasets page can build a dataset from connected sources. You pick each source, then join or union. The page shows a preview, the quality panel, and the fan-out guard. Save uses the dataset import. See [ADR 0029](docs/adr/0029-dataset-builder.md).
 - A join key can use `keyNormalize`. `trim` removes space at the ends. `lower` compares lower case. Dash applies trim, then lower. The memory engine and the DuckDB engine use the same key text.
