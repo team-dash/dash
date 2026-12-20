@@ -20,6 +20,7 @@ import {
 import { dataSourceAccess, getDataSource, listDataSources } from "./services/data-sources.ts";
 import { queryDataSource, schemaForDataSource } from "./services/query.ts";
 import { registerMergeTools } from "../merge/register-tools.ts";
+import { registerRefreshTools } from "./refresh-tools.ts";
 
 /** Combined array elements and object members allowed in one tools/call payload. */
 const MAX_TOOL_INPUT_ELEMENTS = 10_000;
@@ -349,6 +350,17 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     canManage: auth.workspace.canManage,
     includeUnowned: access.includeUnowned,
   });
+  registerRefreshTools(server, {
+    canWrite: auth.scopes.includes("write") && auth.workspace.role !== "viewer",
+    workspaceId: auth.workspace.id,
+    userId: auth.user.id,
+    canManage: auth.workspace.canManage,
+    role: auth.workspace.role,
+    scopes: auth.scopes,
+    via: auth.via,
+    tokenId: auth.tokenId,
+    access,
+  });
   registerDashboardApps(server, auth, origin);
   return server;
 }
@@ -368,11 +380,14 @@ export const mcpHandler = createMcpHandler(
     const user = toPublicUser(row);
     const workspaceId = authInfo.extra?.workspaceId;
     const workspace = await getWorkspace(user, typeof workspaceId === "string" ? workspaceId : await ensurePersonalWorkspace(user.id));
+    const via = authInfo.extra?.via === "session" ? "session" : "token";
+    const tokenId = typeof authInfo.extra?.tokenId === "string" ? authInfo.extra.tokenId : undefined;
     const auth: WorkspaceAuthContext = {
       workspace,
       user,
       scopes: (authInfo.scopes ?? ["read", "mcp"]) as ApiTokenScope[],
-      via: "token",
+      via,
+      tokenId,
     };
     return buildServer(auth, publicOrigin(requestInfo));
   },

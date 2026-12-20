@@ -31,6 +31,7 @@ export const Route = createFileRoute("/api/datasets/build")({
             spec: record.spec,
             acknowledgeGuard: record.acknowledgeGuard === true,
             overwrite: record.overwrite === true,
+            tokenId: auth.tokenId ?? null,
           });
           return json({ summary }, { status: 201 });
         } catch (cause) {
