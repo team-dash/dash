@@ -21,7 +21,7 @@ describe("server shutdown", () => {
 
   it("refuses a new data source adapter after the closers run", () => {
     expect(() =>
-      getAdapter("workspace", "shutdown-test", {
+      getAdapter("shutdown-test", {
         kind: "postgres",
         connectionString: "postgres://dash:dash@127.0.0.1:54329/dash",
       }),

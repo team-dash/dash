@@ -1,7 +1,7 @@
 import { isDataSourceKind, type ExportPreference } from "@dash/core";
 import { assertTargetPattern } from "@dash/export/names";
 import { workspaces } from "../db.ts";
-import { getDataSource, type DataSourceAccess } from "./data-sources.ts";
+import { getDataSource } from "./data-sources.ts";
 
 export class ExportPreferenceError extends Error {
   constructor(message: string) {
@@ -36,14 +36,13 @@ export async function getExportPreference(workspaceId: string): Promise<ExportPr
 export async function setExportPreference(
   workspaceId: string,
   preference: ExportPreference | null,
-  access: DataSourceAccess = { workspaceId, includeUnowned: false },
 ): Promise<ExportPreference | null> {
   const collection = await workspaces();
   if (preference === null) {
     await collection.updateOne({ _id: workspaceId }, { $unset: { exportPreference: "" } });
     return null;
   }
-  const source = await getDataSource(access, preference.dataSourceId);
+  const source = await getDataSource(preference.dataSourceId);
   if (!source) {
     throw new ExportPreferenceError("Data source not found.");
   }

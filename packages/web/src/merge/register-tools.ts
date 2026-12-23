@@ -295,8 +295,6 @@ export function registerMergeTools(
     userId: string;
     /** True when the user manages the workspace. A manager sees each dataset of the workspace. */
     canManage?: boolean;
-    /** True only for an admin browser session in that admin personal workspace. */
-    includeUnowned?: boolean;
     tools?: MergeTools;
   },
 ): void {
@@ -309,7 +307,6 @@ export function registerMergeTools(
         origin: options.origin,
         canEdit: options.canWrite,
         canManage: options.canManage === true,
-        includeUnowned: options.includeUnowned === true,
       }),
       datasetUrl: (datasetId) => datasetPageUrl(options.origin, { id: datasetId, workspaceId: options.workspaceId }),
     });

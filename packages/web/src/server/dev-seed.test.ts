@@ -8,7 +8,7 @@ import { closeAdapters } from "./adapters/registry.ts";
 import { getDb, workspaces } from "./db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
 import { listDashboards } from "./services/dashboards.ts";
-import { createDataSource, deleteDataSource, updateDataSource, type DataSourceAccess } from "./services/data-sources.ts";
+import { createDataSource, deleteDataSource, updateDataSource } from "./services/data-sources.ts";
 import { DEV_SEED_WORKSPACE, getDevSeedState, type DevSeedState } from "./services/dev-seed.ts";
 import { queryDataSource } from "./services/query.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
@@ -81,10 +81,6 @@ describe("development seeding", () => {
     await mongo.db(warehouse).dropDatabase();
     await mongo.close();
   });
-
-  function ownerAccess(): DataSourceAccess {
-    return { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-  }
 
   beforeEach(async () => {
     await useFreshAppDatabase();
@@ -170,7 +166,7 @@ describe("development seeding", () => {
     for (const page of pages) {
       for (const widget of page.widgets) {
         expect([postgres.id, support.id], `${page.name}/${widget.title}`).toContain(widget.dataSourceId);
-        const result = await queryDataSource(ownerAccess(), widget.dataSourceId!, widget.query!);
+        const result = await queryDataSource(widget.dataSourceId!, widget.query!);
         expect(result.rows.length, `${page.name}/${widget.title}`).toBeGreaterThan(0);
       }
     }
@@ -274,7 +270,7 @@ describe("development seeding", () => {
     const seeded = await fernwaySchemas();
     expect(seeded).toHaveLength(7);
 
-    await updateDataSource(ownerAccess(), source.id, { config: { kind: "postgres", ...pgEndpoint, database: `${warehouse}_moved` } });
+    await updateDataSource(source.id, { config: { kind: "postgres", ...pgEndpoint, database: `${warehouse}_moved` } });
     expect((await call("DELETE", { session })).status).toBe(202);
     const blocked = await settled();
     expect(blocked.status).toBe("failed");
@@ -283,7 +279,7 @@ describe("development seeding", () => {
     expect(await fernwaySchemas()).toEqual(seeded);
 
     // Deleted, the source leaves no way to the data, so the record stays.
-    await deleteDataSource(ownerAccess(), source.id);
+    await deleteDataSource(source.id);
     expect((await call("DELETE", { session })).status).toBe(202);
     const orphaned = await settled();
     expect(orphaned.status).toBe("failed");
@@ -707,7 +703,7 @@ describe("development seeding", () => {
     const source = await seedPostgresOnly();
     expect((await settled()).status).toBe("succeeded");
     const seeded = await fernwaySchemas();
-    await updateDataSource(ownerAccess(), source.id, { config: { kind: "postgres", ...pgEndpoint, database: `${warehouse}_moved` } });
+    await updateDataSource(source.id, { config: { kind: "postgres", ...pgEndpoint, database: `${warehouse}_moved` } });
     const planned = await (await call("GET", { session }, { query: `?size=small&sourceId=${source.id}` })).json();
     expect((await call("POST", { session }, { body: { planId: planned.plan.planId, size: "small", sourceId: source.id, fresh: true } })).status).toBe(202);
     const state = await settled();

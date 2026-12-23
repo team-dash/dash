@@ -115,24 +115,6 @@ describe("merged dataset import", () => {
     });
   });
 
-  async function sourcesIn(targetWorkspace: string) {
-    const finance = await createDataSource({
-      name: "Finance warehouse",
-      description: "Revenue",
-      config: { kind: "postgres", host: "127.0.0.1", database: "finance", user: "analyst" },
-      createdBy: admin.id,
-      workspaceId: targetWorkspace,
-    });
-    const support = await createDataSource({
-      name: "Support store",
-      description: "Tickets",
-      config: { kind: "mongodb", host: "127.0.0.1", database: "support", user: "analyst" },
-      createdBy: admin.id,
-      workspaceId: targetWorkspace,
-    });
-    return { leftId: finance.id, rightId: support.id };
-  }
-
   afterEach(async () => {
     await destroyAppDatabase();
   });
@@ -427,12 +409,11 @@ describe("merged dataset import", () => {
 
   it("hides a dataset from another workspace", async () => {
     const shared = await createWorkspace(admin, "Finance");
-    const sources = await sourcesIn(shared.id);
     const dataset = await importMergedDataset({
       workspaceId: shared.id,
       createdBy: admin.id,
       origin: "https://dash.example.com",
-      payload: input(sources.leftId, sources.rightId),
+      payload: input(left.id, right.id),
     });
     expect(await listDatasets(me)).toEqual([]);
     expect(await readDatasetPage(me, dataset.id, 0, 10)).toBeUndefined();
@@ -469,10 +450,9 @@ describe("merged dataset import", () => {
         .status,
     ).toBe(403);
 
-    const sources = await sourcesIn(shared.id);
     const created = await call(DatasetImport, "POST", editorSession, {
       workspaceId: shared.id,
-      body: input(sources.leftId, sources.rightId, { rows, rowCount: 2, truncated: true }),
+      body: input(left.id, right.id, { rows, rowCount: 2, truncated: true }),
     });
     expect(created.status).toBe(201);
     const summary = ((await created.json()) as { summary: DatasetImportSummary }).summary;
@@ -525,7 +505,7 @@ describe("merged dataset import", () => {
     expect(broken.status).toBe(400);
     const missing = await call(DatasetImport, "POST", editorSession, {
       workspaceId: shared.id,
-      body: input(sources.leftId, "missing-source"),
+      body: input(left.id, "missing-source"),
     });
     expect(missing.status).toBe(400);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("source_not_found");
@@ -547,12 +527,11 @@ describe("merged dataset import", () => {
       const bea = await member("Bea");
       const beaPersonal = viewerIn(bea.id, await ensurePersonalWorkspace(bea.id), { canManage: true });
       const owner = viewerIn(admin.id, finance.id, { canManage: true });
-      const sources = await sourcesIn(finance.id);
       const dataset = await importMergedDataset({
         workspaceId: finance.id,
         createdBy: admin.id,
         origin: "https://dash.example.com",
-        payload: input(sources.leftId, sources.rightId),
+        payload: input(left.id, right.id),
       });
       expect((await getDataset(owner, dataset.id))?.visibility).toEqual({ kind: "workspace", userIds: [] });
       expect(await listDatasets(beaPersonal)).toEqual([]);
@@ -584,12 +563,11 @@ describe("merged dataset import", () => {
       const cyView = viewerIn(cy.id, finance.id);
       const beaView = viewerIn(bea.id, await ensurePersonalWorkspace(bea.id), { canManage: true });
       const managerView = viewerIn(admin.id, finance.id, { canManage: true });
-      const sources = await sourcesIn(finance.id);
       const dataset = await importMergedDataset({
         workspaceId: finance.id,
         createdBy: ed.id,
         origin: "https://dash.example.com",
-        payload: input(sources.leftId, sources.rightId),
+        payload: input(left.id, right.id),
       });
 
       const limited = await setDatasetVisibility(edView, dataset.id, {
@@ -655,12 +633,11 @@ describe("merged dataset import", () => {
       await setWorkspaceMember(admin, finance.id, ed.id, "editor");
       await setWorkspaceMember(admin, finance.id, cy.id, "editor");
       await setWorkspaceMember(admin, finance.id, vi.id, "viewer");
-      const sources = await sourcesIn(finance.id);
       const dataset = await importMergedDataset({
         workspaceId: finance.id,
         createdBy: ed.id,
         origin: "https://dash.example.com",
-        payload: input(sources.leftId, sources.rightId),
+        payload: input(left.id, right.id),
       });
       const patch = (session: string | undefined, body: unknown, extra: { token?: string; rawBody?: string } = {}) =>
         call(DatasetItem, "PATCH", session, { id: dataset.id, workspaceId: finance.id, body, ...extra });

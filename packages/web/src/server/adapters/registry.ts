@@ -24,11 +24,6 @@ import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.
 
 const cache = new Map<string, { fingerprint: string; adapter: DataAdapter }>();
 
-/** The cache key includes the workspace, so one workspace cannot reuse another workspace connection. */
-export function adapterCacheKey(workspaceId: string, dataSourceId: string): string {
-  return `${workspaceId.length}:${workspaceId}\0${dataSourceId.length}:${dataSourceId}`;
-}
-
 function fingerprint(config: ConnectionConfig): string {
   return JSON.stringify(config);
 }
@@ -84,19 +79,17 @@ function createAdapter(config: ConnectionConfig): DataAdapter {
 }
 
 export function getAdapter(
-  workspaceId: string,
   dataSourceId: string,
   config: ConnectionConfig,
 ): DataAdapter {
-  const key = adapterCacheKey(workspaceId, dataSourceId);
-  const existing = cache.get(key);
+  const existing = cache.get(dataSourceId);
   const mark = fingerprint(config);
   if (existing && existing.fingerprint === mark) {
     return existing.adapter;
   }
   void existing?.adapter.close().catch(() => undefined);
   const adapter = createAdapter(config);
-  cache.set(key, { fingerprint: mark, adapter });
+  cache.set(dataSourceId, { fingerprint: mark, adapter });
   return adapter;
 }
 

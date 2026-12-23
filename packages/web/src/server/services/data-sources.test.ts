@@ -35,11 +35,10 @@ describe("data source records", () => {
       createdBy: admin.id,
     });
     expect(created.name).toBe("Finance warehouse");
-    const access = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-    expect((await listDataSources(access)).map((source) => source.id)).toContain(created.id);
-    expect(await deleteDataSource(access, created.id)).toBe(true);
-    expect(await listDataSources(access)).toEqual([]);
-    expect(await deleteDataSource(access, created.id)).toBe(false);
+    expect((await listDataSources()).map((source) => source.id)).toContain(created.id);
+    expect(await deleteDataSource(created.id)).toBe(true);
+    expect(await listDataSources()).toEqual([]);
+    expect(await deleteDataSource(created.id)).toBe(false);
   });
 
   it("summarizes a Snowflake source without exposing the password", async () => {
@@ -204,12 +203,11 @@ describe("data source records", () => {
       customCa: true,
       acceptSelfSigned: true,
     });
-    const access = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-    const listed = JSON.stringify(await listDataSources(access));
+    const listed = JSON.stringify(await listDataSources());
     expect(listed).not.toContain(marker);
     expect(listed).not.toContain("BEGIN CERTIFICATE");
     expect(listed).not.toContain("super-secret");
-    const stored = await getDataSourceConfig(access, created.id);
+    const stored = await getDataSourceConfig(created.id);
     expect(stored).toMatchObject({ sslCa, sslAcceptSelfSigned: true, password: "super-secret" });
   });
 
@@ -694,14 +692,13 @@ describe("data source records", () => {
       createdBy: admin.id,
     });
     expect(created.summary).toMatchObject({ wallet: true, ssl: true, port: 1522 });
-    const access = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-    const listed = JSON.stringify(await listDataSources(access));
+    const listed = JSON.stringify(await listDataSources());
     expect(listed).not.toContain("bm90LWEtcmVhbC13YWxsZXQ=");
     expect(listed).not.toContain("wallet-pass-marker");
     expect(listed).not.toContain("super-secret");
     expect(listed).not.toContain("BEGIN CERTIFICATE");
     expect(listed).not.toContain("PRIVATE KEY");
-    const stored = await getDataSourceConfig(access, created.id);
+    const stored = await getDataSourceConfig(created.id);
     expect(stored).toMatchObject({ walletPem, walletPassword: "wallet-pass-marker" });
   });
 

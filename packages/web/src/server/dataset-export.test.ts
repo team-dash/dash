@@ -269,7 +269,6 @@ describe("dataset export", () => {
       description: "",
       config: { kind: "stripe", apiKey: "sk_test_example" },
       createdBy: admin.id,
-      workspaceId: workspace.id,
     });
     const shared = await importMergedDataset({
       workspaceId: workspace.id,

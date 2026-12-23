@@ -8,7 +8,7 @@ import {
   type DataAdapter,
 } from "@dash/core";
 import { getAdapter, testAdapter } from "../adapters/registry.ts";
-import { getDataSourceConfig, type DataSourceAccess } from "./data-sources.ts";
+import { getDataSourceConfig } from "./data-sources.ts";
 
 function failedTest(cause: unknown): ConnectionTestResult {
   return {
@@ -33,35 +33,33 @@ async function openAndTest(config: ConnectionConfig): Promise<ConnectionTestResu
 }
 
 export async function queryDataSource(
-  access: DataSourceAccess,
   dataSourceId: string,
   query: AdapterQuery,
 ): Promise<AdapterQueryResult> {
-  const config = await getDataSourceConfig(access, dataSourceId);
+  const config = await getDataSourceConfig(dataSourceId);
   if (!config) {
     throw new Error("Data source not found");
   }
   if (query.statement != null && config.kind !== "neo4j") {
     throw new QueryValidationError("Only a Neo4j data source accepts a Cypher statement");
   }
-  const adapter = getAdapter(access.workspaceId, dataSourceId, config);
+  const adapter = getAdapter(dataSourceId, config);
   return adapter.query(query);
 }
 
 export async function schemaForDataSource(
-  access: DataSourceAccess,
   dataSourceId: string,
 ): Promise<AdapterSchema> {
-  const config = await getDataSourceConfig(access, dataSourceId);
+  const config = await getDataSourceConfig(dataSourceId);
   if (!config) {
     throw new Error("Data source not found");
   }
-  const adapter = getAdapter(access.workspaceId, dataSourceId, config);
+  const adapter = getAdapter(dataSourceId, config);
   return adapter.introspectSchema();
 }
 
-export async function testDataSourceConnection(access: DataSourceAccess, dataSourceId: string) {
-  const config = await getDataSourceConfig(access, dataSourceId);
+export async function testDataSourceConnection(dataSourceId: string) {
+  const config = await getDataSourceConfig(dataSourceId);
   if (!config) {
     throw new Error("Data source not found");
   }

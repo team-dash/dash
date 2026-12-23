@@ -28,15 +28,10 @@ function toWorkspace(row: WorkspaceDoc, user: PublicUser): Workspace | undefined
   };
 }
 
-/** The id of the personal workspace for one account. The id does not change. */
-export function personalWorkspaceId(userId: string): string {
-  return `personal:${userId}`;
-}
-
 /** The unique owner index also protects concurrent account requests. */
 export async function ensurePersonalWorkspace(userId: string): Promise<string> {
   const collection = await workspaces();
-  const id = personalWorkspaceId(userId);
+  const id = `personal:${userId}`;
   try {
     await collection.updateOne(
       { _id: id },

@@ -51,7 +51,7 @@ import { randomId } from "../crypto.ts";
 import { datasetRows, datasets, nowIso, users, type DatasetDoc } from "../db.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { datasetUrl } from "../../lib/dataset-links.ts";
-import { getDataSource, type DataSourceAccess } from "./data-sources.ts";
+import { getDataSource } from "./data-sources.ts";
 
 /** Rows in one stored group. A preview reads only the groups for its page. */
 export const DATASET_CHUNK_ROWS = 200;
@@ -711,8 +711,8 @@ function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
   };
 }
 
-async function sourceRef(access: DataSourceAccess, role: string, ref: MergeSourceRef): Promise<DatasetSourceRef> {
-  const source = await getDataSource(access, ref.dataSourceId);
+async function sourceRef(role: string, ref: MergeSourceRef): Promise<DatasetSourceRef> {
+  const source = await getDataSource(ref.dataSourceId);
   if (!source) {
     const side = role === "a" ? "A" : role === "b" ? "B" : role;
     throw new DatasetError(400, `Source ${side} data source does not exist.`, "source_not_found");
@@ -831,15 +831,12 @@ export async function importMergedDataset(input: {
   payload: unknown;
   /** Quality from the merge run. The HTTP import does not send this. */
   quality?: MergeQuality;
-  /** Omit this to hide a source that has no owner. */
-  access?: DataSourceAccess;
 }): Promise<DatasetImportSummary> {
   const parsed = parseMergedDatasetInput(input.payload);
-  const access = input.access ?? { workspaceId: input.workspaceId, includeUnowned: false };
   const sources = parsed.spec
     ? isMergePlan(parsed.spec)
-      ? await Promise.all(parsed.spec.sources.map((source) => sourceRef(access, source.alias, source)))
-      : [await sourceRef(access, "a", parsed.spec.sourceA), await sourceRef(access, "b", parsed.spec.sourceB)]
+      ? await Promise.all(parsed.spec.sources.map((source) => sourceRef(source.alias, source)))
+      : [await sourceRef("a", parsed.spec.sourceA), await sourceRef("b", parsed.spec.sourceB)]
     : [];
   await assertUserExists(input.createdBy);
   const id = randomId();
