@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- ADR 0030 and `docs/refresh/agent-refresh-design.md` record the agent refresh architecture, storage, jobs, tools, and later phases. `docs/agents/data-manager-prompt.md` is the version 1 Data Manager prompt.
 - `docs/refresh/agent-refresh-audit.md` records the current connections, datasets, MCP tools, auth, jobs, and storage. Later refresh phases can reuse those modules.
 - The Datasets page can build a dataset from connected sources. You pick each source, then join or union. The page shows a preview, the quality panel, and the fan-out guard. Save uses the dataset import. See [ADR 0029](docs/adr/0029-dataset-builder.md).
 - A join key can use `keyNormalize`. `trim` removes space at the ends. `lower` compares lower case. Dash applies trim, then lower. The memory engine and the DuckDB engine use the same key text.
