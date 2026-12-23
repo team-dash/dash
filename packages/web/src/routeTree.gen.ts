@@ -61,7 +61,6 @@ import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members.$id'
 import { Route as ApiOauthAuthorizeRouteImport } from './routes/api/oauth.authorize'
-import { Route as ApiRefreshJobsIdRouteImport } from './routes/api/refresh-jobs.$id'
 import { Route as ApiTokensIndexRouteImport } from './routes/api/tokens.index'
 import { Route as ApiTokensIdRouteImport } from './routes/api/tokens.$id'
 import { Route as ApiUsersMeRouteImport } from './routes/api/users/me'
@@ -72,15 +71,11 @@ import { Route as ApiDataSourcesIdConnectRouteImport } from './routes/api/data-s
 import { Route as ApiDataSourcesIdQueryRouteImport } from './routes/api/data-sources.$id.query'
 import { Route as ApiDataSourcesIdSchemaRouteImport } from './routes/api/data-sources.$id.schema'
 import { Route as ApiDatasetsIdExportRouteImport } from './routes/api/datasets.$id.export'
-import { Route as ApiDatasetsIdRefreshRouteImport } from './routes/api/datasets.$id.refresh'
 import { Route as ApiDatasetsIdRowsRouteImport } from './routes/api/datasets.$id.rows'
-import { Route as ApiRefreshJobsIdCancelRouteImport } from './routes/api/refresh-jobs.$id.cancel'
 import { Route as ApiWorkspacesIdExportPreferenceRouteImport } from './routes/api/workspaces.$id.export-preference'
 import { Route as ApiWorkspacesIdMembersRouteImport } from './routes/api/workspaces.$id.members'
 import { Route as ApiApiUsersIdTokensIndexRouteImport } from './routes/api/api-users.$id.tokens.index'
 import { Route as ApiApiUsersIdTokensTokenIdRouteImport } from './routes/api/api-users.$id.tokens.$tokenId'
-import { Route as ApiDatasetsIdRefreshApproveRouteImport } from './routes/api/datasets.$id.refresh.approve'
-import { Route as ApiDatasetsIdRefreshCancelRouteImport } from './routes/api/datasets.$id.refresh.cancel'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -345,11 +340,6 @@ const ApiOauthAuthorizeRoute = ApiOauthAuthorizeRouteImport.update({
   path: '/api/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiRefreshJobsIdRoute = ApiRefreshJobsIdRouteImport.update({
-  id: '/api/refresh-jobs/$id',
-  path: '/api/refresh-jobs/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiTokensIndexRoute = ApiTokensIndexRouteImport.update({
   id: '/api/tokens/',
   path: '/api/tokens/',
@@ -400,20 +390,10 @@ const ApiDatasetsIdExportRoute = ApiDatasetsIdExportRouteImport.update({
   path: '/export',
   getParentRoute: () => ApiDatasetsIdRoute,
 } as any)
-const ApiDatasetsIdRefreshRoute = ApiDatasetsIdRefreshRouteImport.update({
-  id: '/refresh',
-  path: '/refresh',
-  getParentRoute: () => ApiDatasetsIdRoute,
-} as any)
 const ApiDatasetsIdRowsRoute = ApiDatasetsIdRowsRouteImport.update({
   id: '/rows',
   path: '/rows',
   getParentRoute: () => ApiDatasetsIdRoute,
-} as any)
-const ApiRefreshJobsIdCancelRoute = ApiRefreshJobsIdCancelRouteImport.update({
-  id: '/cancel',
-  path: '/cancel',
-  getParentRoute: () => ApiRefreshJobsIdRoute,
 } as any)
 const ApiWorkspacesIdExportPreferenceRoute =
   ApiWorkspacesIdExportPreferenceRouteImport.update({
@@ -437,18 +417,6 @@ const ApiApiUsersIdTokensTokenIdRoute =
     id: '/tokens/$tokenId',
     path: '/tokens/$tokenId',
     getParentRoute: () => ApiApiUsersIdRoute,
-  } as any)
-const ApiDatasetsIdRefreshApproveRoute =
-  ApiDatasetsIdRefreshApproveRouteImport.update({
-    id: '/approve',
-    path: '/approve',
-    getParentRoute: () => ApiDatasetsIdRefreshRoute,
-  } as any)
-const ApiDatasetsIdRefreshCancelRoute =
-  ApiDatasetsIdRefreshCancelRouteImport.update({
-    id: '/cancel',
-    path: '/cancel',
-    getParentRoute: () => ApiDatasetsIdRefreshRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -496,7 +464,6 @@ export interface FileRoutesByFullPath {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
-  '/api/refresh-jobs/$id': typeof ApiRefreshJobsIdRouteWithChildren
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
@@ -514,14 +481,10 @@ export interface FileRoutesByFullPath {
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
   '/api/datasets/$id/export': typeof ApiDatasetsIdExportRoute
-  '/api/datasets/$id/refresh': typeof ApiDatasetsIdRefreshRouteWithChildren
   '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
-  '/api/refresh-jobs/$id/cancel': typeof ApiRefreshJobsIdCancelRoute
   '/api/workspaces/$id/export-preference': typeof ApiWorkspacesIdExportPreferenceRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
-  '/api/datasets/$id/refresh/approve': typeof ApiDatasetsIdRefreshApproveRoute
-  '/api/datasets/$id/refresh/cancel': typeof ApiDatasetsIdRefreshCancelRoute
   '/api/api-users/$id/tokens/': typeof ApiApiUsersIdTokensIndexRoute
 }
 export interface FileRoutesByTo {
@@ -569,7 +532,6 @@ export interface FileRoutesByTo {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
-  '/api/refresh-jobs/$id': typeof ApiRefreshJobsIdRouteWithChildren
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
@@ -587,14 +549,10 @@ export interface FileRoutesByTo {
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
   '/api/datasets/$id/export': typeof ApiDatasetsIdExportRoute
-  '/api/datasets/$id/refresh': typeof ApiDatasetsIdRefreshRouteWithChildren
   '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
-  '/api/refresh-jobs/$id/cancel': typeof ApiRefreshJobsIdCancelRoute
   '/api/workspaces/$id/export-preference': typeof ApiWorkspacesIdExportPreferenceRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
-  '/api/datasets/$id/refresh/approve': typeof ApiDatasetsIdRefreshApproveRoute
-  '/api/datasets/$id/refresh/cancel': typeof ApiDatasetsIdRefreshCancelRoute
   '/api/api-users/$id/tokens': typeof ApiApiUsersIdTokensIndexRoute
 }
 export interface FileRoutesById {
@@ -644,7 +602,6 @@ export interface FileRoutesById {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
-  '/api/refresh-jobs/$id': typeof ApiRefreshJobsIdRouteWithChildren
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
@@ -662,14 +619,10 @@ export interface FileRoutesById {
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
   '/api/datasets/$id/export': typeof ApiDatasetsIdExportRoute
-  '/api/datasets/$id/refresh': typeof ApiDatasetsIdRefreshRouteWithChildren
   '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
-  '/api/refresh-jobs/$id/cancel': typeof ApiRefreshJobsIdCancelRoute
   '/api/workspaces/$id/export-preference': typeof ApiWorkspacesIdExportPreferenceRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
-  '/api/datasets/$id/refresh/approve': typeof ApiDatasetsIdRefreshApproveRoute
-  '/api/datasets/$id/refresh/cancel': typeof ApiDatasetsIdRefreshCancelRoute
   '/api/api-users/$id/tokens/': typeof ApiApiUsersIdTokensIndexRoute
 }
 export interface FileRouteTypes {
@@ -719,7 +672,6 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
-    | '/api/refresh-jobs/$id'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
@@ -737,14 +689,10 @@ export interface FileRouteTypes {
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
     | '/api/datasets/$id/export'
-    | '/api/datasets/$id/refresh'
     | '/api/datasets/$id/rows'
-    | '/api/refresh-jobs/$id/cancel'
     | '/api/workspaces/$id/export-preference'
     | '/api/workspaces/$id/members'
     | '/api/api-users/$id/tokens/$tokenId'
-    | '/api/datasets/$id/refresh/approve'
-    | '/api/datasets/$id/refresh/cancel'
     | '/api/api-users/$id/tokens/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -792,7 +740,6 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
-    | '/api/refresh-jobs/$id'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
@@ -810,14 +757,10 @@ export interface FileRouteTypes {
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
     | '/api/datasets/$id/export'
-    | '/api/datasets/$id/refresh'
     | '/api/datasets/$id/rows'
-    | '/api/refresh-jobs/$id/cancel'
     | '/api/workspaces/$id/export-preference'
     | '/api/workspaces/$id/members'
     | '/api/api-users/$id/tokens/$tokenId'
-    | '/api/datasets/$id/refresh/approve'
-    | '/api/datasets/$id/refresh/cancel'
     | '/api/api-users/$id/tokens'
   id:
     | '__root__'
@@ -866,7 +809,6 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
-    | '/api/refresh-jobs/$id'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
@@ -884,14 +826,10 @@ export interface FileRouteTypes {
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
     | '/api/datasets/$id/export'
-    | '/api/datasets/$id/refresh'
     | '/api/datasets/$id/rows'
-    | '/api/refresh-jobs/$id/cancel'
     | '/api/workspaces/$id/export-preference'
     | '/api/workspaces/$id/members'
     | '/api/api-users/$id/tokens/$tokenId'
-    | '/api/datasets/$id/refresh/approve'
-    | '/api/datasets/$id/refresh/cancel'
     | '/api/api-users/$id/tokens/'
   fileRoutesById: FileRoutesById
 }
@@ -929,7 +867,6 @@ export interface RootRouteChildren {
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
-  ApiRefreshJobsIdRoute: typeof ApiRefreshJobsIdRouteWithChildren
   ApiTokensIdRoute: typeof ApiTokensIdRoute
   ApiUsersMeRoute: typeof ApiUsersMeRoute
   ApiWorkspacesIdRoute: typeof ApiWorkspacesIdRouteWithChildren
@@ -1309,13 +1246,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/refresh-jobs/$id': {
-      id: '/api/refresh-jobs/$id'
-      path: '/api/refresh-jobs/$id'
-      fullPath: '/api/refresh-jobs/$id'
-      preLoaderRoute: typeof ApiRefreshJobsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/tokens/': {
       id: '/api/tokens/'
       path: '/api/tokens'
@@ -1386,26 +1316,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDatasetsIdExportRouteImport
       parentRoute: typeof ApiDatasetsIdRoute
     }
-    '/api/datasets/$id/refresh': {
-      id: '/api/datasets/$id/refresh'
-      path: '/refresh'
-      fullPath: '/api/datasets/$id/refresh'
-      preLoaderRoute: typeof ApiDatasetsIdRefreshRouteImport
-      parentRoute: typeof ApiDatasetsIdRoute
-    }
     '/api/datasets/$id/rows': {
       id: '/api/datasets/$id/rows'
       path: '/rows'
       fullPath: '/api/datasets/$id/rows'
       preLoaderRoute: typeof ApiDatasetsIdRowsRouteImport
       parentRoute: typeof ApiDatasetsIdRoute
-    }
-    '/api/refresh-jobs/$id/cancel': {
-      id: '/api/refresh-jobs/$id/cancel'
-      path: '/cancel'
-      fullPath: '/api/refresh-jobs/$id/cancel'
-      preLoaderRoute: typeof ApiRefreshJobsIdCancelRouteImport
-      parentRoute: typeof ApiRefreshJobsIdRoute
     }
     '/api/workspaces/$id/export-preference': {
       id: '/api/workspaces/$id/export-preference'
@@ -1434,20 +1350,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/api-users/$id/tokens/$tokenId'
       preLoaderRoute: typeof ApiApiUsersIdTokensTokenIdRouteImport
       parentRoute: typeof ApiApiUsersIdRoute
-    }
-    '/api/datasets/$id/refresh/approve': {
-      id: '/api/datasets/$id/refresh/approve'
-      path: '/approve'
-      fullPath: '/api/datasets/$id/refresh/approve'
-      preLoaderRoute: typeof ApiDatasetsIdRefreshApproveRouteImport
-      parentRoute: typeof ApiDatasetsIdRefreshRoute
-    }
-    '/api/datasets/$id/refresh/cancel': {
-      id: '/api/datasets/$id/refresh/cancel'
-      path: '/cancel'
-      fullPath: '/api/datasets/$id/refresh/cancel'
-      preLoaderRoute: typeof ApiDatasetsIdRefreshCancelRouteImport
-      parentRoute: typeof ApiDatasetsIdRefreshRoute
     }
   }
 }
@@ -1540,45 +1442,19 @@ const ApiDataSourcesIdRouteChildren: ApiDataSourcesIdRouteChildren = {
 const ApiDataSourcesIdRouteWithChildren =
   ApiDataSourcesIdRoute._addFileChildren(ApiDataSourcesIdRouteChildren)
 
-interface ApiDatasetsIdRefreshRouteChildren {
-  ApiDatasetsIdRefreshApproveRoute: typeof ApiDatasetsIdRefreshApproveRoute
-  ApiDatasetsIdRefreshCancelRoute: typeof ApiDatasetsIdRefreshCancelRoute
-}
-
-const ApiDatasetsIdRefreshRouteChildren: ApiDatasetsIdRefreshRouteChildren = {
-  ApiDatasetsIdRefreshApproveRoute: ApiDatasetsIdRefreshApproveRoute,
-  ApiDatasetsIdRefreshCancelRoute: ApiDatasetsIdRefreshCancelRoute,
-}
-
-const ApiDatasetsIdRefreshRouteWithChildren =
-  ApiDatasetsIdRefreshRoute._addFileChildren(ApiDatasetsIdRefreshRouteChildren)
-
 interface ApiDatasetsIdRouteChildren {
   ApiDatasetsIdExportRoute: typeof ApiDatasetsIdExportRoute
-  ApiDatasetsIdRefreshRoute: typeof ApiDatasetsIdRefreshRouteWithChildren
   ApiDatasetsIdRowsRoute: typeof ApiDatasetsIdRowsRoute
 }
 
 const ApiDatasetsIdRouteChildren: ApiDatasetsIdRouteChildren = {
   ApiDatasetsIdExportRoute: ApiDatasetsIdExportRoute,
-  ApiDatasetsIdRefreshRoute: ApiDatasetsIdRefreshRouteWithChildren,
   ApiDatasetsIdRowsRoute: ApiDatasetsIdRowsRoute,
 }
 
 const ApiDatasetsIdRouteWithChildren = ApiDatasetsIdRoute._addFileChildren(
   ApiDatasetsIdRouteChildren,
 )
-
-interface ApiRefreshJobsIdRouteChildren {
-  ApiRefreshJobsIdCancelRoute: typeof ApiRefreshJobsIdCancelRoute
-}
-
-const ApiRefreshJobsIdRouteChildren: ApiRefreshJobsIdRouteChildren = {
-  ApiRefreshJobsIdCancelRoute: ApiRefreshJobsIdCancelRoute,
-}
-
-const ApiRefreshJobsIdRouteWithChildren =
-  ApiRefreshJobsIdRoute._addFileChildren(ApiRefreshJobsIdRouteChildren)
 
 interface ApiWorkspacesIdRouteChildren {
   ApiWorkspacesIdExportPreferenceRoute: typeof ApiWorkspacesIdExportPreferenceRoute
@@ -1630,7 +1506,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
-  ApiRefreshJobsIdRoute: ApiRefreshJobsIdRouteWithChildren,
   ApiTokensIdRoute: ApiTokensIdRoute,
   ApiUsersMeRoute: ApiUsersMeRoute,
   ApiWorkspacesIdRoute: ApiWorkspacesIdRouteWithChildren,

@@ -4,7 +4,6 @@ import type {
   DatasetSourceRef,
   DatasetVisibility,
   ExportPreference,
-  MergeFanOutGuard,
   MergeQuality,
   MergePlan,
   MergeSpec,
@@ -169,35 +168,6 @@ export interface DatasetDoc {
   createdAt: string;
   /** Who can see the dataset. An older document has no value. Dash reads that as `workspace`. */
   visibility?: DatasetVisibility;
-  /** Audience revision. A visibility change raises it. An older document has no value. Dash reads that as 1. */
-  audienceRevision?: number;
-  /** Refresh recipe and approval. An older document has no value. Dash treats that as static. */
-  refresh?: DatasetRefreshDoc;
-}
-
-/** One source configuration revision that a recipe recorded. */
-export interface DatasetRefreshSourceRevision {
-  dataSourceId: string;
-  revision: string;
-}
-
-/** Server-validated refresh recipe. Dash records this on a builder or MCP save. */
-export interface DatasetRefreshDoc {
-  mode: "approved" | "static";
-  recipe: MergeSpec | MergePlan | null;
-  schema: MergedColumn[];
-  guardPolicy: MergeFanOutGuard | null;
-  sourceRevisions: DatasetRefreshSourceRevision[];
-  ownerWorkspaceId: string;
-  approvingUserId: string | null;
-  /** Token record id. Dash never stores the access token. */
-  approvingTokenId: string | null;
-  audienceRevision: number;
-  approvedAt: string | null;
-  pause: null | "static" | "source_change" | "audience_change" | "sensitive" | "grant";
-  /** True only when a person marked the dataset. Dash does not seed this flag. */
-  sensitive: boolean;
-  publicationActive: boolean;
 }
 
 /** One group of rows for a dataset. `index` is the group number from zero. */
@@ -242,8 +212,6 @@ async function ensureIndexes(db: Db): Promise<void> {
       { datasetId: 1, index: 1 },
       { unique: true, name: "dataset_row_chunks" },
     ),
-    db.collection("refresh_jobs").createIndex({ datasetId: 1, createdAt: -1 }, { name: "refresh_jobs_dataset" }),
-    db.collection("refresh_jobs").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "refresh_jobs_workspace" }),
     db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
     db.collection("sessions").createIndex(
       { tokenHash: 1 },
@@ -491,21 +459,6 @@ export interface RefreshControlDoc {
 
 export async function refreshControls(): Promise<Collection<RefreshControlDoc>> {
   return (await getDb()).collection<RefreshControlDoc>("refresh_control");
-}
-
-/** One refresh attempt. This change does not start an attempt. */
-export interface RefreshJobDoc {
-  _id: string;
-  datasetId: string;
-  workspaceId: string;
-  createdBy: string;
-  status: "queued" | "running" | "cancelled" | "blocked";
-  createdAt: string;
-  updatedAt: string;
-}
-
-export async function refreshJobs(): Promise<Collection<RefreshJobDoc>> {
-  return (await getDb()).collection<RefreshJobDoc>("refresh_jobs");
 }
 
 export interface WorkspaceDoc {

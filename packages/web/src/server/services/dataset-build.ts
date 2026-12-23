@@ -151,7 +151,6 @@ export async function saveBuiltDataset(input: {
   spec: unknown;
   acknowledgeGuard?: boolean;
   overwrite?: boolean;
-  tokenId?: string | null;
 }): Promise<DatasetImportSummary> {
   if (!input.viewer.canEdit) throw new DatasetError(403, "You cannot save a dataset.", "forbidden");
   const name = input.name.trim().slice(0, 80);
@@ -176,8 +175,6 @@ export async function saveBuiltDataset(input: {
     createdBy: input.viewer.userId,
     origin: input.origin,
     quality: result.quality,
-    access: input.access,
-    approval: { userId: input.viewer.userId, tokenId: input.tokenId ?? null },
     payload: {
       name,
       schema: result.schema,
