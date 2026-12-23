@@ -6,7 +6,6 @@ All notable changes to Dash are documented here.
 
 ### Added
 
-- Refresh stays off until a deployment operator turns a switch on. The flag `DASH_REFRESH_DISABLED` turns refresh off when it is missing or when the read fails. The flag also turns refresh off unless the value is `0` or `false`. A missing or bad `refresh_control` document blocks new work. See [ADR 0030](docs/adr/0030-refresh-controls.md).
 - The Datasets page can build a dataset from connected sources. You pick each source, then join or union. The page shows a preview, the quality panel, and the fan-out guard. Save uses the dataset import. See [ADR 0029](docs/adr/0029-dataset-builder.md).
 - A join key can use `keyNormalize`. `trim` removes space at the ends. `lower` compares lower case. Dash applies trim, then lower. The memory engine and the DuckDB engine use the same key text.
 - `suggest_join_keys` ranks join keys from the schema and a sample. The score uses the column names, the type families, and the sampled values. The result is JSON. An error has a stable `code` and a `message`. The reference is [Merge tools for agents](docs/agents/merge-tools.md).
