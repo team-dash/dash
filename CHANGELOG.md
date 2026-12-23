@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- `docs/refresh/agent-refresh-audit.md` records the current connections, datasets, MCP tools, auth, jobs, and storage. Later refresh phases can reuse those modules.
 - The Datasets page can build a dataset from connected sources. You pick each source, then join or union. The page shows a preview, the quality panel, and the fan-out guard. Save uses the dataset import. See [ADR 0029](docs/adr/0029-dataset-builder.md).
 - A join key can use `keyNormalize`. `trim` removes space at the ends. `lower` compares lower case. Dash applies trim, then lower. The memory engine and the DuckDB engine use the same key text.
 - `suggest_join_keys` ranks join keys from the schema and a sample. The score uses the column names, the type families, and the sampled values. The result is JSON. An error has a stable `code` and a `message`. The reference is [Merge tools for agents](docs/agents/merge-tools.md).
