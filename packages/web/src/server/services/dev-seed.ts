@@ -7,7 +7,7 @@ import { dashboards, getDb, workspaces } from "../db.ts";
 import { getEnv } from "../env.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 import { createDashboard, deleteDashboard } from "./dashboards.ts";
-import { getDataSourceConfig, listDataSources, type DataSourceAccess } from "./data-sources.ts";
+import { getDataSourceConfig, listDataSources } from "./data-sources.ts";
 import { createWorkspace } from "./workspaces.ts";
 
 /**
@@ -233,14 +233,14 @@ export function isAppDatabase(config: MongoConnectionConfig): boolean {
   return hostsOf(target.uri).some((host) => app.has(host));
 }
 
-async function planSources(access: DataSourceAccess): Promise<{ sources: PlanSource[]; configs: Map<string, ConnectionConfig> }> {
-  const records = await listDataSources(access);
+async function planSources(): Promise<{ sources: PlanSource[]; configs: Map<string, ConnectionConfig> }> {
+  const records = await listDataSources();
   const configs = new Map<string, ConnectionConfig>();
   const sources: PlanSource[] = [];
   for (const record of records) {
     let config: ConnectionConfig | undefined;
     try {
-      config = await getDataSourceConfig(access, record.id);
+      config = await getDataSourceConfig(record.id);
     } catch {
       // A config saved with another DASH_SECRET cannot be read.
       sources.push({ id: record.id, name: record.name, kind: record.kind, createdAt: record.createdAt, updatedAt: record.updatedAt, refusal: "Dash cannot read the saved connection settings." });
@@ -279,22 +279,22 @@ function assertSeedTarget(seed: SeedModule, sources: PlanSource[], sourceId: str
   }
 }
 
-export async function getDevSeedPlan(access: DataSourceAccess, size: SeedSize, sourceId?: string): Promise<SeedPlan> {
+export async function getDevSeedPlan(size: SeedSize, sourceId?: string): Promise<SeedPlan> {
   const seed = await loadSeed();
-  const { sources } = await planSources(access);
+  const { sources } = await planSources();
   const selected = cleanSourceId(sourceId);
   assertSeedTarget(seed, sources, selected);
   return seed.planSeed(sources, size, selected);
 }
 
 /** The sample data a fresh start erases for the chosen target. */
-export async function getDevSeedErasePreview(access: DataSourceAccess, sourceId?: string): Promise<DevSeedErasePreview> {
+export async function getDevSeedErasePreview(sourceId?: string): Promise<DevSeedErasePreview> {
   const selected = cleanSourceId(sourceId);
   const doc = await readDoc();
   let selectedTarget: string | null = null;
   if (selected) {
     const seed = await loadSeed();
-    const { configs } = await planSources(access);
+    const { configs } = await planSources();
     const config = configs.get(selected);
     selectedTarget = config ? seed.seedTarget(config) : null;
   }
@@ -568,10 +568,10 @@ function launch(runId: string, task: (signal: AbortSignal, update: Update) => Pr
  * Starts a seed run. `planId` must match the plan that the admin confirmed,
  * so a changed source list cannot receive data that nobody reviewed.
  */
-export async function startDevSeed(access: DataSourceAccess, user: PublicUser, planId: string, size: SeedSize, sourceId?: string): Promise<DevSeedState> {
+export async function startDevSeed(user: PublicUser, planId: string, size: SeedSize, sourceId?: string): Promise<DevSeedState> {
   if (isServerClosing()) throw new ServerClosingError();
   const seed = await loadSeed();
-  const { sources, configs } = await planSources(access);
+  const { sources, configs } = await planSources();
   const selected = cleanSourceId(sourceId);
   assertSeedTarget(seed, sources, selected);
   const plan = seed.planSeed(sources, size, selected);
@@ -886,19 +886,18 @@ interface RemovalRun {
   update: Update;
   /** Keep the ownership marker when user tables remain, so the seed can write. */
   retainOwnership: boolean;
-  access: DataSourceAccess;
 }
 
 /** Drops the owned targets in scope. It saves the ownership record before it edits dashboards. */
 async function executeRemoval(input: RemovalRun): Promise<{ owned: OwnedTarget[]; failed: OwnedTarget[] }> {
-  const { user, seed, scope, selected, claimed, signal, update, retainOwnership, access } = input;
+  const { user, seed, scope, selected, claimed, signal, update, retainOwnership } = input;
   const failed: OwnedTarget[] = [];
   const removed: OwnedTarget[] = [];
   for (const [index, item] of scope.entries()) {
     await update({ [`steps.${index}.status`]: "running" });
     if (signal.aborted) throw signal.reason;
     // Read the sources again for each step, so an edit during the run is seen.
-    const { configs } = await planSources(access);
+    const { configs } = await planSources();
     // Act only on the target that received the data. The source that
     // seeded it comes first. Another source with the same target also
     // works, for example a source that someone deleted and added again.
@@ -954,13 +953,13 @@ async function executeRemoval(input: RemovalRun): Promise<{ owned: OwnedTarget[]
  * With no source id, it drops every seeded source and the seeded dashboards.
  * With a source id, it drops only the rows that source owns.
  */
-export async function startDevSeedRemoval(access: DataSourceAccess, user: PublicUser, sourceId?: string): Promise<DevSeedState> {
+export async function startDevSeedRemoval(user: PublicUser, sourceId?: string): Promise<DevSeedState> {
   if (isServerClosing()) throw new ServerClosingError();
   const selected = cleanSourceId(sourceId);
   const seed = await loadSeed();
   const current = await readDoc();
   if (selected) {
-    const { sources } = await planSources(access);
+    const { sources } = await planSources();
     if (!current.owned.some((item) => item.sourceId === selected)) {
       assertSeedTarget(seed, sources, selected);
     }
@@ -971,7 +970,7 @@ export async function startDevSeedRemoval(access: DataSourceAccess, user: Public
   if (!claimed?.runId) throw new DevSeedError(409, "busy", "A seed run is already in progress.");
 
   launch(claimed.runId, async (signal, update) => {
-    const result = await executeRemoval({ user, seed, scope, selected, claimed, signal, update, retainOwnership: false, access });
+    const result = await executeRemoval({ user, seed, scope, selected, claimed, signal, update, retainOwnership: false });
     await update({
       status: result.failed.length ? "failed" : "succeeded",
       error: result.failed.length ? "Some targets could not be removed." : null,
@@ -986,10 +985,10 @@ export async function startDevSeedRemoval(access: DataSourceAccess, user: Public
  * Erases the recorded sample data for the chosen target, then seeds that target.
  * One job holds the lock for both phases. A second start waits until this job ends.
  */
-export async function startDevSeedFresh(access: DataSourceAccess, user: PublicUser, planId: string, size: SeedSize, sourceId?: string): Promise<DevSeedState> {
+export async function startDevSeedFresh(user: PublicUser, planId: string, size: SeedSize, sourceId?: string): Promise<DevSeedState> {
   if (isServerClosing()) throw new ServerClosingError();
   const seed = await loadSeed();
-  const { sources, configs } = await planSources(access);
+  const { sources, configs } = await planSources();
   const selected = cleanSourceId(sourceId);
   assertSeedTarget(seed, sources, selected);
   const plan = seed.planSeed(sources, size, selected);
@@ -1008,7 +1007,7 @@ export async function startDevSeedFresh(access: DataSourceAccess, user: PublicUs
   const runId = claimed.runId;
 
   launch(runId, async (signal, update) => {
-    const erased = await executeRemoval({ user, seed, scope, selected, claimed, signal, update, retainOwnership: true, access });
+    const erased = await executeRemoval({ user, seed, scope, selected, claimed, signal, update, retainOwnership: true });
     if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Seed run stopped");
     if (erased.failed.length > 0) {
       await update({

@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUser } from "../auth.ts";
+import { dataSources } from "../db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import {
   createDataSource,
   deleteDataSource,
+  getDataSource,
   getDataSourceConfig,
   listDataSources,
 } from "./data-sources.ts";
@@ -35,11 +37,49 @@ describe("data source records", () => {
       createdBy: admin.id,
     });
     expect(created.name).toBe("Finance warehouse");
-    const access = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-    expect((await listDataSources(access)).map((source) => source.id)).toContain(created.id);
-    expect(await deleteDataSource(access, created.id)).toBe(true);
-    expect(await listDataSources(access)).toEqual([]);
-    expect(await deleteDataSource(access, created.id)).toBe(false);
+    expect((await listDataSources()).map((source) => source.id)).toContain(created.id);
+    expect(await deleteDataSource(created.id)).toBe(true);
+    expect(await listDataSources()).toEqual([]);
+    expect(await deleteDataSource(created.id)).toBe(false);
+  });
+
+  it("reads a stored source that also has a workspace id", async () => {
+    const admin = await createUser({
+      email: "workspace-id-admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const created = await createDataSource({
+      name: "Finance warehouse",
+      description: "Quarterly metrics",
+      config: { kind: "postgres", host: "127.0.0.1", database: "finance", user: "analyst" },
+      createdBy: admin.id,
+    });
+    await (await dataSources()).updateOne(
+      { _id: created.id },
+      { $set: { workspaceId: `personal:${admin.id}` } },
+    );
+    const listed = (await listDataSources()).find((source) => source.id === created.id);
+    const loaded = await getDataSource(created.id);
+    expect(listed).toMatchObject({
+      id: created.id,
+      name: "Finance warehouse",
+      createdBy: admin.id,
+    });
+    expect(loaded).toMatchObject({
+      id: created.id,
+      name: "Finance warehouse",
+      createdBy: admin.id,
+    });
+    expect(listed).not.toHaveProperty("workspaceId");
+    expect(loaded).not.toHaveProperty("workspaceId");
+    expect(await getDataSourceConfig(created.id)).toMatchObject({
+      kind: "postgres",
+      host: "127.0.0.1",
+      database: "finance",
+      user: "analyst",
+    });
   });
 
   it("summarizes a Snowflake source without exposing the password", async () => {
@@ -204,12 +244,11 @@ describe("data source records", () => {
       customCa: true,
       acceptSelfSigned: true,
     });
-    const access = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-    const listed = JSON.stringify(await listDataSources(access));
+    const listed = JSON.stringify(await listDataSources());
     expect(listed).not.toContain(marker);
     expect(listed).not.toContain("BEGIN CERTIFICATE");
     expect(listed).not.toContain("super-secret");
-    const stored = await getDataSourceConfig(access, created.id);
+    const stored = await getDataSourceConfig(created.id);
     expect(stored).toMatchObject({ sslCa, sslAcceptSelfSigned: true, password: "super-secret" });
   });
 
@@ -694,14 +733,13 @@ describe("data source records", () => {
       createdBy: admin.id,
     });
     expect(created.summary).toMatchObject({ wallet: true, ssl: true, port: 1522 });
-    const access = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
-    const listed = JSON.stringify(await listDataSources(access));
+    const listed = JSON.stringify(await listDataSources());
     expect(listed).not.toContain("bm90LWEtcmVhbC13YWxsZXQ=");
     expect(listed).not.toContain("wallet-pass-marker");
     expect(listed).not.toContain("super-secret");
     expect(listed).not.toContain("BEGIN CERTIFICATE");
     expect(listed).not.toContain("PRIVATE KEY");
-    const stored = await getDataSourceConfig(access, created.id);
+    const stored = await getDataSourceConfig(created.id);
     expect(stored).toMatchObject({ walletPem, walletPassword: "wallet-pass-marker" });
   });
 

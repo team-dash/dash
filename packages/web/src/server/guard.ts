@@ -1,7 +1,6 @@
 import type { ApiTokenScope } from "@dash/core";
 import { resolveAuth } from "./auth.ts";
 import { ensureSeeded } from "./seed.ts";
-import { rejectCrossSiteMutation } from "./csrf.ts";
 import { error, hasScope, isAdmin, type AuthContext, type WorkspaceAuthContext } from "./http.ts";
 import { ensurePersonalWorkspace, getWorkspace, WorkspaceError } from "./services/workspaces.ts";
 
@@ -68,23 +67,6 @@ export async function requireSession(
 
 export function isResponse(value: AuthContext | Response): value is Response {
   return value instanceof Response;
-}
-
-/**
- * Recurring grants, webhook credentials, sharing, and restore need a browser session.
- * An API token cannot do these actions. A cross-site browser call also fails.
- * The repo does not define a re-auth freshness window. This check uses the current session.
- */
-export async function requireProtectedBrowserSession(
-  request: Request,
-  scope: ApiTokenScope,
-  purpose: string,
-): Promise<AuthContext | Response> {
-  const auth = await requireSession(request, scope, purpose);
-  if (isResponse(auth)) return auth;
-  const csrf = rejectCrossSiteMutation(request, auth);
-  if (csrf) return csrf;
-  return auth;
 }
 
 export async function requireWorkspace(

@@ -17,10 +17,9 @@ import {
   listDashboards,
   appendDashboardWidget,
 } from "./services/dashboards.ts";
-import { dataSourceAccess, getDataSource, listDataSources } from "./services/data-sources.ts";
+import { listDataSources } from "./services/data-sources.ts";
 import { queryDataSource, schemaForDataSource } from "./services/query.ts";
 import { registerMergeTools } from "../merge/register-tools.ts";
-import { registerRefreshTools } from "./refresh-tools.ts";
 
 /** Combined array elements and object members allowed in one tools/call payload. */
 const MAX_TOOL_INPUT_ELEMENTS = 10_000;
@@ -31,12 +30,6 @@ function textResult(value: unknown) {
 
 function errorResult(text: string) {
   return { content: [{ type: "text" as const, text }], isError: true };
-}
-
-const SOURCE_NOT_FOUND = { ok: false, code: "source_not_found", message: "Data source not found" };
-
-function sourceNotFound() {
-  return { content: [{ type: "text" as const, text: JSON.stringify(SOURCE_NOT_FOUND) }], isError: true as const };
 }
 
 /** Drop the undefined fields. MongoDB stores an undefined field as null. */
@@ -55,8 +48,6 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     dashboardUrl: dashboardUrl(origin, dashboard),
     widgets: dashboard.widgets.map((widget) => ({ ...widget, widgetUrl: widgetUrl(origin, dashboard, [widget.id]) })),
   });
-
-  const access = dataSourceAccess(auth);
 
   const server = new McpServer(
     {
@@ -77,7 +68,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
       content: [
         {
           type: "text",
-          text: JSON.stringify(await listDataSources(access), null, 2),
+          text: JSON.stringify(await listDataSources(), null, 2),
         },
       ],
     }),
@@ -92,8 +83,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
       }),
     },
     async ({ dataSourceId }) => {
-      if (!(await getDataSource(access, dataSourceId))) return sourceNotFound();
-      const schema = await schemaForDataSource(access, dataSourceId);
+      const schema = await schemaForDataSource(dataSourceId);
       return { content: [{ type: "text", text: JSON.stringify(schema, null, 2) }] };
     },
   );
@@ -149,8 +139,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         }),
     },
     async (input) => {
-      if (!(await getDataSource(access, input.dataSourceId))) return sourceNotFound();
-      const result = await queryDataSource(access, input.dataSourceId, {
+      const result = await queryDataSource(input.dataSourceId, {
         resource: input.resource ?? "cypher",
         statement: input.statement,
         parameters: input.parameters,
@@ -348,18 +337,6 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     workspaceId: auth.workspace.id,
     userId: auth.user.id,
     canManage: auth.workspace.canManage,
-    includeUnowned: access.includeUnowned,
-  });
-  registerRefreshTools(server, {
-    canWrite: auth.scopes.includes("write") && auth.workspace.role !== "viewer",
-    workspaceId: auth.workspace.id,
-    userId: auth.user.id,
-    canManage: auth.workspace.canManage,
-    role: auth.workspace.role,
-    scopes: auth.scopes,
-    via: auth.via,
-    tokenId: auth.tokenId,
-    access,
   });
   registerDashboardApps(server, auth, origin);
   return server;
@@ -380,14 +357,11 @@ export const mcpHandler = createMcpHandler(
     const user = toPublicUser(row);
     const workspaceId = authInfo.extra?.workspaceId;
     const workspace = await getWorkspace(user, typeof workspaceId === "string" ? workspaceId : await ensurePersonalWorkspace(user.id));
-    const via = authInfo.extra?.via === "session" ? "session" : "token";
-    const tokenId = typeof authInfo.extra?.tokenId === "string" ? authInfo.extra.tokenId : undefined;
     const auth: WorkspaceAuthContext = {
       workspace,
       user,
       scopes: (authInfo.scopes ?? ["read", "mcp"]) as ApiTokenScope[],
-      via,
-      tokenId,
+      via: "token",
     };
     return buildServer(auth, publicOrigin(requestInfo));
   },

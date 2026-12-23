@@ -1,9 +1,9 @@
 import { MAX_CYPHER_STATEMENT_LENGTH } from "@dash/adapter-neo4j";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { isResponse, requireWorkspace } from "~/server/guard";
+import { isResponse, requireUser } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
-import { dataSourceAccess, getDataSource } from "~/server/services/data-sources";
+import { getDataSource } from "~/server/services/data-sources";
 import { queryDataSource } from "~/server/services/query";
 
 const querySchema = z
@@ -46,12 +46,11 @@ export const Route = createFileRoute("/api/data-sources/$id/query")({
   server: {
     handlers: {
       POST: async ({ request, params }) => {
-        const auth = await requireWorkspace(request, "read");
+        const auth = await requireUser(request, "read");
         if (isResponse(auth)) {
           return auth;
         }
-        const access = dataSourceAccess(auth);
-        if (!(await getDataSource(access, params.id))) {
+        if (!(await getDataSource(params.id))) {
           return error(404, "Data source not found", "not_found");
         }
         const parsed = querySchema.safeParse(await readJson(request));
@@ -59,7 +58,7 @@ export const Route = createFileRoute("/api/data-sources/$id/query")({
           return error(400, "Invalid query payload", "invalid_body");
         }
         try {
-          const result = await queryDataSource(access, params.id, parsed.data);
+          const result = await queryDataSource(params.id, parsed.data);
           return json({ result });
         } catch (cause) {
           const message = cause instanceof Error ? cause.message : "Query failed";

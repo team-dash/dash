@@ -30,7 +30,6 @@ Each Dash instance serves one organization. Users need a personal workspace and 
 A workspace link does not grant access. The recipient must sign in with an account that has access to that workspace.
 
 Workspace privacy protects dashboards. It does not restrict the organization's data sources. A user can query those sources from their personal workspace.
-A later decision gives each data source one workspace. See [ADR 0031](0031-data-source-workspaces.md).
 
 The demo dashboard belongs to the demo admin's personal workspace. The demo data source remains available throughout the organization.
 Demo setup records completion in MongoDB. A retry can resume incomplete account, workspace, source, or dashboard setup after a failed request.

@@ -14,7 +14,7 @@ async function handle({ request }: { request: Request }) {
       token: bearerToken(request) ?? "session",
       clientId: auth.user.id,
       scopes: auth.scopes,
-      extra: { workspaceId: auth.workspace.id, tokenId: auth.tokenId, via: auth.via },
+      extra: { workspaceId: auth.workspace.id },
     },
   });
 }

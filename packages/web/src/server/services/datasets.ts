@@ -30,6 +30,7 @@ import {
   type MergeColumn,
   type MergeFilter,
   type MergeFanOutGuard,
+  isMergePlan,
   type MergeJoinKey,
   type MergeJoinStep,
   type MergeOutputColumn,
@@ -43,25 +44,14 @@ import {
   type MergeStep,
   type MergeUnionStep,
   type ValueCoercion,
-  isMergePlan,
 } from "@dash/core";
 import type { Filter } from "mongodb";
-import { assertUserExists, findUserById, isActiveAccount, toPublicUser } from "../auth.ts";
+import { assertUserExists } from "../auth.ts";
 import { randomId } from "../crypto.ts";
-import {
-  datasetRows,
-  datasets,
-  nowIso,
-  refreshJobs,
-  users,
-  type DatasetDoc,
-  type DatasetRefreshDoc,
-  type DatasetRefreshSourceRevision,
-} from "../db.ts";
+import { datasetRows, datasets, nowIso, users, type DatasetDoc } from "../db.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { datasetUrl } from "../../lib/dataset-links.ts";
-import { getDataSource, type DataSourceAccess } from "./data-sources.ts";
-import { getWorkspace, WorkspaceError } from "./workspaces.ts";
+import { getDataSource } from "./data-sources.ts";
 
 /** Rows in one stored group. A preview reads only the groups for its page. */
 export const DATASET_CHUNK_ROWS = 200;
@@ -696,91 +686,6 @@ async function findVisible(viewer: DatasetViewer, id: string): Promise<DatasetDo
   return (await datasets()).findOne({ $and: [{ _id: id }, visibleTo(viewer)] });
 }
 
-/** Recheck that the user and the selected workspace still grant access. */
-export async function recheckViewer(viewer: DatasetViewer): Promise<boolean> {
-  const user = await findUserById(viewer.userId);
-  if (!user || !isActiveAccount(user)) return false;
-  try {
-    await getWorkspace(toPublicUser(user), viewer.workspaceId);
-    return true;
-  } catch (cause) {
-    if (cause instanceof WorkspaceError) return false;
-    throw cause;
-  }
-}
-
-export function audienceRevisionOf(row: DatasetDoc): number {
-  return typeof row.audienceRevision === "number" && Number.isInteger(row.audienceRevision) && row.audienceRevision >= 1
-    ? row.audienceRevision
-    : 1;
-}
-
-function specSources(spec: MergeSpec | MergePlan | null): MergeSourceRef[] {
-  if (!spec) return [];
-  if (isMergePlan(spec)) return spec.sources.map((source) => ({ dataSourceId: source.dataSourceId, resource: source.resource }));
-  return [spec.sourceA, spec.sourceB];
-}
-
-function guardPolicyOf(spec: MergeSpec | MergePlan | null): MergeFanOutGuard | null {
-  if (!spec) return null;
-  if (!isMergePlan(spec)) return spec.guard ?? null;
-  for (const step of spec.steps) {
-    if (step.op === "join" && step.guard) return step.guard;
-  }
-  return null;
-}
-
-async function sourceRevisionsFor(
-  access: DataSourceAccess,
-  spec: MergeSpec | MergePlan | null,
-): Promise<DatasetRefreshSourceRevision[]> {
-  const revisions: DatasetRefreshSourceRevision[] = [];
-  const seen = new Set<string>();
-  for (const ref of specSources(spec)) {
-    if (seen.has(ref.dataSourceId)) continue;
-    seen.add(ref.dataSourceId);
-    const source = await getDataSource(access, ref.dataSourceId);
-    if (!source) {
-      throw new DatasetError(400, `Source data source does not exist.`, "source_not_found");
-    }
-    revisions.push({ dataSourceId: source.id, revision: source.updatedAt });
-  }
-  return revisions;
-}
-
-/** Build the stored refresh record. HTTP import stays static. */
-export async function buildRefreshRecord(input: {
-  workspaceId: string;
-  spec: MergeSpec | MergePlan | null;
-  schema: MergeOutputColumn[];
-  access: DataSourceAccess;
-  approval?: { userId: string; tokenId?: string | null };
-}): Promise<DatasetRefreshDoc> {
-  const sourceRevisions = input.spec ? await sourceRevisionsFor(input.access, input.spec) : [];
-  const approved = Boolean(input.approval && input.spec);
-  return {
-    mode: approved ? "approved" : "static",
-    recipe: input.spec,
-    schema: input.schema.map((column) => ({ ...column })),
-    guardPolicy: guardPolicyOf(input.spec),
-    sourceRevisions,
-    ownerWorkspaceId: input.workspaceId,
-    approvingUserId: approved ? input.approval!.userId : null,
-    approvingTokenId: approved ? (input.approval!.tokenId ?? null) : null,
-    audienceRevision: 1,
-    approvedAt: approved ? nowIso() : null,
-    pause: approved ? null : "static",
-    sensitive: false,
-    publicationActive: false,
-  };
-}
-
-/** Load a visible dataset document after a current access recheck. */
-export async function getVisibleDatasetDoc(viewer: DatasetViewer, id: string): Promise<DatasetDoc | null> {
-  if (!(await recheckViewer(viewer))) return null;
-  return findVisible(viewer, id);
-}
-
 function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
   const visibility = visibilityOf(row);
   return {
@@ -806,8 +711,8 @@ function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
   };
 }
 
-async function sourceRef(access: DataSourceAccess, role: string, ref: MergeSourceRef): Promise<DatasetSourceRef> {
-  const source = await getDataSource(access, ref.dataSourceId);
+async function sourceRef(role: string, ref: MergeSourceRef): Promise<DatasetSourceRef> {
+  const source = await getDataSource(ref.dataSourceId);
   if (!source) {
     const side = role === "a" ? "A" : role === "b" ? "B" : role;
     throw new DatasetError(400, `Source ${side} data source does not exist.`, "source_not_found");
@@ -824,7 +729,6 @@ async function sourceRef(access: DataSourceAccess, role: string, ref: MergeSourc
 async function removeStoredDataset(workspaceId: string, id: string): Promise<void> {
   await (await datasets()).deleteOne({ _id: id, workspaceId });
   await (await datasetRows()).deleteMany({ datasetId: id, workspaceId });
-  await (await refreshJobs()).deleteMany({ datasetId: id, workspaceId });
 }
 
 /**
@@ -841,13 +745,12 @@ export async function deleteDataset(viewer: DatasetViewer, id: string): Promise<
 
 /** Each dataset that the viewer can see, from the selected workspace and from other workspaces. */
 export async function listDatasets(viewer: DatasetViewer): Promise<DatasetRecord[]> {
-  if (!(await recheckViewer(viewer))) return [];
   const rows = await (await datasets()).find(visibleTo(viewer)).sort({ createdAt: -1, _id: -1 }).toArray();
   return rows.map((row) => toRecord(row, viewer));
 }
 
 export async function getDataset(viewer: DatasetViewer, id: string): Promise<DatasetRecord | undefined> {
-  const row = await getVisibleDatasetDoc(viewer, id);
+  const row = await findVisible(viewer, id);
   return row ? toRecord(row, viewer) : undefined;
 }
 
@@ -917,17 +820,8 @@ export async function setDatasetVisibility(
     );
   }
   const visibility = await parseVisibility(input, row.createdBy);
-  const audienceRevision = audienceRevisionOf(row) + 1;
-  const refresh = row.refresh
-    ? { ...row.refresh, audienceRevision, pause: "audience_change" as const, publicationActive: false }
-    : undefined;
-  await (
-    await datasets()
-  ).updateOne(
-    { _id: id, workspaceId: row.workspaceId },
-    { $set: { visibility, audienceRevision, ...(refresh ? { refresh } : {}) } },
-  );
-  return toRecord({ ...row, visibility, audienceRevision, ...(refresh ? { refresh } : {}) }, viewer);
+  await (await datasets()).updateOne({ _id: id, workspaceId: row.workspaceId }, { $set: { visibility } });
+  return toRecord({ ...row, visibility }, viewer);
 }
 
 export async function importMergedDataset(input: {
@@ -937,28 +831,16 @@ export async function importMergedDataset(input: {
   payload: unknown;
   /** Quality from the merge run. The HTTP import does not send this. */
   quality?: MergeQuality;
-  /** Omit this to hide a source that has no owner. */
-  access?: DataSourceAccess;
-  /** Present on a builder or MCP save. HTTP import omits this, so the dataset stays static. */
-  approval?: { userId: string; tokenId?: string | null };
 }): Promise<DatasetImportSummary> {
   const parsed = parseMergedDatasetInput(input.payload);
-  const access = input.access ?? { workspaceId: input.workspaceId, includeUnowned: false };
   const sources = parsed.spec
     ? isMergePlan(parsed.spec)
-      ? await Promise.all(parsed.spec.sources.map((source) => sourceRef(access, source.alias, source)))
-      : [await sourceRef(access, "a", parsed.spec.sourceA), await sourceRef(access, "b", parsed.spec.sourceB)]
+      ? await Promise.all(parsed.spec.sources.map((source) => sourceRef(source.alias, source)))
+      : [await sourceRef("a", parsed.spec.sourceA), await sourceRef("b", parsed.spec.sourceB)]
     : [];
   await assertUserExists(input.createdBy);
   const id = randomId();
   const createdAt = nowIso();
-  const refresh = await buildRefreshRecord({
-    workspaceId: input.workspaceId,
-    spec: parsed.spec,
-    schema: parsed.schema,
-    access,
-    approval: input.approval,
-  });
   await (
     await datasets()
   ).insertOne({
@@ -976,8 +858,6 @@ export async function importMergedDataset(input: {
     createdBy: input.createdBy,
     createdAt,
     visibility: { kind: "workspace", userIds: [] },
-    audienceRevision: 1,
-    refresh,
     ...(input.quality ? { quality: input.quality } : {}),
   });
   try {

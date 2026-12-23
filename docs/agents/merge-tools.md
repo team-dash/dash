@@ -72,7 +72,7 @@ Save a confirmed preview.
 | `overwrite` | True only after the user agrees to replace a dataset with the same name. |
 | `acknowledgeGuard` | True only after the user agrees to a fan-out warning. |
 
-The result JSON has `datasetId`, `datasetUrl`, `rowCount`, `truncated`, `outputLimit`, `quality`, `engine`, and `engineFallback`. Give the link to the user. The save records a refresh recipe. Refresh tools are in [Refresh tools for agents](refresh-tools.md).
+The result JSON has `datasetId`, `datasetUrl`, `rowCount`, `truncated`, `outputLimit`, `quality`, `engine`, and `engineFallback`. Give the link to the user.
 
 ### export_dataset
 

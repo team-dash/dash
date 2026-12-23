@@ -4,7 +4,6 @@ import { json } from "~/server/http";
 import { publicOrigin } from "~/server/oauth";
 import { exportBodySchema, isParseFailure, mergeFailure, parseBody } from "~/merge/http";
 import { mergeServices } from "~/merge/services";
-import { dataSourceAccess } from "~/server/services/data-sources";
 
 export const Route = createFileRoute("/api/datasets/export")({
   server: {
@@ -20,7 +19,6 @@ export const Route = createFileRoute("/api/datasets/export")({
             userId: auth.user.id,
             canEdit: auth.workspace.role !== "viewer",
             canManage: auth.workspace.canManage,
-            includeUnowned: dataSourceAccess(auth).includeUnowned,
             origin: publicOrigin(request),
           }).exporter.exportDataset(parsed);
           return json({ export: result });
