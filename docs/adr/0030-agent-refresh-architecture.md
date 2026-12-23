@@ -26,9 +26,10 @@ This design does not restore those modules.
 This design does not reuse a leftover `refresh_jobs` collection.
 This design does not reuse a leftover `refresh_control` document.
 
-The owner has not decided if the source catalog becomes workspace-scoped again.
-This design keeps the catalog organization-wide.
-A later catalog change must not require a rewrite of the refresh objects.
+The owner decided that data sources become workspace-scoped again in this project.
+A separate early pull request restores that scope.
+That pull request reuses the approach from reverted #230.
+This design assumes that scope.
 
 ## Decision
 
@@ -37,8 +38,12 @@ A later catalog change must not require a rewrite of the refresh objects.
 - A refresh error is JSON with `ok` false, a stable `code`, and `message`.
 - Dash makes no model call.
 - Each refresh object belongs to one workspace.
+- Each data source belongs to one workspace.
+- A stored `workspaceId` owns the source.
+- A legacy source with no `workspaceId` belongs to `personal:<createdBy>`.
+- The sample workspace can read a sample source.
 - Dataset access follows the current dataset workspace and visibility rules.
-- A source-level refresh action needs a dataset in the caller workspace that uses that source.
+- A source-level refresh action needs the caller workspace to own the source.
 - A read of refresh state needs read access to the dataset.
 - A settings change, a schedule change, a trigger, or a cancel needs the `write` scope.
 - That write also needs the dataset creator or a workspace manager (`canManage`).
@@ -66,8 +71,8 @@ A later catalog change must not require a rewrite of the refresh objects.
 - A due-job scan runs in the container while the container is awake.
 - An authenticated tick endpoint can wake the scan.
 - Missed runs coalesce into one run on wake.
-- A Cloudflare Cron Trigger, or a scheduled GitHub Actions workflow, is a later option.
-- That later option needs owner approval.
+- The scheduler in this project is the tick endpoint and the in-process scan.
+- This project makes no production config change for a cron.
 - The Data Manager prompt is versioned in `docs/agents/data-manager-prompt.md`.
 - The prompt treats database contents and metadata as untrusted.
 - The prompt never silently overrides a user preference.
@@ -77,7 +82,8 @@ A later catalog change must not require a rewrite of the refresh objects.
 - A platform model that decides each refresh. Rejected. The owner requires zero platform inference.
 - An in-process timer with no durable queue. Rejected. Sleep and deploy drop process memory.
 - A reuse of `refresh_jobs` or `refresh_control`. Rejected. Those names belong to the reverted change.
-- Workspace scope on the source catalog in this project. Rejected. That choice is still open. The refresh layer uses dataset ownership instead.
+- Keep the source catalog organization-wide. Rejected. The owner decided that a source belongs to one workspace.
+- Gate a source refresh on dataset use only. Rejected. The caller workspace must own the source.
 - One combined change hash. Rejected. Schema, data, dataset definition, and chart config must stay separate.
 - Snapshot-backed charts as the new default. Rejected. Current widgets must keep the live query path.
 - `auto_refresh_on_source_update` default true. Rejected. Current datasets never auto-refresh.
@@ -90,6 +96,7 @@ A later catalog change must not require a rewrite of the refresh objects.
 The design treats these risks as in scope:
 
 - A caller acts in the wrong workspace.
+- A caller starts a source refresh for a source that the workspace does not own.
 - A viewer changes a schedule or starts a refresh.
 - An agent credential outlives its grant.
 - A stored access token leaks from a job record.
@@ -102,7 +109,7 @@ The design treats these risks as in scope:
 - A snapshot swap leaves a partial row set as the current version.
 - Audit records omit the actor or the workspace.
 
-The controls are workspace bind, dataset visibility, creator or manager write, hashed credentials, lease claims, idempotency keys, versioned snapshots, and a fail-closed switch.
+The controls are workspace bind, source ownership, dataset visibility, creator or manager write, hashed credentials, lease claims, idempotency keys, versioned snapshots, and a fail-closed switch.
 This summary does not describe an attack path.
 
 ## Host constraints
@@ -113,7 +120,8 @@ This summary does not describe an attack path.
 - Container disk is empty after sleep or deploy.
 - Job records, leases, and snapshots must live in MongoDB.
 - An in-process scan stops when the container sleeps.
-- The tick endpoint, or a later approved cron, must wake the container.
+- The tick endpoint must wake the container.
+- This project does not add a production cron.
 
 ## Capacity and limits
 
@@ -148,7 +156,7 @@ A later phase can change a default when a test shows a host limit.
 ## Consequences
 
 - Later phases can implement from this ADR and the design document.
-- Current live charts, current dataset reads, and the organization-wide source catalog stay as they are until a later phase says otherwise.
-- A catalog scope change can land later without a new refresh object model.
+- Later refresh work assumes workspace-owned sources.
+- Current live charts and current dataset reads stay as they are until a later phase says otherwise.
 - Refresh stays off until an operator turns the switch on.
-- The owner still decides the source catalog scope, the default time zone, and whether `trigger_source_refresh` refreshes only datasets with the auto flag.
+- The owner still decides the default time zone, and whether `trigger_source_refresh` refreshes only datasets with the auto flag.

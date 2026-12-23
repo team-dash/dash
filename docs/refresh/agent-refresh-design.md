@@ -49,14 +49,23 @@ A refresh read follows `visibleTo` in `packages/web/src/server/services/datasets
 The caller must see the dataset under ADR 0022.
 An absent id and an inaccessible id return the same `not_found` code.
 
+### Source ownership
+
+Each data source belongs to one workspace.
+A stored `workspaceId` owns the source.
+A legacy source with no `workspaceId` belongs to `personal:<createdBy>`.
+The sample workspace can read a sample source that the sample record names.
+A source with no owner stays hidden from a token.
+
+`listDataSources` returns the sources that the caller workspace can use.
+A source read, a schema read, and a query use the same owner rule.
+The adapter cache key contains the workspace id and the source id.
+
 ### Source-level actions
 
-The source catalog stays organization-wide.
-`listDataSources` keeps the current list.
-A source-level refresh action needs one more check.
-The caller workspace must own at least one dataset whose `sources` list names that source.
-If the catalog later becomes workspace-scoped, the same check still holds.
-The refresh objects do not store a source catalog owner.
+A source-level refresh action needs the caller workspace to own the source.
+The sample workspace can run that action on a sample source that it can read.
+A source that the caller cannot use returns `not_found`.
 
 ### Who can act
 
@@ -265,8 +274,8 @@ Indexes:
 - Unique `{ workspaceId: 1, sourceId: 1, schemaHash: 1 }`
 - TTL on `createdAt` for 90 days
 
-The workspace id on this record is the workspace that ran detection.
-The source catalog can stay organization-wide.
+The workspace id on this record is the owner workspace of the source.
+A sample source snapshot can also use the sample workspace id.
 
 ### `agent_credentials`
 
@@ -351,10 +360,10 @@ If the container sleeps through several due times, wake admits one job for that 
 Missed runs coalesce.
 Dash does not enqueue one job for each missed slot.
 
-Cloudflare Cron Triggers can call tick later.
-A scheduled GitHub Actions workflow can call production later.
-Each option needs owner approval.
-This design does not add either option.
+This project uses the tick endpoint and the in-process scan only.
+This project makes no production config change.
+This project does not add a Cloudflare Cron Trigger.
+This project does not add a scheduled GitHub Actions workflow.
 
 ## Tools
 
@@ -363,8 +372,8 @@ Each tool returns the refresh envelope.
 
 | Tool | Access | Notes |
 | --- | --- | --- |
-| `list_data_sources` | read | Keep the current list. Add optional refresh fields. Do not hide sources. |
-| `inspect_schema` | read | Return `introspectSchema` for one source. Current `get_schema` stays. |
+| `list_data_sources` | read | Return sources that the caller workspace can use. Add optional refresh fields. |
+| `inspect_schema` | read | Return `introspectSchema` for one owned source. Current `get_schema` stays. |
 | `get_schema_hash` | read | Return the stored hash and the current hash. |
 | `get_dependency_map` | read | Return edges for one workspace object. |
 | `list_datasets` | read | Return datasets the caller can see, with refresh flags. |
@@ -372,7 +381,7 @@ Each tool returns the refresh envelope.
 | `get_refresh_policies` | read | Return policy for one dataset or for the workspace. |
 | `set_refresh_schedule` | write | Creator or manager. Store time zone and cron. |
 | `update_dataset_refresh_settings` | write | Creator or manager. Set the auto flag and watermark column. |
-| `trigger_source_refresh` | write | Need an owned dataset that uses the source. |
+| `trigger_source_refresh` | write | The caller workspace must own the source. |
 | `trigger_dataset_refresh` | write | Creator or manager. Ignore the auto flag. |
 | `get_refresh_status` | read | Return policy, schedule, and the current job. |
 | `get_refresh_history` | read | Return history rows the caller can see. |
@@ -382,6 +391,7 @@ Each tool returns the refresh envelope.
 `list_data_sources` already exists.
 The extension adds optional fields.
 The current id, name, kind, and summary stay.
+The list follows workspace source ownership.
 
 REST paths follow the same names under `/api/refresh/`.
 Tick is `POST /api/refresh/tick`.
@@ -397,7 +407,7 @@ Stable error codes include:
 - `invalid_request`
 - `schedule_invalid`
 - `job_conflict`
-- `source_not_in_workspace_dataset`
+- `source_not_owned`
 - `rate_limited`
 
 ## Agent prompt
@@ -484,7 +494,7 @@ Each phase keeps current live charts and current dataset reads unless that phase
 
 - Write `dependency_edges` from dataset sources, widgets, and dashboards.
 - Add `get_dependency_map` and `validate_dependencies` on the service layer.
-- Tests: source to dataset, widget to source, absent edge.
+- Tests: source to dataset, widget to source, absent edge, source owner workspace.
 
 ### Phase 6: Policies and schedules
 
@@ -525,8 +535,11 @@ Each phase keeps current live charts and current dataset reads unless that phase
 
 ## Out of scope for this project
 
-- A change to organization-wide source catalog visibility
 - A platform model call
 - Reuse of `refresh_jobs` or `refresh_control`
 - A paid scheduler
+- A production cron or other production config change
 - A merge of this design pull request by the agent
+
+The source catalog scope change is a separate early pull request.
+This design assumes that change.
