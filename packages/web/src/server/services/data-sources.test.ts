@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUser } from "../auth.ts";
+import { dataSources } from "../db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import {
   createDataSource,
   deleteDataSource,
+  getDataSource,
   getDataSourceConfig,
   listDataSources,
 } from "./data-sources.ts";
@@ -39,6 +41,45 @@ describe("data source records", () => {
     expect(await deleteDataSource(created.id)).toBe(true);
     expect(await listDataSources()).toEqual([]);
     expect(await deleteDataSource(created.id)).toBe(false);
+  });
+
+  it("reads a stored source that also has a workspace id", async () => {
+    const admin = await createUser({
+      email: "workspace-id-admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const created = await createDataSource({
+      name: "Finance warehouse",
+      description: "Quarterly metrics",
+      config: { kind: "postgres", host: "127.0.0.1", database: "finance", user: "analyst" },
+      createdBy: admin.id,
+    });
+    await (await dataSources()).updateOne(
+      { _id: created.id },
+      { $set: { workspaceId: `personal:${admin.id}` } },
+    );
+    const listed = (await listDataSources()).find((source) => source.id === created.id);
+    const loaded = await getDataSource(created.id);
+    expect(listed).toMatchObject({
+      id: created.id,
+      name: "Finance warehouse",
+      createdBy: admin.id,
+    });
+    expect(loaded).toMatchObject({
+      id: created.id,
+      name: "Finance warehouse",
+      createdBy: admin.id,
+    });
+    expect(listed).not.toHaveProperty("workspaceId");
+    expect(loaded).not.toHaveProperty("workspaceId");
+    expect(await getDataSourceConfig(created.id)).toMatchObject({
+      kind: "postgres",
+      host: "127.0.0.1",
+      database: "finance",
+      user: "analyst",
+    });
   });
 
   it("summarizes a Snowflake source without exposing the password", async () => {
