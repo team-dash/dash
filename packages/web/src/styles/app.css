@@ -496,6 +496,62 @@
     color: var(--muted-foreground);
   }
 
+  /* Switch */
+
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .switch-track {
+    position: relative;
+    display: inline-flex;
+    width: 36px;
+    height: 20px;
+    flex: none;
+    border: 1px solid var(--control-border);
+    border-radius: 999px;
+    background: var(--control);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .switch-thumb {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--foreground);
+  }
+
+  .switch-on .switch-track {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+
+  .switch-on .switch-thumb {
+    left: 17px;
+    background: var(--primary-foreground);
+  }
+
+  .switch:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .switch-state {
+    min-width: 1.75rem;
+    font-size: 13px;
+  }
+
   /* Badges */
 
   .badge {
@@ -950,6 +1006,10 @@
 
     /* The label of a checkbox is the 44px target. The checkbox keeps its size. */
     .check-row {
+      min-height: 44px;
+    }
+
+    .switch {
       min-height: 44px;
     }
   }

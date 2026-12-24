@@ -87,6 +87,39 @@ export function TextArea(props: ComponentProps<"textarea">) {
   return <textarea {...props} className={cn("input", props.className)} />;
 }
 
+/** An ON/OFF switch. Space and Enter change the state. */
+export function Switch({
+  checked,
+  onCheckedChange,
+  labelledBy,
+  describedBy,
+  disabled,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  labelledBy?: string;
+  describedBy?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      disabled={disabled}
+      className={cn("switch", checked && "switch-on")}
+      onClick={() => onCheckedChange(!checked)}
+    >
+      <span className="switch-track" aria-hidden="true">
+        <span className="switch-thumb" />
+      </span>
+      <span className="switch-state">{checked ? "On" : "Off"}</span>
+    </button>
+  );
+}
+
 /** A checkbox with its label. The label is the pointer target. */
 export function CheckRow({
   children,

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DatasetRecord, DatasetVisibility, DatasetVisibilityKind, PublicUser } from "@dash/core";
 import { Select, type SelectOption } from "~/components/Select";
-import { Button, CheckRow } from "~/components/ui";
+import { Button, CheckRow, Switch } from "~/components/ui";
 
 /** The state of one visibility save. */
 export interface DatasetAccessState {
@@ -58,20 +58,18 @@ export function RefreshSettingsForm({
   const [enabled, setEnabled] = useState(dataset.autoRefreshOnSourceUpdate);
   return (
     <section id={id} aria-label="Refresh" className="card space-y-3 p-4">
-      <label className="check-row flex items-start gap-2">
-        <input
-          type="checkbox"
-          role="switch"
+      <div className="flex items-start gap-3">
+        <Switch
           checked={enabled}
-          aria-checked={enabled}
-          aria-describedby={`${id}-helper`}
-          onChange={(event) => setEnabled(event.currentTarget.checked)}
+          onCheckedChange={setEnabled}
+          labelledBy={`${id}-label`}
+          describedBy={`${id}-helper`}
         />
-        <span>
-          <span className="field-label">{AUTO_REFRESH_LABEL}</span>
-          <span id={`${id}-helper`} className="mt-1 block text-[13px] text-muted-foreground">{AUTO_REFRESH_HELPER}</span>
-        </span>
-      </label>
+        <div>
+          <p id={`${id}-label`} className="field-label">{AUTO_REFRESH_LABEL}</p>
+          <p id={`${id}-helper`} className="mt-1 text-[13px] text-muted-foreground">{AUTO_REFRESH_HELPER}</p>
+        </div>
+      </div>
       {refresh.error ? (
         <p role="alert" className="text-negative">
           {refresh.error}

@@ -400,11 +400,26 @@ describe("Dataset refresh settings", () => {
     );
     expect(markup).toContain(AUTO_REFRESH_LABEL);
     expect(markup).toContain(AUTO_REFRESH_HELPER);
-    expect(markup).toContain('role="switch"');
+    expect(markup).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="false"/);
+    expect(markup).toContain(">Off<");
+    expect(markup).not.toContain('type="checkbox"');
     expect(AUTO_REFRESH_LABEL).toBe("Automatically refresh when source data updates");
     expect(AUTO_REFRESH_HELPER).toBe(
       "When enabled, this dataset automatically updates whenever its underlying data sources refresh. When disabled, the dataset retains its current data until manually refreshed or refreshed through its own configured schedule.",
     );
+  });
+
+  it("shows the On state when auto refresh is on", () => {
+    const own = dataset({ canManage: true, autoRefreshOnSourceUpdate: true });
+    const markup = html(
+      createElement(RefreshSettingsForm, {
+        id: "refresh",
+        dataset: own,
+        refresh: { saving: false, onSave: () => undefined },
+      }),
+    );
+    expect(markup).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="true"/);
+    expect(markup).toContain(">On<");
   });
 });
 
