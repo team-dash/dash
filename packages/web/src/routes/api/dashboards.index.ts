@@ -5,6 +5,8 @@ import { error, json, readJson } from "~/server/http";
 import { stampSnapshots, widgetListSchema } from "~/server/widget-schema";
 import { nowIso } from "~/server/db";
 import { createDashboard, listDashboards } from "~/server/services/dashboards";
+import { dataSourceAccess } from "~/server/services/data-sources";
+import { widgetsUseReadableSources } from "~/server/refresh/widget-sources";
 
 const createSchema = z.object({
   name: z.string().min(1).max(80),
@@ -31,11 +33,15 @@ export const Route = createFileRoute("/api/dashboards/")({
         if (!parsed.success) {
           return error(400, "Invalid dashboard payload", "invalid_body");
         }
+        const widgets = stampSnapshots(parsed.data.widgets ?? [], [], nowIso());
+        if (!(await widgetsUseReadableSources(dataSourceAccess(auth), widgets))) {
+          return error(404, "Data source not found", "not_found");
+        }
         const dashboard = await createDashboard({
           workspaceId: auth.workspace.id,
           name: parsed.data.name,
           description: parsed.data.description ?? "",
-          widgets: stampSnapshots(parsed.data.widgets ?? [], [], nowIso()),
+          widgets,
           createdBy: auth.user.id,
         });
         return json({ dashboard }, { status: 201 });

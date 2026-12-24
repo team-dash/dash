@@ -212,3 +212,10 @@ export function introspectQuery(database: string): CompiledSql {
   quoteIdent(database);
   return { text: INTROSPECT_SQL, params: { db: database } };
 }
+export function compileCount(resource: string, database: string): { text: string; params: Record<string, string> } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource, database)}`, params: {} };
+}
+
+export function compileMaxWatermark(resource: string, column: string, database: string): { text: string; params: Record<string, string> } {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource, database)}`, params: {} };
+}

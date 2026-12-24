@@ -124,3 +124,11 @@ export function compileSelect(input: AdapterQuery): CompiledCql {
   const text = `SELECT ${projection} FROM ${from}${where}${order} LIMIT ?${filterClause}`;
   return { text, values, offset, limit };
 }
+
+export function compileCount(resource: string): { text: string; values: unknown[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource)}`, values: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string): { text: string; values: unknown[] } {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource)}`, values: [] };
+}

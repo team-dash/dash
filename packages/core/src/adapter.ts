@@ -125,6 +125,12 @@ export interface DataAdapter {
   introspectSchema(): Promise<AdapterSchema>;
   query(query: AdapterQuery): Promise<AdapterQueryResult>;
   close(): Promise<void>;
+  /** Optional. SQL adapters implement this first. */
+  countRows?(resource: string): Promise<number>;
+  /** Optional. Returns the maximum value of `column` as text, or null. */
+  maxWatermark?(resource: string, column: string): Promise<string | null>;
+  /** Optional. Returns a content checksum for the resource. */
+  checksum?(resource: string): Promise<string>;
 }
 
 export type AdapterFactory<TConfig> = (config: TConfig) => DataAdapter;

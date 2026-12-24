@@ -216,3 +216,11 @@ export function introspectSql(projectId: string, dataset: string): string {
     "ORDER BY c.table_name, c.ordinal_position",
   ].join(" ");
 }
+export function compileCount(resource: string, context: BigQuerySqlContext): { text: string; params: BigQueryParam[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource, context)}`, params: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string, context: BigQuerySqlContext): { text: string; params: BigQueryParam[] } {
+  assertIdentifier(column, "column");
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource, context)}`, params: [] };
+}

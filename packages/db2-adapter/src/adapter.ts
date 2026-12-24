@@ -8,7 +8,7 @@ import {
 } from "@dash/core";
 import { db2Session } from "./connection.ts";
 import { createDb2Client, type SqlClient, type SqlQueryResult } from "./driver.ts";
-import { INTROSPECT_SQL, compileSelect } from "./sql.ts";
+import { INTROSPECT_SQL, compileCount, compileMaxWatermark, compileSelect } from "./sql.ts";
 
 const INTROSPECT_CAP = 10_000;
 
@@ -136,6 +136,20 @@ export class Db2Adapter implements DataAdapter {
       rowCount: rows.length,
       truncated: result.rows.length >= compiled.limit,
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    const compiled = compileCount(resource, this.#schema);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    const compiled = compileMaxWatermark(resource, column, this.#schema);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    const value = result.rows[0]?.m;
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

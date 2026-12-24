@@ -8,7 +8,7 @@ import {
 } from "@dash/core";
 import { createHanaClient, type SqlClient } from "./client.ts";
 import { hanaSession } from "./connection.ts";
-import { INTROSPECT_SQL, TEST_CONNECTION_SQL, compileSelect } from "./sql.ts";
+import { INTROSPECT_SQL, TEST_CONNECTION_SQL, compileCount, compileMaxWatermark, compileSelect } from "./sql.ts";
 
 function cell(row: Record<string, unknown>, key: string): unknown {
   if (key in row) {
@@ -109,6 +109,20 @@ export class HanaAdapter implements DataAdapter {
       rowCount: result.rows.length,
       truncated: result.rows.length === (input.limit ?? 1000),
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    const compiled = compileCount(resource);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    const compiled = compileMaxWatermark(resource, column);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    const value = result.rows[0]?.m;
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

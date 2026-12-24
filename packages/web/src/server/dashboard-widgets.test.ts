@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DashboardWidget } from "@dash/core";
 import { createSession, createUser } from "./auth.ts";
+import { createDataSource } from "./services/data-sources.ts";
 import { createDashboard, getDashboard } from "./services/dashboards.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
@@ -38,7 +39,14 @@ describe("dashboard widget payloads", { timeout: 20_000 }, () => {
 
     // The page sends each widget as it got it, plus the new widget.
     const loaded = (await (await call("GET", session, workspaceId, dashboard.id)).json()).dashboard;
-    const added = { id: "orders", type: "table", title: "Orders", layout: { x: 0, y: 5, w: 6, h: 4 }, dataSourceId: "warehouse", query: { resource: "orders" } };
+    const source = await createDataSource({
+      name: "Warehouse",
+      description: "",
+      config: { kind: "postgres", host: "127.0.0.1", database: "dash", user: "dash" },
+      createdBy: user.id,
+      workspaceId,
+    });
+    const added = { id: "orders", type: "table", title: "Orders", layout: { x: 0, y: 5, w: 6, h: 4 }, dataSourceId: source.id, query: { resource: "orders" } };
     const saved = await call("PATCH", session, workspaceId, dashboard.id, { widgets: [...loaded.widgets, added] });
 
     expect(saved.status).toBe(200);

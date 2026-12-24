@@ -15,6 +15,14 @@ function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', "")}"`;
 }
 
+export function compileCount(resource: string): CompiledSql {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource)}`, values: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string): CompiledSql {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource)}`, values: [] };
+}
+
 function qualifyResource(resource: string): string {
   const parts = splitResourceName(resource);
   if (parts.catalog) {

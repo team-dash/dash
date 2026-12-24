@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
+import { dataSourceAccess } from "~/server/services/data-sources";
+import { widgetsUseReadableSources } from "~/server/refresh/widget-sources";
 import { stampSnapshots, widgetListSchema } from "~/server/widget-schema";
 import { nowIso } from "~/server/db";
 import {
@@ -41,9 +43,13 @@ export const Route = createFileRoute("/api/dashboards/$id")({
         }
         const { widgets, ...fields } = parsed.data;
         const current = widgets ? await getDashboard(auth.workspace.id, params.id) : undefined;
+        const stamped = widgets ? stampSnapshots(widgets, current?.widgets ?? [], nowIso()) : undefined;
+        if (stamped && !(await widgetsUseReadableSources(dataSourceAccess(auth), stamped))) {
+          return error(404, "Data source not found", "not_found");
+        }
         const dashboard = await updateDashboard(auth.workspace.id, params.id, {
           ...fields,
-          ...(widgets ? { widgets: stampSnapshots(widgets, current?.widgets ?? [], nowIso()) } : {}),
+          ...(stamped ? { widgets: stamped } : {}),
         });
         if (!dashboard) {
           return error(404, "Dashboard not found", "not_found");

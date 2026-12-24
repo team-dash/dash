@@ -110,3 +110,14 @@ JOIN information_schema.tables t
 WHERE c.table_schema <> 'INFORMATION_SCHEMA'
 ORDER BY c.table_schema, c.table_name, c.ordinal_position
 `;
+export function compileCount(resource: string): CompiledSql {
+  const values: unknown[] = [];
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource, values)}`, values };
+}
+
+export function compileMaxWatermark(resource: string, column: string): CompiledSql {
+  const values: unknown[] = [];
+  const from = qualifyResource(resource, values);
+  values.push(column);
+  return { text: `SELECT MAX(IDENTIFIER(?)) AS m FROM ${from}`, values };
+}

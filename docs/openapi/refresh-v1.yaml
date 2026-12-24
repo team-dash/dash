@@ -1,0 +1,174 @@
+openapi: 3.1.0
+info:
+  title: Dash refresh read API
+  version: 1.0.0
+  description: Read tools for schema hashes, schemas, and dependency maps. Each call uses the caller workspace.
+servers:
+  - url: /
+paths:
+  /api/refresh/inspect-schema:
+    get:
+      operationId: inspect_schema
+      summary: Read the schema of one data source in this workspace.
+      parameters:
+        - in: query
+          name: dataSourceId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The schema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectSchemaSuccess"
+        "404":
+          description: The source is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+  /api/refresh/schema-hash:
+    get:
+      operationId: get_schema_hash
+      summary: Return the SHA-256 schema hash for one source or one dataset.
+      parameters:
+        - in: query
+          name: dataSourceId
+          schema:
+            type: string
+        - in: query
+          name: datasetId
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The hash.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchemaHashSuccess"
+        "404":
+          description: The id is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+  /api/refresh/dependencies:
+    get:
+      operationId: get_dependency_map
+      summary: List dependency edges in this workspace.
+      parameters:
+        - in: query
+          name: fromKind
+          schema:
+            type: string
+            enum: [source, dataset, chart, dashboard]
+        - in: query
+          name: fromId
+          schema:
+            type: string
+        - in: query
+          name: toKind
+          schema:
+            type: string
+            enum: [source, dataset, chart, dashboard]
+        - in: query
+          name: toId
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The edges.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependencyMapSuccess"
+        "404":
+          description: The id is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+  /api/refresh/validate-dependencies:
+    post:
+      operationId: validate_dependencies
+      summary: Check that each dependency edge in this workspace still resolves.
+      responses:
+        "200":
+          description: The validation result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidateSuccess"
+components:
+  schemas:
+    Failure:
+      type: object
+      required: [ok, code, message]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        code:
+          type: string
+        message:
+          type: string
+    InspectSchemaSuccess:
+      type: object
+      required: [ok, schema]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        schema:
+          type: object
+    SchemaHashSuccess:
+      type: object
+      required: [ok, subjectKind, subjectId, workspaceId, schemaHash, previousHash, sampleBased, truncated, changed]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        subjectKind:
+          type: string
+          enum: [source, dataset]
+        subjectId:
+          type: string
+        workspaceId:
+          type: string
+        schemaHash:
+          type: string
+        previousHash:
+          type: [string, "null"]
+        sampleBased:
+          type: boolean
+        truncated:
+          type: boolean
+        changed:
+          type: boolean
+    DependencyMapSuccess:
+      type: object
+      required: [ok, edges]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        edges:
+          type: array
+          items:
+            type: object
+    ValidateSuccess:
+      type: object
+      required: [ok, valid, issues]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        valid:
+          type: boolean
+        issues:
+          type: array
+          items:
+            type: object
