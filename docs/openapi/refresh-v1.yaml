@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Dash refresh read API
+  title: Dash refresh API
   version: 1.0.0
-  description: Read tools for schema hashes, schemas, and dependency maps. Each call uses the caller workspace.
+  description: Refresh tools for schema hashes, dependency maps, and dataset refresh settings. Each call uses the caller workspace.
 servers:
   - url: /
 paths:
@@ -102,6 +102,65 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ValidateSuccess"
+  /api/refresh/policies:
+    get:
+      operationId: get_refresh_policies
+      summary: Return refresh policy for one dataset or for the workspace.
+      parameters:
+        - in: query
+          name: datasetId
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The policies.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoliciesSuccess"
+        "404":
+          description: The id is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+  /api/refresh/dataset-settings:
+    post:
+      operationId: update_dataset_refresh_settings
+      summary: Set auto refresh on source update for one dataset.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [datasetId]
+              properties:
+                datasetId:
+                  type: string
+                autoRefreshOnSourceUpdate:
+                  type: boolean
+                watermarkColumn:
+                  type: [string, "null"]
+      responses:
+        "200":
+          description: The updated policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicySuccess"
+        "403":
+          description: The caller cannot change the settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+        "404":
+          description: The id is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
 components:
   schemas:
     Failure:
@@ -172,3 +231,44 @@ components:
           type: array
           items:
             type: object
+    RefreshPolicy:
+      type: object
+      required:
+        [workspaceId, datasetId, autoRefreshOnSourceUpdate, watermarkColumn, schemaHash, dataHash, definitionHash, currentSnapshotId]
+      properties:
+        workspaceId:
+          type: string
+        datasetId:
+          type: string
+        autoRefreshOnSourceUpdate:
+          type: boolean
+        watermarkColumn:
+          type: [string, "null"]
+        schemaHash:
+          type: [string, "null"]
+        dataHash:
+          type: [string, "null"]
+        definitionHash:
+          type: [string, "null"]
+        currentSnapshotId:
+          type: [string, "null"]
+    PoliciesSuccess:
+      type: object
+      required: [ok, policies]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        policies:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefreshPolicy"
+    PolicySuccess:
+      type: object
+      required: [ok, policy]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        policy:
+          $ref: "#/components/schemas/RefreshPolicy"

@@ -44,11 +44,22 @@ interface WidgetBase {
   kpi?: KpiSpec;
 }
 
+/** A pointer to a stored snapshot of a query widget. */
+export interface WidgetMaterialization {
+  snapshotId: string;
+}
+
 /** A widget that runs its query on a data source each time that it renders. */
 export interface QueryWidget extends WidgetBase {
   dataSourceId: string;
   query: AdapterQuery;
-  snapshot?: undefined;
+  /**
+   * When this field is set, the widget reads the stored snapshot.
+   * A widget with no value keeps the live query.
+   */
+  materialization?: WidgetMaterialization;
+  /** Current stored rows. A live widget has no value. */
+  snapshot?: WidgetSnapshot;
 }
 
 /** A widget that shows saved rows and does not read a data source. */

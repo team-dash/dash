@@ -3,9 +3,11 @@ import { z } from "zod";
 import type { WorkspaceAuthContext } from "../http.ts";
 import {
   getDependencyMap,
+  getRefreshPolicies,
   getSchemaHash,
   inspectSchema,
   refreshViewer,
+  updateDatasetRefreshSettings,
   validateDependencies,
 } from "./tools.ts";
 
@@ -98,4 +100,66 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
     },
     async () => reply(await validateDependencies(auth)),
   );
+
+  server.registerTool(
+    "get_refresh_policies",
+    {
+      description:
+        "Return refresh policy for one dataset or for each dataset that the caller can see in this workspace. The result is JSON. An error has ok false, a stable code, and message.",
+      inputSchema: z.object({
+        datasetId: z.string().optional().describe("Id of a dataset the caller can see."),
+      }),
+      outputSchema: z.union([
+        z.object({
+          ok: z.literal(true),
+          policies: z.array(
+            z.object({
+              workspaceId: z.string(),
+              datasetId: z.string(),
+              autoRefreshOnSourceUpdate: z.boolean(),
+              watermarkColumn: z.string().nullable(),
+              schemaHash: z.string().nullable(),
+              dataHash: z.string().nullable(),
+              definitionHash: z.string().nullable(),
+              currentSnapshotId: z.string().nullable(),
+            }),
+          ),
+        }),
+        failureSchema,
+      ]),
+    },
+    async (input) => reply(await getRefreshPolicies(auth, input)),
+  );
+
+  if (auth.scopes.includes("write") && auth.workspace.role !== "viewer") {
+    server.registerTool(
+      "update_dataset_refresh_settings",
+      {
+        description:
+          "Set auto refresh on source update, and optionally the watermark column, for one dataset. The caller needs write scope and must be the creator or a workspace manager. The result is JSON. An error has ok false, a stable code, and message.",
+        inputSchema: z.object({
+          datasetId: z.string().describe("Id of a dataset in this workspace."),
+          autoRefreshOnSourceUpdate: z.boolean().optional(),
+          watermarkColumn: z.string().nullable().optional(),
+        }),
+        outputSchema: z.union([
+          z.object({
+            ok: z.literal(true),
+            policy: z.object({
+              workspaceId: z.string(),
+              datasetId: z.string(),
+              autoRefreshOnSourceUpdate: z.boolean(),
+              watermarkColumn: z.string().nullable(),
+              schemaHash: z.string().nullable(),
+              dataHash: z.string().nullable(),
+              definitionHash: z.string().nullable(),
+              currentSnapshotId: z.string().nullable(),
+            }),
+          }),
+          failureSchema,
+        ]),
+      },
+      async (input) => reply(await updateDatasetRefreshSettings(auth, input)),
+    );
+  }
 }

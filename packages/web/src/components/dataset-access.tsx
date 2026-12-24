@@ -34,6 +34,62 @@ export function visibilitySummary(dataset: DatasetRecord, members?: readonly Pub
   return `Only ${creator}, ${names}, and the workspace managers can see this dataset.`;
 }
 
+/** The state of one auto-refresh save. */
+export interface DatasetRefreshState {
+  saving: boolean;
+  error?: string;
+  onSave: (id: string, autoRefreshOnSourceUpdate: boolean) => void;
+}
+
+export const AUTO_REFRESH_LABEL = "Automatically refresh when source data updates";
+export const AUTO_REFRESH_HELPER =
+  "When enabled, this dataset automatically updates whenever its underlying data sources refresh. When disabled, the dataset retains its current data until manually refreshed or refreshed through its own configured schedule.";
+
+/** The ON/OFF control for auto refresh on a source update. */
+export function RefreshSettingsForm({
+  dataset,
+  refresh,
+  id,
+}: {
+  dataset: DatasetRecord;
+  refresh: DatasetRefreshState;
+  id: string;
+}) {
+  const [enabled, setEnabled] = useState(dataset.autoRefreshOnSourceUpdate);
+  return (
+    <section id={id} aria-label="Refresh" className="card space-y-3 p-4">
+      <label className="check-row flex items-start gap-2">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={enabled}
+          aria-checked={enabled}
+          aria-describedby={`${id}-helper`}
+          onChange={(event) => setEnabled(event.currentTarget.checked)}
+        />
+        <span>
+          <span className="field-label">{AUTO_REFRESH_LABEL}</span>
+          <span id={`${id}-helper`} className="mt-1 block text-[13px] text-muted-foreground">{AUTO_REFRESH_HELPER}</span>
+        </span>
+      </label>
+      {refresh.error ? (
+        <p role="alert" className="text-negative">
+          {refresh.error}
+        </p>
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        variant="primary"
+        disabled={refresh.saving}
+        onClick={() => refresh.onSave(dataset.id, enabled)}
+      >
+        {refresh.saving ? "Please wait…" : "Save refresh settings"}
+      </Button>
+    </section>
+  );
+}
+
 /** The form that changes who can see one dataset. The details page opens it for a person who can manage the dataset. */
 export function AccessForm({
   dataset,

@@ -49,6 +49,7 @@ const fixture = vi.hoisted(() => {
     createdBy: "ada",
     visibility: { kind: "workspace", userIds: [] },
     canManage: false,
+    autoRefreshOnSourceUpdate: false,
   } as DatasetRecord;
   return {
     record,

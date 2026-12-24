@@ -708,7 +708,16 @@ function toRecord(row: DatasetDoc, viewer: DatasetViewer): DatasetRecord {
     createdBy: row.createdBy,
     visibility: { kind: visibility.kind, userIds: [...visibility.userIds] },
     canManage: canManageDataset(row, viewer),
+    autoRefreshOnSourceUpdate: row.auto_refresh_on_source_update === true,
   };
+}
+
+/** Rows that the current snapshot owns. An older dataset has no snapshot id. */
+export function currentRowFilter(row: Pick<DatasetDoc, "_id" | "workspaceId" | "currentSnapshotId">): Record<string, unknown> {
+  if (row.currentSnapshotId) {
+    return { datasetId: row._id, workspaceId: row.workspaceId, snapshotId: row.currentSnapshotId };
+  }
+  return { datasetId: row._id, workspaceId: row.workspaceId, snapshotId: { $exists: false } };
 }
 
 async function sourceRef(access: DataSourceAccess, role: string, ref: MergeSourceRef): Promise<DatasetSourceRef> {
@@ -763,8 +772,10 @@ export async function readDatasetRows(
 ): Promise<Record<string, unknown>[] | undefined> {
   const dataset = await getDataset(viewer, id);
   if (!dataset) return undefined;
+  const stored = await findVisible(viewer, id);
+  if (!stored) return undefined;
   const chunks = await (await datasetRows())
-    .find({ datasetId: id, workspaceId: dataset.workspaceId })
+    .find(currentRowFilter(stored))
     .sort({ index: 1 })
     .toArray();
   return chunks.flatMap((chunk) => chunk.rows);
@@ -845,6 +856,7 @@ export async function importMergedDataset(input: {
     : [];
   await assertUserExists(input.createdBy);
   const id = randomId();
+  const snapshotId = randomId();
   const createdAt = nowIso();
   await (
     await datasets()
@@ -863,6 +875,9 @@ export async function importMergedDataset(input: {
     createdBy: input.createdBy,
     createdAt,
     visibility: { kind: "workspace", userIds: [] },
+    auto_refresh_on_source_update: false,
+    currentSnapshotId: snapshotId,
+    snapshotIds: [snapshotId],
     ...(input.quality ? { quality: input.quality } : {}),
   });
   try {
@@ -873,6 +888,7 @@ export async function importMergedDataset(input: {
         _id: randomId(),
         datasetId: id,
         workspaceId: input.workspaceId,
+        snapshotId,
         index,
         rows: slice,
       });
@@ -940,10 +956,12 @@ export async function readDatasetPage(
   const start = Math.floor(offset / DATASET_CHUNK_ROWS);
   const last = Math.min(offset + limit, dataset.rowCount) - 1;
   const end = Math.floor(last / DATASET_CHUNK_ROWS);
+  const stored = await findVisible(viewer, id);
+  if (!stored) return undefined;
   const chunks = await (
     await datasetRows()
   )
-    .find({ datasetId: id, workspaceId: dataset.workspaceId, index: { $gte: start, $lte: end } })
+    .find({ ...currentRowFilter(stored), index: { $gte: start, $lte: end } })
     .sort({ index: 1 })
     .toArray();
   const rows: Record<string, unknown>[] = [];

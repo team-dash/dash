@@ -6,6 +6,9 @@ import { schemaForDataSource } from "../services/query.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { listDependencyEdges, loadWorkspaceGraph, type EdgeKind } from "./edges.ts";
 import { recordDatasetSchema, recordSourceSchema } from "./snapshots.ts";
+import { getRefreshPolicies, updateDatasetRefreshSettings } from "./policies.ts";
+
+export { getRefreshPolicies, updateDatasetRefreshSettings };
 
 export type RefreshFailure = { ok: false; code: string; message: string };
 export type RefreshSuccess<T> = { ok: true } & T;

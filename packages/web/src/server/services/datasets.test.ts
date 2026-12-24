@@ -175,11 +175,14 @@ describe("merged dataset import", () => {
       },
     });
     expect(dataset?.provenance.createdAt).toBe(dataset?.createdAt);
+    expect(dataset?.autoRefreshOnSourceUpdate).toBe(false);
     const stored = await (await datasets()).findOne({ _id: summary.id });
     expect(stored).not.toHaveProperty("rows");
     const listed = await listDatasets(me);
     expect(listed.map((item) => item.id)).toEqual([summary.id]);
     expect(listed[0]).not.toHaveProperty("rows");
+    expect(listed[0]?.autoRefreshOnSourceUpdate).toBe(false);
+    expect(stored?.auto_refresh_on_source_update).toBe(false);
     const page = await readDatasetPage(me, summary.id, 0, 50);
     expect(page?.rows).toEqual([
       { account_id: "a1", revenue: 10 },

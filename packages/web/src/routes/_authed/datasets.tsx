@@ -9,6 +9,7 @@ import {
   DatasetList,
   type DatasetAccessState,
   type DatasetPreviewState,
+  type DatasetRefreshState,
 } from "~/components/DatasetsView";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { useWorkspace } from "~/components/WorkspaceProvider";
@@ -99,6 +100,25 @@ function DatasetRows({ dataset, backLink }: { dataset: DatasetRecord; backLink: 
       : {}),
     onSave: (id, visibility) => share.mutate({ id, visibility }),
   };
+  const saveRefresh = useMutation({
+    mutationFn: async (input: { id: string; autoRefreshOnSourceUpdate: boolean }) =>
+      workspaceApi<{ ok: true } | { ok: false; message: string }>("/api/refresh/dataset-settings", {
+        method: "POST",
+        body: JSON.stringify({ datasetId: input.id, autoRefreshOnSourceUpdate: input.autoRefreshOnSourceUpdate }),
+      }),
+    onSuccess: (result) => {
+      if (result.ok) void queryClient.invalidateQueries({ queryKey: ["datasets", workspace.id] });
+    },
+  });
+  const refresh: DatasetRefreshState = {
+    saving: saveRefresh.isPending,
+    ...(saveRefresh.isError
+      ? { error: saveRefresh.error instanceof Error ? saveRefresh.error.message : "Dash could not save the refresh settings." }
+      : saveRefresh.data && !saveRefresh.data.ok
+        ? { error: saveRefresh.data.message }
+        : {}),
+    onSave: (id, autoRefreshOnSourceUpdate) => saveRefresh.mutate({ id, autoRefreshOnSourceUpdate }),
+  };
   const previewQuery = useQuery({
     queryKey: ["dataset-rows", workspace.id, dataset.id, offset],
     queryFn: async () => workspaceApi<DatasetPage>(datasetRowsPath(dataset.id, offset)),
@@ -119,6 +139,7 @@ function DatasetRows({ dataset, backLink }: { dataset: DatasetRecord; backLink: 
       preview={preview}
       workspaceId={workspace.id}
       access={access}
+      refresh={refresh}
     />
   );
 }

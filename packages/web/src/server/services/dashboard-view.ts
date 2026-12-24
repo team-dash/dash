@@ -83,6 +83,8 @@ async function resolveView(workspaceId: string, origin: string, dashboardId: str
       item.error = "This widget type or configuration is not supported.";
     } else if (widget.snapshot) {
       item.rows = widget.snapshot.rows;
+    } else if (!widget.dataSourceId || !widget.query) {
+      item.error = "This widget type or configuration is not supported.";
     } else if (budgetExhausted || rowCount >= MAX_VIEW_ROWS || (widget.query.limit ?? 1000) > 10_000) {
       item.error = "The view query budget is exhausted or the saved query limit exceeds 10,000 rows. Open this widget in Dash.";
       item.truncated = true;

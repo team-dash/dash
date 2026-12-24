@@ -157,11 +157,13 @@ const queryWidgetSchema = z.object({
   ...widgetBase,
   dataSourceId: z.string(),
   query: querySchema,
+  materialization: z.object({ snapshotId: z.string() }).optional(),
+  snapshot: z.object({ rows: snapshotRowsSchema }).optional(),
 });
 
 /**
- * A dashboard widget in a REST request body. The snapshot form comes first:
- * a widget with saved rows keeps them, and Dash drops its query fields.
+ * A dashboard widget in a REST request body.
+ * A snapshot-only widget comes first. A query widget can keep its query and an optional snapshot.
  */
 export const widgetSchema = z.union([snapshotWidgetSchema, queryWidgetSchema]);
 
@@ -184,11 +186,11 @@ export function stampSnapshots(
 ): DashboardWidget[] {
   const before = new Map(stored.flatMap((widget) => (widget.snapshot ? [[widget.id, widget.snapshot] as const] : [])));
   return widgets.map((widget) => {
-    if (!("snapshot" in widget)) return widget;
+    if (!widget.snapshot) return widget;
     const previous = before.get(widget.id);
     const unchanged = previous && canonicalRows(previous.rows) === canonicalRows(widget.snapshot.rows);
     return { ...widget, snapshot: { rows: widget.snapshot.rows, savedAt: unchanged ? previous.savedAt : now } };
-  });
+  }) as DashboardWidget[];
 }
 
 /** The widget list of one dashboard in a REST request body. */
