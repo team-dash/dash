@@ -1,5 +1,10 @@
 import { getAdapter } from "../server/adapters/registry.ts";
-import { getDataSource, getDataSourceConfig, listDataSources } from "../server/services/data-sources.ts";
+import {
+  getDataSource,
+  getDataSourceConfig,
+  listDataSources,
+  type DataSourceAccess,
+} from "../server/services/data-sources.ts";
 import { exportWorkspaceDataset } from "../server/services/dataset-export.ts";
 import {
   DatasetError,
@@ -29,7 +34,7 @@ import type {
 } from "./contracts.ts";
 import { executeMerge, validateMergeSpec } from "@dash/merge";
 import type { DatasetRecord } from "@dash/core";
-import { DatasetServiceError, MergeSpecError } from "./errors.ts";
+import { DatasetServiceError } from "./errors.ts";
 
 /**
  * `validateMergeSpec` and `executeMerge` come from `@dash/merge`.
@@ -44,6 +49,12 @@ export interface MergeCaller {
   canEdit: boolean;
   /** True when the user manages the workspace. */
   canManage: boolean;
+  /** True only for an admin browser session in that admin personal workspace. */
+  includeUnowned?: boolean;
+}
+
+function accessOf(caller: MergeCaller): DataSourceAccess {
+  return { workspaceId: caller.workspaceId, includeUnowned: caller.includeUnowned === true };
 }
 
 function viewerOf(caller: MergeCaller): DatasetViewer {
@@ -68,35 +79,38 @@ export interface MergeServices {
 
 const proposals = createMemoryProposals();
 
-const catalog: MergeCatalog = {
-  async listSources() {
-    const sources = await listDataSources();
-    return sources.map((source) => ({ id: source.id, name: source.name, kind: source.kind }));
-  },
-  loadSchema: schemaForDataSource,
-  async sample(dataSourceId, resource, limit) {
-    const result = await queryDataSource(dataSourceId, { resource, limit });
-    return {
-      resource,
-      columns: result.columns,
-      rows: result.rows,
-      truncated: result.truncated,
-    };
-  },
-};
+function catalogFor(access: DataSourceAccess): MergeCatalog {
+  return {
+    async listSources() {
+      const sources = await listDataSources(access);
+      return sources.map((source) => ({ id: source.id, name: source.name, kind: source.kind }));
+    },
+    loadSchema: (id) => schemaForDataSource(access, id),
+    async sample(dataSourceId, resource, limit) {
+      const result = await queryDataSource(access, dataSourceId, { resource, limit });
+      return {
+        resource,
+        columns: result.columns,
+        rows: result.rows,
+        truncated: result.truncated,
+      };
+    },
+  };
+}
 
 /** Build the merge services for one caller. Proposals stay in this process. */
 export function mergeServices(caller: MergeCaller): MergeServices {
+  const access = accessOf(caller);
   return {
-    catalog,
+    catalog: catalogFor(access),
     runtime: { validateMergeSpec, executeMerge },
-    openAdapters: openMergeAdapters,
+    openAdapters: (spec) => openMergeAdapters(access, spec),
     proposals,
     importer: createDatasetImporter(caller),
     exporter: createDatasetExporter(caller),
-    preferences: createExportPreferenceStore(caller.workspaceId),
+    preferences: createExportPreferenceStore(access),
     async sourceName(id) {
-      return (await getDataSource(id))?.name ?? id;
+      return (await getDataSource(access, id))?.name ?? id;
     },
   };
 }
@@ -184,6 +198,7 @@ function createDatasetExporter(caller: MergeCaller): DatasetExporter {
       const preference = await getExportPreference(caller.workspaceId);
       const report = await exportWorkspaceDataset({
         viewer: viewerOf(caller),
+        access: accessOf(caller),
         datasetId: input.datasetId,
         preference,
         dataSourceId: input.providerId,
@@ -204,17 +219,20 @@ function createDatasetExporter(caller: MergeCaller): DatasetExporter {
 }
 
 /** The workspace export destination. Each member of the workspace reads the same value. */
-function createExportPreferenceStore(workspaceId: string): ExportPreferenceStore {
+function createExportPreferenceStore(access: DataSourceAccess): ExportPreferenceStore {
   return {
     async read() {
-      return toPreferences(await getExportPreference(workspaceId));
+      return toPreferences(access, await getExportPreference(access.workspaceId));
     },
   };
 }
 
-async function toPreferences(stored: Awaited<ReturnType<typeof getExportPreference>>): Promise<ExportPreferences> {
+async function toPreferences(
+  access: DataSourceAccess,
+  stored: Awaited<ReturnType<typeof getExportPreference>>,
+): Promise<ExportPreferences> {
   if (!stored) return { providerId: null, providerLabel: null };
-  const source = await getDataSource(stored.dataSourceId);
+  const source = await getDataSource(access, stored.dataSourceId);
   return {
     providerId: stored.dataSourceId,
     providerLabel: source?.name ?? stored.provider,
@@ -230,32 +248,27 @@ function isPlanSpec(spec: MergeSpecInput | MergePlanInput): spec is MergePlanInp
   return "version" in spec && spec.version === 2;
 }
 
-export async function openMergeAdapters(spec: MergeSpecInput | MergePlanInput): Promise<MergeAdapters | MergePlanAdapters> {
+export async function openMergeAdapters(
+  access: DataSourceAccess,
+  spec: MergeSpecInput | MergePlanInput,
+): Promise<MergeAdapters | MergePlanAdapters> {
   if (isPlanSpec(spec)) {
     const sources: Record<string, ReturnType<typeof getAdapter>> = {};
     for (const source of spec.sources) {
-      const config = await getDataSourceConfig(source.dataSourceId);
-      if (!config) {
-        throw new MergeSpecError("invalid", `Dash could not find data source ${source.alias}.`, [
-          { path: "sources", message: `Dash could not find data source ${source.alias}.` },
-        ]);
-      }
-      sources[source.alias] = getAdapter(source.dataSourceId, config);
+      const config = await getDataSourceConfig(access, source.dataSourceId);
+      if (!config) throw new Error("Data source not found");
+      sources[source.alias] = getAdapter(access.workspaceId, source.dataSourceId, config);
     }
     return { sources };
   }
   const [configA, configB] = await Promise.all([
-    getDataSourceConfig(spec.sourceA.dataSourceId),
-    getDataSourceConfig(spec.sourceB.dataSourceId),
+    getDataSourceConfig(access, spec.sourceA.dataSourceId),
+    getDataSourceConfig(access, spec.sourceB.dataSourceId),
   ]);
-  if (!configA || !configB) {
-    throw new MergeSpecError("invalid", "Dash could not find a data source.", [
-      { path: "sourceA", message: "Dash could not find a data source." },
-    ]);
-  }
+  if (!configA || !configB) throw new Error("Data source not found");
   return {
-    a: getAdapter(spec.sourceA.dataSourceId, configA),
-    b: getAdapter(spec.sourceB.dataSourceId, configB),
+    a: getAdapter(access.workspaceId, spec.sourceA.dataSourceId, configA),
+    b: getAdapter(access.workspaceId, spec.sourceB.dataSourceId, configB),
   };
 }
 

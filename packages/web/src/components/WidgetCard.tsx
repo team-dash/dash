@@ -2,8 +2,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Link2 } from "lucide-react";
 import type { DashboardWidget } from "@dash/core";
-import { api } from "~/lib/api";
 import { cn } from "~/lib/cn";
+import { useWorkspace } from "./WorkspaceProvider";
 import { Chart } from "./Chart";
 import { DataTable } from "./DataTable";
 import { KpiCard } from "./KpiCard";
@@ -110,11 +110,12 @@ export function WidgetCard({
   getShareUrl?: () => string;
 }) {
   const snapshot = widget.snapshot;
+  const { workspace, workspaceApi } = useWorkspace();
   const query = useQuery({
-    queryKey: ["widget", widget.id, widget.dataSourceId, widget.query],
+    queryKey: ["widget", workspace.id, widget.id, widget.dataSourceId, widget.query],
     enabled: !snapshot,
     queryFn: async () => {
-      const payload = await api<{ result: { rows: Record<string, unknown>[] } }>(
+      const payload = await workspaceApi<{ result: { rows: Record<string, unknown>[] } }>(
         `/api/data-sources/${widget.dataSourceId}/query`,
         { method: "POST", body: JSON.stringify(widget.query) },
       );

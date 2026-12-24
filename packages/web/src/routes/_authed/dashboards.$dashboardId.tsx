@@ -36,7 +36,7 @@ function DashboardPage() {
     },
   });
   const sourcesQuery = useQuery({
-    queryKey: ["data-sources"],
+    queryKey: ["data-sources", workspace.id],
     queryFn: async () => {
       const payload = await api<{ dataSources: DataSourceRecord[] }>("/api/data-sources");
       return payload.dataSources;

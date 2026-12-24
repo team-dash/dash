@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { mysqlSslFromUri, type Dashboard, type DataSourceRecord } from "@dash/core";
-import { api } from "~/lib/api";
 import { useWorkspace } from "~/components/WorkspaceProvider";
 import { parseBigQueryUri } from "~/lib/bigquery-uri";
 import {
@@ -260,9 +259,9 @@ function DataSourcesPage() {
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
   const sources = useQuery({
-    queryKey: ["data-sources"],
+    queryKey: ["data-sources", workspace.id],
     queryFn: async () => {
-      const payload = await api<{ dataSources: DataSourceRecord[] }>("/api/data-sources");
+      const payload = await workspaceApi<{ dataSources: DataSourceRecord[] }>("/api/data-sources");
       return payload.dataSources;
     },
   });
@@ -577,7 +576,7 @@ function DataSourcesPage() {
                       password: form.password,
                       ssl: form.ssl,
                     };
-      return api<{ dataSource: DataSourceRecord }>("/api/data-sources", {
+      return workspaceApi<{ dataSource: DataSourceRecord }>("/api/data-sources", {
         method: "POST",
         body: JSON.stringify({
           name: form.name.trim(),
@@ -599,7 +598,7 @@ function DataSourcesPage() {
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      await api(`/api/data-sources/${id}`, { method: "DELETE" });
+      await workspaceApi(`/api/data-sources/${id}`, { method: "DELETE" });
     },
     onSuccess: async () => {
       setPendingDelete(null);

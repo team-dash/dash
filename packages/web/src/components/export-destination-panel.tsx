@@ -17,7 +17,7 @@ export function exportPreferencePath(workspaceId: string): string {
  * The owner of a personal workspace or an organization admin changes it.
  */
 export function ExportDestinationPanel() {
-  const { workspace } = useWorkspace();
+  const { workspace, workspaceApi } = useWorkspace();
   const canManage = workspace.canManage;
   const queryClient = useQueryClient();
   const queryKey = ["export-preference", workspace.id];
@@ -27,8 +27,8 @@ export function ExportDestinationPanel() {
       (await api<{ preference: ExportPreference | null }>(exportPreferencePath(workspace.id))).preference,
   });
   const sources = useQuery({
-    queryKey: ["data-sources"],
-    queryFn: async () => (await api<{ dataSources: DataSourceRecord[] }>("/api/data-sources")).dataSources,
+    queryKey: ["data-sources", workspace.id],
+    queryFn: async () => (await workspaceApi<{ dataSources: DataSourceRecord[] }>("/api/data-sources")).dataSources,
   });
   const [dataSourceId, setDataSourceId] = useState<string>();
   const [targetName, setTargetName] = useState<string>();

@@ -52,13 +52,13 @@ export function DatasetBuilderPanel({ onClose }: { onClose: () => void }) {
   const canSave = workspace.role !== "viewer";
 
   const sourcesQuery = useQuery({
-    queryKey: ["data-sources", "builder"],
+    queryKey: ["data-sources", workspace.id, "builder"],
     queryFn: async () => (await workspaceApi<{ dataSources: DataSourceRecord[] }>("/api/data-sources")).dataSources,
   });
 
   const schemaQueries = useQueries({
     queries: state.sources.map((source) => ({
-      queryKey: ["data-source-schema", source.dataSourceId],
+      queryKey: ["data-source-schema", workspace.id, source.dataSourceId],
       enabled: Boolean(source.dataSourceId),
       queryFn: async () =>
         (await workspaceApi<{ schema: AdapterSchema }>(`/api/data-sources/${encodeURIComponent(source.dataSourceId)}/schema`)).schema,

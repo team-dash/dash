@@ -295,6 +295,8 @@ export function registerMergeTools(
     userId: string;
     /** True when the user manages the workspace. A manager sees each dataset of the workspace. */
     canManage?: boolean;
+    /** True only for an admin browser session in that admin personal workspace. */
+    includeUnowned?: boolean;
     tools?: MergeTools;
   },
 ): void {
@@ -307,6 +309,7 @@ export function registerMergeTools(
         origin: options.origin,
         canEdit: options.canWrite,
         canManage: options.canManage === true,
+        includeUnowned: options.includeUnowned === true,
       }),
       datasetUrl: (datasetId) => datasetPageUrl(options.origin, { id: datasetId, workspaceId: options.workspaceId }),
     });
@@ -315,7 +318,7 @@ export function registerMergeTools(
     "describe_sources",
     {
       description: [
-        "List Dash data sources, or describe the ones you name.",
+        "List Dash data sources in the current workspace, or describe the ones you name.",
         "Omit dataSourceIds to list ids and names.",
         "Pass dataSourceIds to get each schema.",
         "Pass resources to get a sample of rows.",

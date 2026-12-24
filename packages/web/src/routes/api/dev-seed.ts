@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { isResponse, requireAdminSession } from "~/server/guard";
-import { error, json, readJson } from "~/server/http";
+import { error, json, readJson, type AuthContext } from "~/server/http";
+import { dataSourceAccess, type DataSourceAccess } from "~/server/services/data-sources";
+import { ensurePersonalWorkspace, getWorkspace, WorkspaceError } from "~/server/services/workspaces";
 import {
   DevSeedError,
   devSeedEnabled,
@@ -35,6 +37,18 @@ function disabled(): Response {
   return error(404, "Not found", "not_found");
 }
 
+async function seedAccess(request: Request, auth: AuthContext): Promise<DataSourceAccess | Response> {
+  const requested = request.headers.get("x-dash-workspace-id");
+  const id = requested && requested.trim() !== "" ? requested : await ensurePersonalWorkspace(auth.user.id);
+  try {
+    const workspace = await getWorkspace(auth.user, id);
+    return dataSourceAccess({ ...auth, workspace });
+  } catch (cause) {
+    if (cause instanceof WorkspaceError) return error(cause.status, cause.message, "workspace_access");
+    throw cause;
+  }
+}
+
 function failure(cause: unknown): Response {
   if (cause instanceof DevSeedError) return error(cause.status, cause.message, cause.code);
   if (cause instanceof ServerClosingError) return error(503, cause.message, "server_closing");
@@ -53,12 +67,14 @@ export const Route = createFileRoute("/api/dev-seed")({
         if (!devSeedEnabled()) return disabled();
         const auth = await requireAdminSession(request);
         if (isResponse(auth)) return auth;
+        const access = await seedAccess(request, auth);
+        if (access instanceof Response) return access;
         const selected = sourceIdFrom(request);
         if (!selected.ok) return error(400, "Invalid seed request", "invalid_body");
         const size = sizeSchema.catch("standard").parse(new URL(request.url).searchParams.get("size") ?? "standard");
         try {
-          const plan = await getDevSeedPlan(size, selected.sourceId);
-          return json({ plan, state: await getDevSeedState(), erase: await getDevSeedErasePreview(selected.sourceId) });
+          const plan = await getDevSeedPlan(access, size, selected.sourceId);
+          return json({ plan, state: await getDevSeedState(), erase: await getDevSeedErasePreview(access, selected.sourceId) });
         } catch (cause) {
           return failure(cause);
         }
@@ -67,11 +83,13 @@ export const Route = createFileRoute("/api/dev-seed")({
         if (!devSeedEnabled()) return disabled();
         const auth = await requireAdminSession(request);
         if (isResponse(auth)) return auth;
+        const access = await seedAccess(request, auth);
+        if (access instanceof Response) return access;
         const parsed = startSchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) return error(400, "Invalid seed request", "invalid_body");
         try {
           const start = parsed.data.fresh ? startDevSeedFresh : startDevSeed;
-          return json({ state: await start(auth.user, parsed.data.planId, parsed.data.size, parsed.data.sourceId) }, { status: 202 });
+          return json({ state: await start(access, auth.user, parsed.data.planId, parsed.data.size, parsed.data.sourceId) }, { status: 202 });
         } catch (cause) {
           return failure(cause);
         }
@@ -80,10 +98,12 @@ export const Route = createFileRoute("/api/dev-seed")({
         if (!devSeedEnabled()) return disabled();
         const auth = await requireAdminSession(request);
         if (isResponse(auth)) return auth;
+        const access = await seedAccess(request, auth);
+        if (access instanceof Response) return access;
         const selected = sourceIdFrom(request);
         if (!selected.ok) return error(400, "Invalid seed request", "invalid_body");
         try {
-          return json({ state: await startDevSeedRemoval(auth.user, selected.sourceId) }, { status: 202 });
+          return json({ state: await startDevSeedRemoval(access, auth.user, selected.sourceId) }, { status: 202 });
         } catch (cause) {
           return failure(cause);
         }
