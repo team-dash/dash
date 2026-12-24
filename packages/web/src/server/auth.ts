@@ -302,6 +302,7 @@ export function toPublicToken(row: ApiTokenDoc): PublicApiToken {
     createdAt: row.createdAt,
     lastUsedAt: row.lastUsedAt,
     expiresAt: row.expiresAt,
+    refreshRole: row.scopes.includes("mcp") ? (row.refreshRole ?? "data_analyst") : null,
   };
 }
 
@@ -319,6 +320,7 @@ export async function issueApiToken(input: {
   name: string;
   scopes: ApiTokenScope[];
   expiresAt: string | null;
+  refreshRole?: "data_analyst" | "data_management";
 }): Promise<{ token: string; record: Awaited<ReturnType<typeof listTokens>>[number] }> {
   await assertUserExists(input.userId);
   await getWorkspace(toPublicUser((await findUserById(input.userId))!), input.workspaceId);
@@ -339,6 +341,9 @@ export async function issueApiToken(input: {
     lastUsedAt: null,
     revokedAt: null,
     createdAt,
+    ...(input.scopes.includes("mcp")
+      ? { refreshRole: input.refreshRole ?? "data_analyst" }
+      : {}),
   };
   await (await apiTokens()).insertOne(record);
   return { token, record: toPublicToken(record) };
@@ -391,13 +396,17 @@ async function tokenAuth(token: string): Promise<AuthContext | undefined> {
     tokenKind: row.kind ?? "token",
     tokenId: row._id,
     workspaceId: row.workspaceId,
+    refreshRole: row.scopes.includes("mcp") ? (row.refreshRole === "data_management" ? "data_management" : "data_analyst") : undefined,
   };
 }
 
 export async function resolveAuth(request: Request): Promise<AuthContext | undefined> {
   const token = bearerToken(request);
   if (token) {
-    return tokenAuth(token);
+    const api = await tokenAuth(token);
+    if (api) return api;
+    const { authenticateAgentCredential } = await import("./agent-credentials.ts");
+    return authenticateAgentCredential(token);
   }
   const cookies = parseCookies(request.headers.get("cookie"));
   const sessionToken = cookies[SESSION_COOKIE];

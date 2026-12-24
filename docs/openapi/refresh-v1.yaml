@@ -124,6 +124,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Failure"
+  /api/refresh/data-sources:
+    get:
+      operationId: list_data_sources_refresh
+      summary: List data sources that this workspace can use.
+      responses:
+        "200":
+          description: The sources.
+  /api/refresh/datasets:
+    get:
+      operationId: list_datasets
+      summary: List datasets the caller can see.
+      responses:
+        "200":
+          description: The datasets.
+  /api/refresh/charts:
+    get:
+      operationId: list_charts
+      summary: List widgets in the caller workspace.
+      responses:
+        "200":
+          description: The charts.
+  /api/refresh/status:
+    get:
+      operationId: get_refresh_status
+      summary: Return policy, schedule, and the current job.
+      parameters:
+        - in: query
+          name: datasetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The status.
+  /api/refresh/history:
+    get:
+      operationId: get_refresh_history
+      summary: Return refresh history rows the caller can see.
+      responses:
+        "200":
+          description: The history.
+  /api/refresh/issues:
+    post:
+      operationId: report_refresh_issue
+      summary: Store an audit row. Do not start a job.
+      responses:
+        "200":
+          description: The audit row is stored.
+  /api/refresh/schedule:
+    post:
+      operationId: set_refresh_schedule
+      summary: Store a dataset schedule with a minimum interval of 15 minutes.
+      responses:
+        "200":
+          description: The schedule.
+        "403":
+          description: The role cannot set a schedule.
+  /api/refresh/trigger-source:
+    post:
+      operationId: trigger_source_refresh
+      summary: Queue datasets with auto refresh on.
+      responses:
+        "200":
+          description: The queued datasets.
+        "403":
+          description: The role cannot trigger a refresh.
+  /api/refresh/trigger-dataset:
+    post:
+      operationId: trigger_dataset_refresh
+      summary: Queue a manual dataset refresh.
+      responses:
+        "200":
+          description: The job.
+        "403":
+          description: The role cannot trigger a refresh.
   /api/refresh/dataset-settings:
     post:
       operationId: update_dataset_refresh_settings

@@ -377,7 +377,12 @@ export const mcpHandler = createMcpHandler(
       workspace,
       user,
       scopes: (authInfo.scopes ?? ["read", "mcp"]) as ApiTokenScope[],
-      via: "token",
+      via: authInfo.extra?.via === "session" ? "session" : "token",
+      tokenId: typeof authInfo.extra?.tokenId === "string" ? authInfo.extra.tokenId : undefined,
+      refreshRole:
+        authInfo.extra?.refreshRole === "data_management" || authInfo.extra?.refreshRole === "data_analyst"
+          ? authInfo.extra.refreshRole
+          : undefined,
     };
     return buildServer(auth, publicOrigin(requestInfo));
   },

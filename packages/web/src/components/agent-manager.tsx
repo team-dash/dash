@@ -25,16 +25,22 @@ export function AgentManager() {
   });
   const [name, setName] = useState("MCP agent");
   const [write, setWrite] = useState(false);
+  const [role, setRole] = useState<"data_analyst" | "data_management" | "">("");
   const [issued, setIssued] = useState<{ id: string; token: string } | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
 
   const create = useMutation({
     mutationFn: async () => {
       const scopes: ApiTokenScope[] = write ? ["read", "write", "mcp"] : ["read", "mcp"];
-      return workspaceApi<{ token: string; record: PublicApiToken }>("/api/tokens", {
+      if (role !== "data_analyst" && role !== "data_management") {
+        throw new Error("Select Data Analyst or Data Management.");
+      }
+      const issuedCredential = await workspaceApi<{ secret: string; record: { id: string } }>("/api/agent-credentials", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim(), scopes, expiresInDays: 90 }),
+        body: JSON.stringify({ name: name.trim(), role, write }),
       });
+      return { token: issuedCredential.secret, record: { id: issuedCredential.record.id } as PublicApiToken };
+      void scopes;
     },
     onMutate: () => {
       setIssued(null);
@@ -95,7 +101,8 @@ export function AgentManager() {
         note={
           <>
             Use a token when the agent cannot use OAuth. New tokens use the {workspace.name} workspace and expire
-            after 90 days. Dash shows each token once. Send it as <code>Authorization: Bearer dash_live_…</code>.
+            after 90 days. Dash shows each token once. Send it as <code>Authorization: Bearer dash_agent_…</code>.
+            An older <code>dash_live_</code> token still works.
           </>
         }
       >
@@ -117,7 +124,24 @@ export function AgentManager() {
               </CheckRow>
               <p className="text-[13px] text-muted-foreground">The agent can always read data sources and dashboards.</p>
             </div>
-            <Button variant="primary" type="submit" disabled={create.isPending || !name.trim()}>
+            <fieldset className="space-y-2">
+              <legend className="field-label">Role</legend>
+              <label className="check-row flex items-center gap-2">
+                <input type="radio" name="agent-role" checked={role === "data_analyst"} onChange={() => setRole("data_analyst")} />
+                Data Analyst
+              </label>
+              <label className="check-row flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="agent-role"
+                  checked={role === "data_management"}
+                  onChange={() => setRole("data_management")}
+                />
+                Data Management
+              </label>
+              <p className="text-[13px] text-muted-foreground">Select one role. Nothing is selected until you choose.</p>
+            </fieldset>
+            <Button variant="primary" type="submit" disabled={create.isPending || !name.trim() || !role}>
               {create.isPending ? "Please wait…" : "Issue agent token"}
             </Button>
             {create.error ? <p role="alert" className="text-negative">{create.error.message}</p> : null}
@@ -149,6 +173,7 @@ export function AgentManager() {
               <th>Connection</th>
               <th>Workspace</th>
               <th>Scopes</th>
+              <th>Role</th>
               <th>Last used</th>
               <th>Expires</th>
               <th />
@@ -157,7 +182,7 @@ export function AgentManager() {
           <tbody>
             {tokens.isSuccess && agents.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-6 text-muted-foreground">
+                <td colSpan={8} className="py-6 text-muted-foreground">
                   No agents yet. Connect an agent with OAuth or issue a token.
                 </td>
               </tr>
@@ -178,6 +203,7 @@ export function AgentManager() {
                   {workspaces.find((item) => item.id === agent.workspaceId)?.name ?? "No access"}
                 </td>
                 <td>{agent.scopes.join(", ")}</td>
+                <td>{agent.refreshRole === "data_management" ? "Data Management" : "Data Analyst"}</td>
                 <td className="tabular whitespace-nowrap text-muted-foreground">{formatDate(agent.lastUsedAt, "Never")}</td>
                 <td className="tabular whitespace-nowrap text-muted-foreground">{formatDate(agent.expiresAt, "Never")}</td>
                 <td className="text-right">

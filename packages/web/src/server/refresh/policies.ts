@@ -1,7 +1,8 @@
 import { randomId } from "../crypto.ts";
 import { datasets, nowIso, refreshPolicies, type DatasetDoc, type RefreshPolicyDoc } from "../db.ts";
 import { datasetViewer, getDataset, type DatasetViewer } from "../services/datasets.ts";
-import { refreshActor, refreshSettingsWriteGate, type RefreshActor } from "./permissions.ts";
+import { refreshActor, refreshSettingsWriteGate, refreshToolGate, type RefreshActor } from "./permissions.ts";
+import { writeRefreshAudit } from "./audit.ts";
 import type { RefreshFailure, RefreshSuccess } from "./tools.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 
@@ -85,6 +86,8 @@ export async function getRefreshPolicies(
   auth: WorkspaceAuthContext,
   input: { datasetId?: string },
 ): Promise<RefreshSuccess<{ policies: RefreshPolicyView[] }> | RefreshFailure> {
+  const denied = await refreshToolGate(auth, "get_refresh_policies");
+  if (denied) return denied;
   const viewer = datasetViewer(auth);
   const datasetId = input.datasetId?.trim();
   if (datasetId) {
@@ -130,9 +133,20 @@ export async function updateDatasetRefreshSettings(
   if (!visible || visible.workspaceId !== auth.workspace.id) return NOT_FOUND;
   const row = await (await datasets()).findOne({ _id: datasetId, workspaceId: auth.workspace.id });
   if (!row) return NOT_FOUND;
+  const roleDenied = await refreshToolGate(auth, "update_dataset_refresh_settings");
+  if (roleDenied) return roleDenied;
   const actor: RefreshActor = refreshActor(auth);
   const denied = refreshSettingsWriteGate(actor, row);
-  if (denied) return denied;
+  if (denied) {
+    await writeRefreshAudit(auth, {
+      action: "update_dataset_refresh_settings",
+      targetKind: "dataset",
+      targetId: datasetId,
+      result: "denied",
+      code: denied.code,
+    });
+    return denied;
+  }
   const flag =
     typeof input.autoRefreshOnSourceUpdate === "boolean" ? input.autoRefreshOnSourceUpdate : autoRefreshOf(row);
   const watermark =
@@ -153,5 +167,11 @@ export async function updateDatasetRefreshSettings(
     },
     auth.user.id,
   );
+  await writeRefreshAudit(auth, {
+    action: "update_dataset_refresh_settings",
+    targetKind: "dataset",
+    targetId: datasetId,
+    result: "ok",
+  });
   return { ok: true, policy: viewOf({ ...row, auto_refresh_on_source_update: flag }, policy) };
 }

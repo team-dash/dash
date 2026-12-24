@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
-import { json } from "~/server/http";
 import { validateDependencies } from "~/server/refresh/tools";
+import { refreshToolGate } from "~/server/refresh/permissions";
+import { refreshJson } from "~/server/refresh/rest";
 
 export const Route = createFileRoute("/api/refresh/validate-dependencies")({
   server: {
@@ -9,7 +10,9 @@ export const Route = createFileRoute("/api/refresh/validate-dependencies")({
       POST: async ({ request }) => {
         const auth = await requireWorkspace(request, "read");
         if (isResponse(auth)) return auth;
-        return json(await validateDependencies(auth));
+        const denied = await refreshToolGate(auth, "validate_dependencies");
+        if (denied) return refreshJson(denied);
+        return refreshJson(await validateDependencies(auth));
       },
     },
   },

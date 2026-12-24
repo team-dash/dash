@@ -29,6 +29,7 @@ import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedTokensRouteImport } from './routes/_authed/tokens'
 import { Route as AuthedWorkspacesRouteImport } from './routes/_authed/workspaces'
+import { Route as ApiAgentCredentialsRouteImport } from './routes/api/agent-credentials'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev-seed'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
@@ -61,11 +62,20 @@ import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members.$id'
 import { Route as ApiOauthAuthorizeRouteImport } from './routes/api/oauth.authorize'
+import { Route as ApiRefreshChartsRouteImport } from './routes/api/refresh.charts'
+import { Route as ApiRefreshDataSourcesRouteImport } from './routes/api/refresh.data-sources'
 import { Route as ApiRefreshDatasetSettingsRouteImport } from './routes/api/refresh.dataset-settings'
+import { Route as ApiRefreshDatasetsRouteImport } from './routes/api/refresh.datasets'
 import { Route as ApiRefreshDependenciesRouteImport } from './routes/api/refresh.dependencies'
+import { Route as ApiRefreshHistoryRouteImport } from './routes/api/refresh.history'
 import { Route as ApiRefreshInspectSchemaRouteImport } from './routes/api/refresh.inspect-schema'
+import { Route as ApiRefreshIssuesRouteImport } from './routes/api/refresh.issues'
 import { Route as ApiRefreshPoliciesRouteImport } from './routes/api/refresh.policies'
+import { Route as ApiRefreshScheduleRouteImport } from './routes/api/refresh.schedule'
 import { Route as ApiRefreshSchemaHashRouteImport } from './routes/api/refresh.schema-hash'
+import { Route as ApiRefreshStatusRouteImport } from './routes/api/refresh.status'
+import { Route as ApiRefreshTriggerDatasetRouteImport } from './routes/api/refresh.trigger-dataset'
+import { Route as ApiRefreshTriggerSourceRouteImport } from './routes/api/refresh.trigger-source'
 import { Route as ApiRefreshValidateDependenciesRouteImport } from './routes/api/refresh.validate-dependencies'
 import { Route as ApiTokensIndexRouteImport } from './routes/api/tokens.index'
 import { Route as ApiTokensIdRouteImport } from './routes/api/tokens.$id'
@@ -183,6 +193,11 @@ const AuthedWorkspacesRoute = AuthedWorkspacesRouteImport.update({
   id: '/workspaces',
   path: '/workspaces',
   getParentRoute: () => AuthedRoute,
+} as any)
+const ApiAgentCredentialsRoute = ApiAgentCredentialsRouteImport.update({
+  id: '/api/agent-credentials',
+  path: '/api/agent-credentials',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   id: '/api/dev-seed',
@@ -346,15 +361,35 @@ const ApiOauthAuthorizeRoute = ApiOauthAuthorizeRouteImport.update({
   path: '/api/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshChartsRoute = ApiRefreshChartsRouteImport.update({
+  id: '/api/refresh/charts',
+  path: '/api/refresh/charts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRefreshDataSourcesRoute = ApiRefreshDataSourcesRouteImport.update({
+  id: '/api/refresh/data-sources',
+  path: '/api/refresh/data-sources',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshDatasetSettingsRoute =
   ApiRefreshDatasetSettingsRouteImport.update({
     id: '/api/refresh/dataset-settings',
     path: '/api/refresh/dataset-settings',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiRefreshDatasetsRoute = ApiRefreshDatasetsRouteImport.update({
+  id: '/api/refresh/datasets',
+  path: '/api/refresh/datasets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshDependenciesRoute = ApiRefreshDependenciesRouteImport.update({
   id: '/api/refresh/dependencies',
   path: '/api/refresh/dependencies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRefreshHistoryRoute = ApiRefreshHistoryRouteImport.update({
+  id: '/api/refresh/history',
+  path: '/api/refresh/history',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRefreshInspectSchemaRoute = ApiRefreshInspectSchemaRouteImport.update({
@@ -362,14 +397,40 @@ const ApiRefreshInspectSchemaRoute = ApiRefreshInspectSchemaRouteImport.update({
   path: '/api/refresh/inspect-schema',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshIssuesRoute = ApiRefreshIssuesRouteImport.update({
+  id: '/api/refresh/issues',
+  path: '/api/refresh/issues',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshPoliciesRoute = ApiRefreshPoliciesRouteImport.update({
   id: '/api/refresh/policies',
   path: '/api/refresh/policies',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshScheduleRoute = ApiRefreshScheduleRouteImport.update({
+  id: '/api/refresh/schedule',
+  path: '/api/refresh/schedule',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshSchemaHashRoute = ApiRefreshSchemaHashRouteImport.update({
   id: '/api/refresh/schema-hash',
   path: '/api/refresh/schema-hash',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRefreshStatusRoute = ApiRefreshStatusRouteImport.update({
+  id: '/api/refresh/status',
+  path: '/api/refresh/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRefreshTriggerDatasetRoute =
+  ApiRefreshTriggerDatasetRouteImport.update({
+    id: '/api/refresh/trigger-dataset',
+    path: '/api/refresh/trigger-dataset',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiRefreshTriggerSourceRoute = ApiRefreshTriggerSourceRouteImport.update({
+  id: '/api/refresh/trigger-source',
+  path: '/api/refresh/trigger-source',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRefreshValidateDependenciesRoute =
@@ -477,6 +538,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthedTeamRoute
   '/tokens': typeof AuthedTokensRoute
   '/workspaces': typeof AuthedWorkspacesRoute
+  '/api/agent-credentials': typeof ApiAgentCredentialsRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
   '/api/settings': typeof ApiSettingsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -502,11 +564,20 @@ export interface FileRoutesByFullPath {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/charts': typeof ApiRefreshChartsRoute
+  '/api/refresh/data-sources': typeof ApiRefreshDataSourcesRoute
   '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
+  '/api/refresh/datasets': typeof ApiRefreshDatasetsRoute
   '/api/refresh/dependencies': typeof ApiRefreshDependenciesRoute
+  '/api/refresh/history': typeof ApiRefreshHistoryRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
+  '/api/refresh/issues': typeof ApiRefreshIssuesRoute
   '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
+  '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
+  '/api/refresh/status': typeof ApiRefreshStatusRoute
+  '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
+  '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
@@ -551,6 +622,7 @@ export interface FileRoutesByTo {
   '/team': typeof AuthedTeamRoute
   '/tokens': typeof AuthedTokensRoute
   '/workspaces': typeof AuthedWorkspacesRoute
+  '/api/agent-credentials': typeof ApiAgentCredentialsRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
   '/api/settings': typeof ApiSettingsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -576,11 +648,20 @@ export interface FileRoutesByTo {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/charts': typeof ApiRefreshChartsRoute
+  '/api/refresh/data-sources': typeof ApiRefreshDataSourcesRoute
   '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
+  '/api/refresh/datasets': typeof ApiRefreshDatasetsRoute
   '/api/refresh/dependencies': typeof ApiRefreshDependenciesRoute
+  '/api/refresh/history': typeof ApiRefreshHistoryRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
+  '/api/refresh/issues': typeof ApiRefreshIssuesRoute
   '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
+  '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
+  '/api/refresh/status': typeof ApiRefreshStatusRoute
+  '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
+  '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
@@ -627,6 +708,7 @@ export interface FileRoutesById {
   '/_authed/team': typeof AuthedTeamRoute
   '/_authed/tokens': typeof AuthedTokensRoute
   '/_authed/workspaces': typeof AuthedWorkspacesRoute
+  '/api/agent-credentials': typeof ApiAgentCredentialsRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
   '/api/settings': typeof ApiSettingsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -652,11 +734,20 @@ export interface FileRoutesById {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/charts': typeof ApiRefreshChartsRoute
+  '/api/refresh/data-sources': typeof ApiRefreshDataSourcesRoute
   '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
+  '/api/refresh/datasets': typeof ApiRefreshDatasetsRoute
   '/api/refresh/dependencies': typeof ApiRefreshDependenciesRoute
+  '/api/refresh/history': typeof ApiRefreshHistoryRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
+  '/api/refresh/issues': typeof ApiRefreshIssuesRoute
   '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
+  '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
+  '/api/refresh/status': typeof ApiRefreshStatusRoute
+  '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
+  '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
@@ -703,6 +794,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/tokens'
     | '/workspaces'
+    | '/api/agent-credentials'
     | '/api/dev-seed'
     | '/api/settings'
     | '/oauth/authorize'
@@ -728,11 +820,20 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/charts'
+    | '/api/refresh/data-sources'
     | '/api/refresh/dataset-settings'
+    | '/api/refresh/datasets'
     | '/api/refresh/dependencies'
+    | '/api/refresh/history'
     | '/api/refresh/inspect-schema'
+    | '/api/refresh/issues'
     | '/api/refresh/policies'
+    | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
+    | '/api/refresh/status'
+    | '/api/refresh/trigger-dataset'
+    | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
     | '/api/tokens/$id'
     | '/api/users/me'
@@ -777,6 +878,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/tokens'
     | '/workspaces'
+    | '/api/agent-credentials'
     | '/api/dev-seed'
     | '/api/settings'
     | '/oauth/authorize'
@@ -802,11 +904,20 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/charts'
+    | '/api/refresh/data-sources'
     | '/api/refresh/dataset-settings'
+    | '/api/refresh/datasets'
     | '/api/refresh/dependencies'
+    | '/api/refresh/history'
     | '/api/refresh/inspect-schema'
+    | '/api/refresh/issues'
     | '/api/refresh/policies'
+    | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
+    | '/api/refresh/status'
+    | '/api/refresh/trigger-dataset'
+    | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
     | '/api/tokens/$id'
     | '/api/users/me'
@@ -852,6 +963,7 @@ export interface FileRouteTypes {
     | '/_authed/team'
     | '/_authed/tokens'
     | '/_authed/workspaces'
+    | '/api/agent-credentials'
     | '/api/dev-seed'
     | '/api/settings'
     | '/oauth/authorize'
@@ -877,11 +989,20 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/charts'
+    | '/api/refresh/data-sources'
     | '/api/refresh/dataset-settings'
+    | '/api/refresh/datasets'
     | '/api/refresh/dependencies'
+    | '/api/refresh/history'
     | '/api/refresh/inspect-schema'
+    | '/api/refresh/issues'
     | '/api/refresh/policies'
+    | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
+    | '/api/refresh/status'
+    | '/api/refresh/trigger-dataset'
+    | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
     | '/api/tokens/$id'
     | '/api/users/me'
@@ -918,6 +1039,7 @@ export interface RootRouteChildren {
   RegisterRoute: typeof RegisterRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRouteWithChildren
+  ApiAgentCredentialsRoute: typeof ApiAgentCredentialsRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiSettingsRoute: typeof ApiSettingsRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
@@ -941,11 +1063,20 @@ export interface RootRouteChildren {
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
+  ApiRefreshChartsRoute: typeof ApiRefreshChartsRoute
+  ApiRefreshDataSourcesRoute: typeof ApiRefreshDataSourcesRoute
   ApiRefreshDatasetSettingsRoute: typeof ApiRefreshDatasetSettingsRoute
+  ApiRefreshDatasetsRoute: typeof ApiRefreshDatasetsRoute
   ApiRefreshDependenciesRoute: typeof ApiRefreshDependenciesRoute
+  ApiRefreshHistoryRoute: typeof ApiRefreshHistoryRoute
   ApiRefreshInspectSchemaRoute: typeof ApiRefreshInspectSchemaRoute
+  ApiRefreshIssuesRoute: typeof ApiRefreshIssuesRoute
   ApiRefreshPoliciesRoute: typeof ApiRefreshPoliciesRoute
+  ApiRefreshScheduleRoute: typeof ApiRefreshScheduleRoute
   ApiRefreshSchemaHashRoute: typeof ApiRefreshSchemaHashRoute
+  ApiRefreshStatusRoute: typeof ApiRefreshStatusRoute
+  ApiRefreshTriggerDatasetRoute: typeof ApiRefreshTriggerDatasetRoute
+  ApiRefreshTriggerSourceRoute: typeof ApiRefreshTriggerSourceRoute
   ApiRefreshValidateDependenciesRoute: typeof ApiRefreshValidateDependenciesRoute
   ApiTokensIdRoute: typeof ApiTokensIdRoute
   ApiUsersMeRoute: typeof ApiUsersMeRoute
@@ -1101,6 +1232,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspaces'
       preLoaderRoute: typeof AuthedWorkspacesRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/api/agent-credentials': {
+      id: '/api/agent-credentials'
+      path: '/api/agent-credentials'
+      fullPath: '/api/agent-credentials'
+      preLoaderRoute: typeof ApiAgentCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/dev-seed': {
       id: '/api/dev-seed'
@@ -1326,11 +1464,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/charts': {
+      id: '/api/refresh/charts'
+      path: '/api/refresh/charts'
+      fullPath: '/api/refresh/charts'
+      preLoaderRoute: typeof ApiRefreshChartsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/data-sources': {
+      id: '/api/refresh/data-sources'
+      path: '/api/refresh/data-sources'
+      fullPath: '/api/refresh/data-sources'
+      preLoaderRoute: typeof ApiRefreshDataSourcesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/dataset-settings': {
       id: '/api/refresh/dataset-settings'
       path: '/api/refresh/dataset-settings'
       fullPath: '/api/refresh/dataset-settings'
       preLoaderRoute: typeof ApiRefreshDatasetSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/datasets': {
+      id: '/api/refresh/datasets'
+      path: '/api/refresh/datasets'
+      fullPath: '/api/refresh/datasets'
+      preLoaderRoute: typeof ApiRefreshDatasetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/refresh/dependencies': {
@@ -1340,11 +1499,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRefreshDependenciesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/history': {
+      id: '/api/refresh/history'
+      path: '/api/refresh/history'
+      fullPath: '/api/refresh/history'
+      preLoaderRoute: typeof ApiRefreshHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/inspect-schema': {
       id: '/api/refresh/inspect-schema'
       path: '/api/refresh/inspect-schema'
       fullPath: '/api/refresh/inspect-schema'
       preLoaderRoute: typeof ApiRefreshInspectSchemaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/issues': {
+      id: '/api/refresh/issues'
+      path: '/api/refresh/issues'
+      fullPath: '/api/refresh/issues'
+      preLoaderRoute: typeof ApiRefreshIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/refresh/policies': {
@@ -1354,11 +1527,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRefreshPoliciesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/schedule': {
+      id: '/api/refresh/schedule'
+      path: '/api/refresh/schedule'
+      fullPath: '/api/refresh/schedule'
+      preLoaderRoute: typeof ApiRefreshScheduleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/schema-hash': {
       id: '/api/refresh/schema-hash'
       path: '/api/refresh/schema-hash'
       fullPath: '/api/refresh/schema-hash'
       preLoaderRoute: typeof ApiRefreshSchemaHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/status': {
+      id: '/api/refresh/status'
+      path: '/api/refresh/status'
+      fullPath: '/api/refresh/status'
+      preLoaderRoute: typeof ApiRefreshStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/trigger-dataset': {
+      id: '/api/refresh/trigger-dataset'
+      path: '/api/refresh/trigger-dataset'
+      fullPath: '/api/refresh/trigger-dataset'
+      preLoaderRoute: typeof ApiRefreshTriggerDatasetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/trigger-source': {
+      id: '/api/refresh/trigger-source'
+      path: '/api/refresh/trigger-source'
+      fullPath: '/api/refresh/trigger-source'
+      preLoaderRoute: typeof ApiRefreshTriggerSourceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/refresh/validate-dependencies': {
@@ -1605,6 +1806,7 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthAuthorizationServerRoute,
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRouteWithChildren,
+  ApiAgentCredentialsRoute: ApiAgentCredentialsRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiSettingsRoute: ApiSettingsRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
@@ -1628,11 +1830,20 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
+  ApiRefreshChartsRoute: ApiRefreshChartsRoute,
+  ApiRefreshDataSourcesRoute: ApiRefreshDataSourcesRoute,
   ApiRefreshDatasetSettingsRoute: ApiRefreshDatasetSettingsRoute,
+  ApiRefreshDatasetsRoute: ApiRefreshDatasetsRoute,
   ApiRefreshDependenciesRoute: ApiRefreshDependenciesRoute,
+  ApiRefreshHistoryRoute: ApiRefreshHistoryRoute,
   ApiRefreshInspectSchemaRoute: ApiRefreshInspectSchemaRoute,
+  ApiRefreshIssuesRoute: ApiRefreshIssuesRoute,
   ApiRefreshPoliciesRoute: ApiRefreshPoliciesRoute,
+  ApiRefreshScheduleRoute: ApiRefreshScheduleRoute,
   ApiRefreshSchemaHashRoute: ApiRefreshSchemaHashRoute,
+  ApiRefreshStatusRoute: ApiRefreshStatusRoute,
+  ApiRefreshTriggerDatasetRoute: ApiRefreshTriggerDatasetRoute,
+  ApiRefreshTriggerSourceRoute: ApiRefreshTriggerSourceRoute,
   ApiRefreshValidateDependenciesRoute: ApiRefreshValidateDependenciesRoute,
   ApiTokensIdRoute: ApiTokensIdRoute,
   ApiUsersMeRoute: ApiUsersMeRoute,

@@ -111,7 +111,7 @@ describe("MCP OAuth", () => {
       new Request(`${ORIGIN}/api/oauth/authorize`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie: `dash_session=${session}` },
-        body: JSON.stringify({ query, decision: "approve", name: "My ChatGPT", write }),
+        body: JSON.stringify({ query, decision: "approve", name: "My ChatGPT", write, role: "data_management" }),
       }),
     );
     expect(response.status).toBe(200);

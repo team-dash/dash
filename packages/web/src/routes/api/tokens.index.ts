@@ -9,6 +9,7 @@ const createSchema = z.object({
   name: z.string().min(1).max(80),
   scopes: z.array(z.enum(API_TOKEN_SCOPES)).min(1),
   expiresInDays: z.number().int().positive().max(365).optional(),
+  role: z.enum(["data_analyst", "data_management"]).optional(),
 });
 
 export const Route = createFileRoute("/api/tokens/")({
@@ -22,7 +23,23 @@ export const Route = createFileRoute("/api/tokens/")({
         if (auth.via === "token") {
           return error(403, "Session authentication required to manage tokens", "forbidden");
         }
-        return json({ tokens: await listTokens(auth.user.id) });
+        const { listAgentCredentials } = await import("~/server/agent-credentials");
+        const tokens = await listTokens(auth.user.id);
+        const credentials = (await listAgentCredentials(auth.user.id)).map((item) => ({
+          workspaceId: item.workspaceId,
+          id: item.id,
+          kind: "token" as const,
+          apiUserId: null,
+          clientName: null,
+          name: item.name,
+          prefix: item.prefix,
+          scopes: item.scopes,
+          createdAt: item.createdAt,
+          lastUsedAt: item.lastUsedAt,
+          expiresAt: item.expiresAt,
+          refreshRole: item.role,
+        }));
+        return json({ tokens: [...credentials, ...tokens] });
       },
       POST: async ({ request }) => {
         const auth = await requireWorkspace(request, "read");
@@ -40,6 +57,9 @@ export const Route = createFileRoute("/api/tokens/")({
         if (!parsed.data.scopes.includes("mcp")) {
           return error(400, "An agent token needs the mcp scope. Use /api/api-users for an API token.", "invalid_scope");
         }
+        if (parsed.data.role !== "data_analyst" && parsed.data.role !== "data_management") {
+          return error(400, "Select Data Analyst or Data Management.", "role_required");
+        }
         const expiresAt = parsed.data.expiresInDays
           ? new Date(Date.now() + parsed.data.expiresInDays * 86_400_000).toISOString()
           : null;
@@ -49,6 +69,7 @@ export const Route = createFileRoute("/api/tokens/")({
           name: parsed.data.name,
           scopes: parsed.data.scopes as ApiTokenScope[],
           expiresAt,
+          refreshRole: parsed.data.role,
         });
         return json(
           {

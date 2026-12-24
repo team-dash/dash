@@ -123,6 +123,7 @@ function ConsentForm({
   const workspace = workspaces.find((item) => item.id === workspaceId);
   const canWrite = workspace !== undefined && workspace.role !== "viewer";
   const [write, setWrite] = useState(requestedScopes.includes("write"));
+  const [role, setRole] = useState<"data_analyst" | "data_management" | "">("");
   const [pending, setPending] = useState<"approve" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -133,7 +134,7 @@ function ConsentForm({
       const payload = await api<{ redirectTo: string }>("/api/oauth/authorize", {
         method: "POST",
         headers: { "x-dash-workspace-id": workspaceId },
-        body: JSON.stringify({ query, decision, name: name.trim(), write: write && canWrite }),
+        body: JSON.stringify({ query, decision, name: name.trim(), write: write && canWrite, role }),
       });
       window.location.assign(payload.redirectTo);
     } catch (cause) {
@@ -190,9 +191,26 @@ function ConsentForm({
           <p className="text-muted-foreground">You have viewer access to this workspace, so the agent can only read.</p>
         ) : null}
       </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="field-label">Role</legend>
+        <label className="check-row flex items-center gap-2">
+          <input type="radio" name="refresh-role" checked={role === "data_analyst"} onChange={() => setRole("data_analyst")} />
+          Data Analyst
+        </label>
+        <label className="check-row flex items-center gap-2">
+          <input
+            type="radio"
+            name="refresh-role"
+            checked={role === "data_management"}
+            onChange={() => setRole("data_management")}
+          />
+          Data Management
+        </label>
+        <p className="text-[13px] text-muted-foreground">Select one role. Nothing is selected until you choose.</p>
+      </fieldset>
       {error ? <p role="alert" className="text-negative">{error}</p> : null}
       <div className="flex gap-3">
-        <Button variant="primary" type="submit" className="flex-1" disabled={pending !== null || !name.trim() || !workspaceId}>
+        <Button variant="primary" type="submit" className="flex-1" disabled={pending !== null || !name.trim() || !workspaceId || !role}>
           {pending === "approve" ? "Please wait…" : "Create agent"}
         </Button>
         <Button type="button" disabled={pending !== null} onClick={() => void decide("deny")}>

@@ -58,6 +58,8 @@ export interface ApiTokenDoc {
   /** OAuth agents only. The client that received the tokens. */
   clientId?: string;
   clientName?: string;
+  /** Agent role. A missing value reads as Data Analyst. */
+  refreshRole?: "data_analyst" | "data_management";
   /** OAuth agents only. SHA-256 of the current refresh token. */
   refreshTokenHash?: string;
   /** OAuth agents only. The current access token stops working at this time. */
@@ -282,6 +284,20 @@ async function ensureIndexes(db: Db): Promise<void> {
       { workspaceId: 1, widgetId: 1, createdAt: -1 },
       { name: "widget_snapshots_widget" },
     ),
+    db.collection("agent_credentials").createIndex({ secretHash: 1 }, { unique: true, name: "agent_credentials_secret" }),
+    db.collection("agent_credentials").createIndex(
+      { workspaceId: 1, userId: 1, revokedAt: 1 },
+      { name: "agent_credentials_owner" },
+    ),
+    db.collection("refresh_schedules").createIndex(
+      { workspaceId: 1, datasetId: 1 },
+      { unique: true, name: "refresh_schedules_dataset" },
+    ),
+    db.collection("refresh_history").createIndex(
+      { workspaceId: 1, datasetId: 1, createdAt: -1 },
+      { name: "refresh_history_dataset" },
+    ),
+    db.collection("refresh_audit").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "refresh_audit_workspace" }),
     db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
     db.collection("sessions").createIndex(
       { tokenHash: 1 },
@@ -613,6 +629,78 @@ export async function refreshExecutionControl(): Promise<Collection<RefreshExecu
 
 export async function widgetSnapshots(): Promise<Collection<WidgetSnapshotDoc>> {
   return (await getDb()).collection<WidgetSnapshotDoc>("widget_snapshots");
+}
+
+export interface AgentCredentialDoc {
+  _id: string;
+  workspaceId: string;
+  userId: string;
+  name: string;
+  secretHash: string;
+  prefix: string;
+  toolScopes: string[];
+  role: "data_analyst" | "data_management";
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface RefreshScheduleDoc {
+  _id: string;
+  workspaceId: string;
+  datasetId: string;
+  timezone: string;
+  cron: string;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RefreshHistoryDoc {
+  _id: string;
+  workspaceId: string;
+  datasetId: string;
+  jobId: string;
+  schemaHash: string | null;
+  dataHash: string | null;
+  definitionHash: string | null;
+  snapshotId: string | null;
+  rowCount: number | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface RefreshAuditDoc {
+  _id: string;
+  workspaceId: string;
+  actorUserId: string;
+  credentialId: string | null;
+  action: string;
+  targetKind: string;
+  targetId: string;
+  result: string;
+  code: string | null;
+  createdAt: string;
+}
+
+export async function agentCredentials(): Promise<Collection<AgentCredentialDoc>> {
+  return (await getDb()).collection<AgentCredentialDoc>("agent_credentials");
+}
+
+export async function refreshSchedules(): Promise<Collection<RefreshScheduleDoc>> {
+  return (await getDb()).collection<RefreshScheduleDoc>("refresh_schedules");
+}
+
+export async function refreshHistory(): Promise<Collection<RefreshHistoryDoc>> {
+  return (await getDb()).collection<RefreshHistoryDoc>("refresh_history");
+}
+
+export async function refreshAudit(): Promise<Collection<RefreshAuditDoc>> {
+  return (await getDb()).collection<RefreshAuditDoc>("refresh_audit");
 }
 
 export interface WorkspaceDoc {

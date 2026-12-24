@@ -19,6 +19,7 @@ const decisionSchema = z.discriminatedUnion("decision", [
     decision: z.literal("approve"),
     name: z.string().trim().min(1).max(80).optional(),
     write: z.boolean().optional(),
+    role: z.enum(["data_analyst", "data_management"]),
   }),
 ]);
 
@@ -70,6 +71,7 @@ export const Route = createFileRoute("/api/oauth/authorize")({
           workspaceId: auth.workspace.id,
           name: parsed.data.name ?? check.request.client.name,
           write: parsed.data.write ?? false,
+          role: parsed.data.role,
         });
         return json({ redirectTo });
       },

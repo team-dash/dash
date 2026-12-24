@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
-import { json } from "~/server/http";
 import { dataSourceAccess } from "~/server/services/data-sources";
 import { inspectSchema } from "~/server/refresh/tools";
+import { refreshToolGate } from "~/server/refresh/permissions";
+import { refreshJson } from "~/server/refresh/rest";
 
 export const Route = createFileRoute("/api/refresh/inspect-schema")({
   server: {
@@ -11,8 +12,10 @@ export const Route = createFileRoute("/api/refresh/inspect-schema")({
         const auth = await requireWorkspace(request, "read");
         if (isResponse(auth)) return auth;
         const dataSourceId = new URL(request.url).searchParams.get("dataSourceId") ?? "";
+        const denied = await refreshToolGate(auth, "inspect_schema");
+        if (denied) return refreshJson(denied);
         const result = await inspectSchema(dataSourceAccess(auth), dataSourceId);
-        return json(result, { status: result.ok ? 200 : result.code === "not_found" ? 404 : 400 });
+        return refreshJson(result);
       },
     },
   },
