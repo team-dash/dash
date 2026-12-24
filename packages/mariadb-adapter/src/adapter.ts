@@ -8,7 +8,7 @@ import {
   QueryValidationError,
 } from "@dash/core";
 import { createPool, type FieldInfo, type Pool, type PoolConfig } from "mariadb";
-import { INTROSPECT_SQL, compileSelect } from "./sql.ts";
+import { INTROSPECT_SQL, compileCount, compileMaxWatermark, compileSelect } from "./sql.ts";
 import { mariadbTls } from "./tls.ts";
 
 export interface SqlQueryResult {
@@ -334,6 +334,20 @@ export class MariadbAdapter implements DataAdapter {
       rowCount: result.rows.length,
       truncated: result.rows.length === (input.limit ?? 1000),
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    const compiled = compileCount(resource);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    const compiled = compileMaxWatermark(resource, column);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    const value = result.rows[0]?.m;
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

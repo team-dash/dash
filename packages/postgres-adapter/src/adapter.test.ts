@@ -54,6 +54,21 @@ async function requireCluster(adapter: PostgresAdapter): Promise<void> {
   }
 }
 
+describe("PostgresAdapter change detection reads", () => {
+  it("counts rows and reads a watermark on a fixture table", async () => {
+    const adapter = createPostgresAdapter(clusterConfig());
+    try {
+      await requireCluster(adapter);
+      const count = await adapter.countRows("orders");
+      expect(count).toBeGreaterThan(0);
+      const watermark = await adapter.maxWatermark("orders", "id");
+      expect(watermark).not.toBeNull();
+    } finally {
+      await adapter.close();
+    }
+  });
+});
+
 describe("PostgresAdapter when each address of the host refuses", () => {
   // Node gives this error for a host that has two addresses, for example a pooler host.
   function refusedAdapter(): PostgresAdapter {

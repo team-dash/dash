@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultParseSearch } from "@tanstack/react-router";
 import type { DashboardWidget } from "@dash/core";
 import { createUser } from "./auth.ts";
+import { createDataSource } from "./services/data-sources.ts";
 import { createDashboard, getDashboard } from "./services/dashboards.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "./services/workspaces.ts";
 import { mcpHandler } from "./mcp.ts";
@@ -149,7 +150,14 @@ describe("mcp handler", () => {
     expect((await call("add_chart_widget", { dashboardId: privateDashboard.id, title: "No", dataSourceId: "demo", resource: "sales", chartType: "bar" })).isError).toBe(true);
     const dashboard = JSON.parse((await call("create_dashboard", { name: "Shared dashboard" })).content[0].text);
     expect(dashboard.workspaceId).toBe(shared.id);
-    const updated = JSON.parse((await call("add_chart_widget", { dashboardId: dashboard.id, title: "Sales", dataSourceId: "demo", resource: "sales", chartType: "bar" })).content[0].text);
+    const source = await createDataSource({
+      name: "Shared warehouse",
+      description: "",
+      config: { kind: "postgres", host: "127.0.0.1", database: "dash", user: "dash" },
+      createdBy: user.id,
+      workspaceId: shared.id,
+    });
+    const updated = JSON.parse((await call("add_chart_widget", { dashboardId: dashboard.id, title: "Sales", dataSourceId: source.id, resource: "sales", chartType: "bar" })).content[0].text);
     expect(updated.widgets).toHaveLength(1);
     expect((await getDashboard(personal, privateDashboard.id))?.widgets).toEqual([]);
     expect(JSON.parse((await call("list_dashboards")).content[0].text).map((item: { id: string }) => item.id)).toEqual([dashboard.id]);
@@ -221,6 +229,13 @@ describe("mcp handler", () => {
     const user = await createUser({ email: "mcp-cypher@example.com", name: "MCP", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(user.id);
     const dashboard = await createDashboard({ workspaceId, name: "Commerce", description: "", widgets: [], createdBy: user.id });
+    const source = await createDataSource({
+      name: "Neo4j",
+      description: "",
+      config: { kind: "neo4j", host: "127.0.0.1", database: "neo4j", user: "neo4j" },
+      createdBy: user.id,
+      workspaceId,
+    });
     const statement = [
       "MATCH (s:commerce_supplier)-[:SUPPLIES]->(comp:commerce_component)-[:USED_IN]->(p:commerce_product)",
       "MATCH (o:commerce_order {status: $status})-[:HAS_LINE]->(line:commerce_line)-[:FOR_PRODUCT]->(p)",
@@ -230,7 +245,7 @@ describe("mcp handler", () => {
     const result = await callTool(user.id, workspaceId, "add_chart_widget", {
       dashboardId: dashboard.id,
       title: "Open order value",
-      dataSourceId: "neo4j-demo",
+      dataSourceId: source.id,
       statement,
       parameters: { status: "open" },
       chartType: "bar",
@@ -240,7 +255,7 @@ describe("mcp handler", () => {
     expect(result.isError).toBeUndefined();
     const [widget] = (await getDashboard(workspaceId, dashboard.id))!.widgets;
     expect(widget).toMatchObject({
-      dataSourceId: "neo4j-demo",
+      dataSourceId: source.id,
       query: {
         resource: "cypher",
         statement,

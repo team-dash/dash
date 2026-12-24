@@ -227,3 +227,11 @@ export function introspectSql(catalog: string, schema?: string): string {
     `LIMIT ${INTROSPECT_ROW_CAP + 1}`,
   ].join(" ");
 }
+export function compileCount(resource: string, context: DatabricksSqlContext): { text: string; params: DatabricksParam[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource, context)}`, params: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string, context: DatabricksSqlContext): { text: string; params: DatabricksParam[] } {
+  assertIdentifier(column, "column");
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource, context)}`, params: [] };
+}

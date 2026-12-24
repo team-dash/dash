@@ -18,6 +18,8 @@ import {
   type DatabricksQueryResult,
 } from "./http.ts";
 import {
+  compileCount,
+  compileMaxWatermark,
   compileSelect,
   INTROSPECT_ROW_CAP,
   introspectSql,
@@ -406,6 +408,26 @@ export class DatabricksAdapter implements DataAdapter {
       rowCount: rows.length,
       truncated,
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    if (!this.#context) {
+      throw new QueryValidationError("Databricks SQL catalog is required");
+    }
+    const compiled = compileCount(resource, this.#context);
+    const result = await this.#client.query(compiled.text, compiled.params);
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    if (!this.#context) {
+      throw new QueryValidationError("Databricks SQL catalog is required");
+    }
+    const compiled = compileMaxWatermark(resource, column, this.#context);
+    const result = await this.#client.query(compiled.text, compiled.params);
+    const value = result.rows[0]?.m;
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

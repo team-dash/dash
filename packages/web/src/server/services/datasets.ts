@@ -740,6 +740,8 @@ export async function deleteDataset(viewer: DatasetViewer, id: string): Promise<
   const row = await findVisible(viewer, id);
   if (!row || row.workspaceId !== viewer.workspaceId || !viewer.canEdit) return false;
   await removeStoredDataset(row.workspaceId, id);
+  const { removeDatasetEdges } = await import("../refresh/edges.ts");
+  await removeDatasetEdges(row.workspaceId, id);
   return true;
 }
 
@@ -881,6 +883,19 @@ export async function importMergedDataset(input: {
   }
   const stored = await (await datasets()).findOne({ _id: id, workspaceId: input.workspaceId });
   if (!stored) throw new DatasetError(500, "The import failed. No dataset was saved.", "import_failed");
+  const { syncDatasetEdges } = await import("../refresh/edges.ts");
+  await syncDatasetEdges({
+    id: stored._id,
+    workspaceId: stored.workspaceId,
+    provenance: {
+      prompt: stored.prompt,
+      spec: stored.spec,
+      sources: stored.sources,
+      createdAt: stored.createdAt,
+    },
+  });
+  const { recordDatasetSchema } = await import("../refresh/snapshots.ts");
+  await recordDatasetSchema(stored.workspaceId, stored._id, stored.schema);
   return {
     id: stored._id,
     name: stored.name,

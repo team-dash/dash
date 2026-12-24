@@ -144,3 +144,11 @@ WHERE c.table_schema NOT IN (
 ORDER BY c.table_schema, c.table_name, c.ordinal_position
 LIMIT 10001
 `;
+
+export function compileCount(resource: string): { text: string; values: unknown[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource)}`, values: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string): { text: string; values: unknown[] } {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource)}`, values: [] };
+}

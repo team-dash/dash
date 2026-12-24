@@ -212,6 +212,34 @@ async function ensureIndexes(db: Db): Promise<void> {
       { datasetId: 1, index: 1 },
       { unique: true, name: "dataset_row_chunks" },
     ),
+    db.collection("schema_snapshots").createIndex(
+      { workspaceId: 1, sourceId: 1, createdAt: -1 },
+      { name: "schema_snapshots_source" },
+    ),
+    db.collection("schema_snapshots").createIndex(
+      { workspaceId: 1, datasetId: 1, createdAt: -1 },
+      { name: "schema_snapshots_dataset" },
+    ),
+    db.collection("schema_snapshots").createIndex(
+      { workspaceId: 1, subjectKind: 1, sourceId: 1, datasetId: 1, schemaHash: 1 },
+      { unique: true, name: "schema_snapshots_hash" },
+    ),
+    db.collection("schema_snapshots").createIndex(
+      { expireAt: 1 },
+      { expireAfterSeconds: 0, name: "schema_snapshots_ttl" },
+    ),
+    db.collection("dependency_edges").createIndex(
+      { workspaceId: 1, fromKind: 1, fromId: 1, toKind: 1, toId: 1, resource: 1 },
+      { unique: true, name: "dependency_edges_unique" },
+    ),
+    db.collection("dependency_edges").createIndex(
+      { workspaceId: 1, fromKind: 1, fromId: 1 },
+      { name: "dependency_edges_from" },
+    ),
+    db.collection("dependency_edges").createIndex(
+      { workspaceId: 1, toKind: 1, toId: 1 },
+      { name: "dependency_edges_to" },
+    ),
     db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
     db.collection("sessions").createIndex(
       { tokenHash: 1 },
@@ -437,6 +465,39 @@ export async function datasets(): Promise<Collection<DatasetDoc>> {
 
 export async function datasetRows(): Promise<Collection<DatasetRowChunkDoc>> {
   return (await getDb()).collection<DatasetRowChunkDoc>("dataset_rows");
+}
+
+export interface SchemaSnapshotDoc {
+  _id: string;
+  workspaceId: string;
+  subjectKind: "source" | "dataset";
+  sourceId?: string;
+  datasetId?: string;
+  schemaHash: string;
+  sampleBased: boolean;
+  truncated: boolean;
+  canonical: string;
+  createdAt: string;
+  expireAt: Date;
+}
+
+export interface DependencyEdgeDoc {
+  _id: string;
+  workspaceId: string;
+  fromKind: "source" | "dataset" | "chart" | "dashboard";
+  fromId: string;
+  toKind: "source" | "dataset" | "chart" | "dashboard";
+  toId: string;
+  resource: string;
+  updatedAt: string;
+}
+
+export async function schemaSnapshots(): Promise<Collection<SchemaSnapshotDoc>> {
+  return (await getDb()).collection<SchemaSnapshotDoc>("schema_snapshots");
+}
+
+export async function dependencyEdges(): Promise<Collection<DependencyEdgeDoc>> {
+  return (await getDb()).collection<DependencyEdgeDoc>("dependency_edges");
 }
 
 export interface WorkspaceDoc {

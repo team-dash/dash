@@ -10,7 +10,7 @@ import {
 } from "@dash/core";
 import pg from "pg";
 import { type CockroachTlsMode, cockroachSession } from "./connection.ts";
-import { INTROSPECT_SQL, compileSelect } from "./sql.ts";
+import { INTROSPECT_SQL, compileCount, compileMaxWatermark, compileSelect } from "./sql.ts";
 
 const QUERY_TIMEOUT_MS = 60_000;
 const MAX_PAGE = 10_000;
@@ -254,6 +254,20 @@ export class CockroachAdapter implements DataAdapter {
       rowCount: rows.length,
       truncated: extra || (!lookAhead && rows.length === limit),
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    const compiled = compileCount(resource);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    const compiled = compileMaxWatermark(resource, column);
+    const result = await this.#client.query(compiled.text, compiled.values);
+    const value = result.rows[0]?.m;
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

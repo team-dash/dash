@@ -7,7 +7,7 @@ import {
   type DataAdapter,
 } from "@dash/core";
 import { Client, type ClientOptions, types } from "cassandra-driver";
-import { compileSelect, isSystemKeyspace } from "./cql.ts";
+import { compileCount, compileMaxWatermark, compileSelect, isSystemKeyspace } from "./cql.ts";
 import { cassandraSession } from "./connection.ts";
 import { columnPosition, normalizeValue } from "./values.ts";
 
@@ -200,6 +200,22 @@ export class CassandraAdapter implements DataAdapter {
       rowCount: rows.length,
       truncated: rows.length === compiled.limit,
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    const compiled = compileCount(resource);
+    const result = await this.#client.execute(compiled.text, compiled.values, { prepare: true });
+    const row = result.rows[0];
+    return Number(row?.n ?? row?.get?.("n") ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    const compiled = compileMaxWatermark(resource, column);
+    const result = await this.#client.execute(compiled.text, compiled.values, { prepare: true });
+    const row = result.rows[0];
+    const value = row?.m ?? row?.get?.("m");
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

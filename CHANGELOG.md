@@ -4,8 +4,13 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- `add_chart_widget` and the dashboard REST writes refuse a data source from another workspace. The result is the same as a missing source.
+
 ### Added
 
+- Dash stores a SHA-256 schema hash for each source and each dataset in `schema_snapshots`. Dash stores workspace dependency edges in `dependency_edges`. Four detectors report schema, data, dataset definition, and chart config change. MCP and REST expose `inspect_schema`, `get_schema_hash`, `get_dependency_map`, and `validate_dependencies`. The OpenAPI 3.1 document is `docs/openapi/refresh-v1.yaml`. See [ADR 0032](docs/adr/0032-schema-hash-and-dependency-map.md).
 - ADR 0030 and `docs/refresh/agent-refresh-design.md` record the agent refresh architecture, storage, jobs, tools, and later phases. `docs/agents/data-manager-prompt.md` is the version 1 Data Manager prompt.
 - `docs/refresh/agent-refresh-audit.md` records the current connections, datasets, MCP tools, auth, jobs, and storage. Later refresh phases can reuse those modules.
 - The Datasets page can build a dataset from connected sources. You pick each source, then join or union. The page shows a preview, the quality panel, and the fan-out guard. Save uses the dataset import. See [ADR 0029](docs/adr/0029-dataset-builder.md).

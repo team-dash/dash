@@ -20,6 +20,7 @@ import {
 import { dataSourceAccess, getDataSource, listDataSources } from "./services/data-sources.ts";
 import { queryDataSource, schemaForDataSource } from "./services/query.ts";
 import { registerMergeTools } from "../merge/register-tools.ts";
+import { registerRefreshReadTools } from "./refresh/register-tools.ts";
 
 /** Combined array elements and object members allowed in one tools/call payload. */
 const MAX_TOOL_INPUT_ELEMENTS = 10_000;
@@ -285,6 +286,9 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
         if (!dashboard) {
           return errorResult("Dashboard not found");
         }
+        if (!input.rows && input.dataSourceId && !(await getDataSource(access, input.dataSourceId))) {
+          return sourceNotFound();
+        }
         const y = dashboard.widgets.reduce((max, widget) => Math.max(max, widget.layout.y + widget.layout.h), 0);
         const base = {
           id: randomId(),
@@ -349,6 +353,7 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     canManage: auth.workspace.canManage,
     includeUnowned: access.includeUnowned,
   });
+  registerRefreshReadTools(server, auth);
   registerDashboardApps(server, auth, origin);
   return server;
 }

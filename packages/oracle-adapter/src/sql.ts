@@ -143,3 +143,11 @@ WHERE c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')
   AND c.table_name NOT LIKE 'BIN$%'
 ORDER BY c.owner, c.table_name, c.column_id
 `;
+
+export function compileCount(resource: string): { text: string; values: unknown[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource)}`, values: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string): { text: string; values: unknown[] } {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource)}`, values: [] };
+}

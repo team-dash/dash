@@ -12,6 +12,8 @@ import { createBigQueryClient, type BigQueryClient, type BigQueryQueryResult } f
 import {
   assertLocation,
   assertProjectId,
+  compileCount,
+  compileMaxWatermark,
   compileSelect,
   introspectSql,
   type BigQuerySqlContext,
@@ -154,6 +156,26 @@ export class BigQueryAdapter implements DataAdapter {
       rowCount: result.rows.length,
       truncated: result.rows.length === compiled.limit,
     };
+  }
+
+
+  async countRows(resource: string): Promise<number> {
+    if (!this.#context) {
+      throw new QueryValidationError("BigQuery project is required");
+    }
+    const compiled = compileCount(resource, this.#context);
+    const result = await this.#client.query(compiled.text, compiled.params);
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async maxWatermark(resource: string, column: string): Promise<string | null> {
+    if (!this.#context) {
+      throw new QueryValidationError("BigQuery project is required");
+    }
+    const compiled = compileMaxWatermark(resource, column, this.#context);
+    const result = await this.#client.query(compiled.text, compiled.params);
+    const value = result.rows[0]?.m;
+    return value == null ? null : String(value);
   }
 
   async close(): Promise<void> {

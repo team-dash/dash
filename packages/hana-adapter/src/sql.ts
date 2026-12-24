@@ -141,3 +141,11 @@ ORDER BY "namespace", "name", "position"
 `;
 
 export const TEST_CONNECTION_SQL = 'SELECT 1 AS "ok" FROM DUMMY';
+
+export function compileCount(resource: string): { text: string; values: unknown[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource)}`, values: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string): { text: string; values: unknown[] } {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource)}`, values: [] };
+}

@@ -48,7 +48,10 @@ export async function createDashboard(input: {
     createdAt,
     updatedAt: createdAt,
   });
-  return (await getDashboard(input.workspaceId, id))!;
+  const created = (await getDashboard(input.workspaceId, id))!;
+  const { syncDashboardEdges } = await import("../refresh/edges.ts");
+  await syncDashboardEdges(created);
+  return created;
 }
 
 export async function updateDashboard(
@@ -78,7 +81,13 @@ export async function updateDashboard(
   const row = await (
     await dashboards()
   ).findOneAndUpdate({ _id: id, workspaceId }, { $set, $inc: { version: 1 } }, { returnDocument: "after" });
-  return row ? toDashboard(row) : undefined;
+  if (!row) return undefined;
+  const dashboard = toDashboard(row);
+  if (patch.widgets !== undefined) {
+    const { syncDashboardEdges } = await import("../refresh/edges.ts");
+    await syncDashboardEdges(dashboard);
+  }
+  return dashboard;
 }
 
 const APPEND_ATTEMPTS = 5;
@@ -105,12 +114,26 @@ export async function appendDashboardWidget(
       { $push: { widgets: widget }, $set: { updatedAt: nowIso() }, $inc: { version: 1 } },
       { returnDocument: "after" },
     );
-    if (updated) return toDashboard(updated);
+    if (updated) {
+      const dashboard = toDashboard(updated);
+      const { syncDashboardEdges } = await import("../refresh/edges.ts");
+      await syncDashboardEdges(dashboard);
+      return dashboard;
+    }
   }
   throw new Error("The dashboard changed during the update. Try again.");
 }
 
 export async function deleteDashboard(workspaceId: string, id: string): Promise<boolean> {
+  const current = await getDashboard(workspaceId, id);
   const result = await (await dashboards()).deleteOne({ _id: id, workspaceId });
+  if (result.deletedCount === 1 && current) {
+    const { removeDashboardEdges } = await import("../refresh/edges.ts");
+    await removeDashboardEdges(
+      workspaceId,
+      id,
+      current.widgets.map((widget) => widget.id),
+    );
+  }
   return result.deletedCount === 1;
 }

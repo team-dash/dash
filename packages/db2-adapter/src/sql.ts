@@ -126,3 +126,10 @@ WHERE T.TYPE IN ('T', 'V')
   )
 ORDER BY C.TABSCHEMA, C.TABNAME, C.COLNO
 `;
+export function compileCount(resource: string, schema: string | undefined): { text: string; values: unknown[] } {
+  return { text: `SELECT COUNT(*) AS n FROM ${qualifyResource(resource, schema)}`, values: [] };
+}
+
+export function compileMaxWatermark(resource: string, column: string, schema: string | undefined): { text: string; values: unknown[] } {
+  return { text: `SELECT MAX(${quoteIdent(column)}) AS m FROM ${qualifyResource(resource, schema)}`, values: [] };
+}

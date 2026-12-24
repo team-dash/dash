@@ -376,5 +376,10 @@ export async function deleteDataSource(access: DataSourceAccess, id: string): Pr
   const row = await visibleRow(access, id);
   if (!row) return false;
   const result = await (await dataSources()).deleteOne({ _id: id });
+  if (result.deletedCount === 1) {
+    const owner = ownerWorkspaceId(row) ?? access.workspaceId;
+    const { removeSourceEdges } = await import("../refresh/edges.ts");
+    await removeSourceEdges(owner, id);
+  }
   return result.deletedCount === 1;
 }
