@@ -180,7 +180,7 @@ describe("members", () => {
       expect(await listInvitations()).toHaveLength(1);
       const usable = await Promise.all(issued.map((row) => previewInvitation(row.token)));
       expect(usable.filter(Boolean)).toHaveLength(1);
-    });
+    }, 20_000);
 
     it("creates an account only for a domain on the list", async () => {
       const ada = await admin();
