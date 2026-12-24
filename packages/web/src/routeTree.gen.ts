@@ -61,8 +61,10 @@ import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members.$id'
 import { Route as ApiOauthAuthorizeRouteImport } from './routes/api/oauth.authorize'
+import { Route as ApiRefreshDatasetSettingsRouteImport } from './routes/api/refresh.dataset-settings'
 import { Route as ApiRefreshDependenciesRouteImport } from './routes/api/refresh.dependencies'
 import { Route as ApiRefreshInspectSchemaRouteImport } from './routes/api/refresh.inspect-schema'
+import { Route as ApiRefreshPoliciesRouteImport } from './routes/api/refresh.policies'
 import { Route as ApiRefreshSchemaHashRouteImport } from './routes/api/refresh.schema-hash'
 import { Route as ApiRefreshValidateDependenciesRouteImport } from './routes/api/refresh.validate-dependencies'
 import { Route as ApiTokensIndexRouteImport } from './routes/api/tokens.index'
@@ -344,6 +346,12 @@ const ApiOauthAuthorizeRoute = ApiOauthAuthorizeRouteImport.update({
   path: '/api/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshDatasetSettingsRoute =
+  ApiRefreshDatasetSettingsRouteImport.update({
+    id: '/api/refresh/dataset-settings',
+    path: '/api/refresh/dataset-settings',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiRefreshDependenciesRoute = ApiRefreshDependenciesRouteImport.update({
   id: '/api/refresh/dependencies',
   path: '/api/refresh/dependencies',
@@ -352,6 +360,11 @@ const ApiRefreshDependenciesRoute = ApiRefreshDependenciesRouteImport.update({
 const ApiRefreshInspectSchemaRoute = ApiRefreshInspectSchemaRouteImport.update({
   id: '/api/refresh/inspect-schema',
   path: '/api/refresh/inspect-schema',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRefreshPoliciesRoute = ApiRefreshPoliciesRouteImport.update({
+  id: '/api/refresh/policies',
+  path: '/api/refresh/policies',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRefreshSchemaHashRoute = ApiRefreshSchemaHashRouteImport.update({
@@ -489,8 +502,10 @@ export interface FileRoutesByFullPath {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
   '/api/refresh/dependencies': typeof ApiRefreshDependenciesRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
+  '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
@@ -561,8 +576,10 @@ export interface FileRoutesByTo {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
   '/api/refresh/dependencies': typeof ApiRefreshDependenciesRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
+  '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
@@ -635,8 +652,10 @@ export interface FileRoutesById {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
   '/api/refresh/dependencies': typeof ApiRefreshDependenciesRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
+  '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
@@ -709,8 +728,10 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/dataset-settings'
     | '/api/refresh/dependencies'
     | '/api/refresh/inspect-schema'
+    | '/api/refresh/policies'
     | '/api/refresh/schema-hash'
     | '/api/refresh/validate-dependencies'
     | '/api/tokens/$id'
@@ -781,8 +802,10 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/dataset-settings'
     | '/api/refresh/dependencies'
     | '/api/refresh/inspect-schema'
+    | '/api/refresh/policies'
     | '/api/refresh/schema-hash'
     | '/api/refresh/validate-dependencies'
     | '/api/tokens/$id'
@@ -854,8 +877,10 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/dataset-settings'
     | '/api/refresh/dependencies'
     | '/api/refresh/inspect-schema'
+    | '/api/refresh/policies'
     | '/api/refresh/schema-hash'
     | '/api/refresh/validate-dependencies'
     | '/api/tokens/$id'
@@ -916,8 +941,10 @@ export interface RootRouteChildren {
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
+  ApiRefreshDatasetSettingsRoute: typeof ApiRefreshDatasetSettingsRoute
   ApiRefreshDependenciesRoute: typeof ApiRefreshDependenciesRoute
   ApiRefreshInspectSchemaRoute: typeof ApiRefreshInspectSchemaRoute
+  ApiRefreshPoliciesRoute: typeof ApiRefreshPoliciesRoute
   ApiRefreshSchemaHashRoute: typeof ApiRefreshSchemaHashRoute
   ApiRefreshValidateDependenciesRoute: typeof ApiRefreshValidateDependenciesRoute
   ApiTokensIdRoute: typeof ApiTokensIdRoute
@@ -1299,6 +1326,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/dataset-settings': {
+      id: '/api/refresh/dataset-settings'
+      path: '/api/refresh/dataset-settings'
+      fullPath: '/api/refresh/dataset-settings'
+      preLoaderRoute: typeof ApiRefreshDatasetSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/dependencies': {
       id: '/api/refresh/dependencies'
       path: '/api/refresh/dependencies'
@@ -1311,6 +1345,13 @@ declare module '@tanstack/react-router' {
       path: '/api/refresh/inspect-schema'
       fullPath: '/api/refresh/inspect-schema'
       preLoaderRoute: typeof ApiRefreshInspectSchemaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refresh/policies': {
+      id: '/api/refresh/policies'
+      path: '/api/refresh/policies'
+      fullPath: '/api/refresh/policies'
+      preLoaderRoute: typeof ApiRefreshPoliciesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/refresh/schema-hash': {
@@ -1587,8 +1628,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
+  ApiRefreshDatasetSettingsRoute: ApiRefreshDatasetSettingsRoute,
   ApiRefreshDependenciesRoute: ApiRefreshDependenciesRoute,
   ApiRefreshInspectSchemaRoute: ApiRefreshInspectSchemaRoute,
+  ApiRefreshPoliciesRoute: ApiRefreshPoliciesRoute,
   ApiRefreshSchemaHashRoute: ApiRefreshSchemaHashRoute,
   ApiRefreshValidateDependenciesRoute: ApiRefreshValidateDependenciesRoute,
   ApiTokensIdRoute: ApiTokensIdRoute,

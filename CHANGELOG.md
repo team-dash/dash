@@ -10,6 +10,10 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Each dataset has `auto_refresh_on_source_update`. The default is false. A missing field reads as false.
+- A source update queues only a dataset with the flag on. The dataset keeps its current snapshot when the flag is off.
+- Manual refresh and a dataset schedule ignore the flag.
+- MCP and REST expose `get_refresh_policies` and `update_dataset_refresh_settings`. See [ADR 0033](docs/adr/0033-auto-refresh-on-source-update.md).
 - Dash stores a SHA-256 schema hash for each source and each dataset in `schema_snapshots`. Dash stores workspace dependency edges in `dependency_edges`. Four detectors report schema, data, dataset definition, and chart config change. MCP and REST expose `inspect_schema`, `get_schema_hash`, `get_dependency_map`, and `validate_dependencies`. The OpenAPI 3.1 document is `docs/openapi/refresh-v1.yaml`. See [ADR 0032](docs/adr/0032-schema-hash-and-dependency-map.md).
 - ADR 0030 and `docs/refresh/agent-refresh-design.md` record the agent refresh architecture, storage, jobs, tools, and later phases. `docs/agents/data-manager-prompt.md` is the version 1 Data Manager prompt.
 - `docs/refresh/agent-refresh-audit.md` records the current connections, datasets, MCP tools, auth, jobs, and storage. Later refresh phases can reuse those modules.

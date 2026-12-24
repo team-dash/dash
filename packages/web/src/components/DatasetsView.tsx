@@ -8,12 +8,19 @@ import {
   type MergeStep,
   type PublicUser,
 } from "@dash/core";
-import { AccessForm, personName, visibilitySummary, type DatasetAccessState } from "~/components/dataset-access";
+import {
+  AccessForm,
+  RefreshSettingsForm,
+  personName,
+  visibilitySummary,
+  type DatasetAccessState,
+  type DatasetRefreshState,
+} from "~/components/dataset-access";
 import { MergeQualityPanel } from "~/components/merge-quality-panel";
 import { Badge, Button, EmptyState, ICON_STROKE, IconButton } from "~/components/ui";
 import { cn } from "~/lib/cn";
 
-export type { DatasetAccessState } from "~/components/dataset-access";
+export type { DatasetAccessState, DatasetRefreshState } from "~/components/dataset-access";
 
 export interface DatasetPreviewState {
   status: "ready" | "loading" | "error";
@@ -388,11 +395,13 @@ export function DatasetDetail({
   preview,
   workspaceId,
   access,
+  refresh,
 }: {
   dataset: DatasetRecord;
   /** The selected workspace. A dataset of a different workspace shows a shared label. */
   workspaceId?: string;
   access?: DatasetAccessState;
+  refresh?: DatasetRefreshState;
   /** The link back to the list of datasets. */
   backLink: ReactNode;
   offset: number;
@@ -402,9 +411,12 @@ export function DatasetDetail({
 }) {
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  const [refreshOpen, setRefreshOpen] = useState(false);
   const schemaId = useId();
   const accessId = useId();
+  const refreshId = useId();
   const canChangeAccess = dataset.canManage && access !== undefined;
+  const canChangeRefresh = dataset.canManage && refresh !== undefined;
   // While the next page loads, the table keeps the last page, so that the layout does not jump.
   const page = preview.status === "error" ? undefined : preview.page;
   const start = page?.offset ?? offset;
@@ -447,6 +459,17 @@ export function DatasetDetail({
                 {accessOpen ? "Hide access" : "Change access"}
               </Button>
             ) : null}
+            {canChangeRefresh ? (
+              <Button
+                type="button"
+                size="sm"
+                aria-expanded={refreshOpen}
+                aria-controls={refreshId}
+                onClick={() => setRefreshOpen((open) => !open)}
+              >
+                {refreshOpen ? "Hide refresh settings" : "Refresh settings"}
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
@@ -470,6 +493,14 @@ export function DatasetDetail({
           id={accessId}
           dataset={dataset}
           access={access}
+        />
+      ) : null}
+      {canChangeRefresh && refreshOpen ? (
+        <RefreshSettingsForm
+          key={String(dataset.autoRefreshOnSourceUpdate)}
+          id={refreshId}
+          dataset={dataset}
+          refresh={refresh}
         />
       ) : null}
       {schemaOpen ? <SchemaList dataset={dataset} id={schemaId} /> : null}

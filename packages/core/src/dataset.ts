@@ -363,6 +363,11 @@ export interface DatasetRecord {
   visibility: DatasetVisibility;
   /** True when the person who reads this record can change its visibility. */
   canManage: boolean;
+  /**
+   * True when a source-update event can queue a refresh of this dataset.
+   * A missing stored field reads as false.
+   */
+  autoRefreshOnSourceUpdate: boolean;
 }
 
 /** One page of stored rows. */

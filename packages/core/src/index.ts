@@ -48,6 +48,7 @@ export type {
   KpiSpec,
   QueryWidget,
   SnapshotCell,
+  WidgetMaterialization,
   SnapshotWidget,
   WidgetSnapshot,
   WidgetType,

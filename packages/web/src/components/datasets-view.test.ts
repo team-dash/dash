@@ -2,8 +2,14 @@ import type { DatasetPage, DatasetRecord, MergeQuality, PublicUser } from "@dash
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AccessForm } from "./dataset-access.tsx";
-import { DatasetDetail, DatasetList, type DatasetAccessState, type DatasetPreviewState } from "./DatasetsView.tsx";
+import { AccessForm, AUTO_REFRESH_HELPER, AUTO_REFRESH_LABEL, RefreshSettingsForm } from "./dataset-access.tsx";
+import {
+  DatasetDetail,
+  DatasetList,
+  type DatasetAccessState,
+  type DatasetPreviewState,
+  type DatasetRefreshState,
+} from "./DatasetsView.tsx";
 
 function dataset(patch: Partial<DatasetRecord> = {}): DatasetRecord {
   return {
@@ -47,6 +53,7 @@ function dataset(patch: Partial<DatasetRecord> = {}): DatasetRecord {
     createdBy: "ada",
     visibility: { kind: "workspace", userIds: [] },
     canManage: false,
+    autoRefreshOnSourceUpdate: false,
     ...patch,
   };
 }
@@ -71,6 +78,7 @@ function detail(patch: {
   preview: DatasetPreviewState;
   workspaceId?: string;
   access?: DatasetAccessState;
+  refresh?: DatasetRefreshState;
 }): string {
   return html(
     createElement(DatasetDetail, {
@@ -82,6 +90,7 @@ function detail(patch: {
       preview: patch.preview,
       ...(patch.workspaceId ? { workspaceId: patch.workspaceId } : {}),
       ...(patch.access ? { access: patch.access } : {}),
+      ...(patch.refresh ? { refresh: patch.refresh } : {}),
     }),
   );
 }
@@ -352,6 +361,19 @@ describe("Dataset details", () => {
     expect(markup).not.toContain("Save access");
   });
 
+  it("shows the auto refresh label and helper text to a person who can manage the dataset", () => {
+    const own = dataset({ canManage: true });
+    const closed = detail({
+      dataset: own,
+      preview: { status: "loading" },
+      workspaceId: "personal:ada",
+      access: { members, saving: false, onSave: () => undefined },
+      refresh: { saving: false, onSave: () => undefined },
+    });
+    expect(closed).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*Refresh settings/);
+    expect(closed).not.toContain("Automatically refresh when source data updates");
+  });
+
   it("offers a closed access form to a person who can manage the dataset", () => {
     const own = dataset({ canManage: true });
     const markup = detail({
@@ -363,6 +385,41 @@ describe("Dataset details", () => {
     expect(markup).not.toContain(">shared with you<");
     expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*Change access/);
     expect(markup).not.toContain("Save access");
+  });
+});
+
+describe("Dataset refresh settings", () => {
+  it("uses the required label and helper text", () => {
+    const own = dataset({ canManage: true, autoRefreshOnSourceUpdate: false });
+    const markup = html(
+      createElement(RefreshSettingsForm, {
+        id: "refresh",
+        dataset: own,
+        refresh: { saving: false, onSave: () => undefined },
+      }),
+    );
+    expect(markup).toContain(AUTO_REFRESH_LABEL);
+    expect(markup).toContain(AUTO_REFRESH_HELPER);
+    expect(markup).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="false"/);
+    expect(markup).toContain(">Off<");
+    expect(markup).not.toContain('type="checkbox"');
+    expect(AUTO_REFRESH_LABEL).toBe("Automatically refresh when source data updates");
+    expect(AUTO_REFRESH_HELPER).toBe(
+      "When enabled, this dataset automatically updates whenever its underlying data sources refresh. When disabled, the dataset retains its current data until manually refreshed or refreshed through its own configured schedule.",
+    );
+  });
+
+  it("shows the On state when auto refresh is on", () => {
+    const own = dataset({ canManage: true, autoRefreshOnSourceUpdate: true });
+    const markup = html(
+      createElement(RefreshSettingsForm, {
+        id: "refresh",
+        dataset: own,
+        refresh: { saving: false, onSave: () => undefined },
+      }),
+    );
+    expect(markup).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="true"/);
+    expect(markup).toContain(">On<");
   });
 });
 

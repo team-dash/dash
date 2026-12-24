@@ -168,6 +168,15 @@ export interface DatasetDoc {
   createdAt: string;
   /** Who can see the dataset. An older document has no value. Dash reads that as `workspace`. */
   visibility?: DatasetVisibility;
+  /**
+   * When true, a source-update event can queue a refresh.
+   * An older document has no value. Dash reads that as false.
+   */
+  auto_refresh_on_source_update?: boolean;
+  /** The snapshot that reads use. An older document has no value. */
+  currentSnapshotId?: string;
+  /** Good snapshot ids, oldest first. Dash keeps at most 3. */
+  snapshotIds?: string[];
 }
 
 /** One group of rows for a dataset. `index` is the group number from zero. */
@@ -177,6 +186,8 @@ export interface DatasetRowChunkDoc {
   workspaceId: string;
   index: number;
   rows: Record<string, unknown>[];
+  /** The snapshot that owns this group. An older document has no value. */
+  snapshotId?: string;
 }
 
 export interface DashboardDoc {
@@ -196,6 +207,18 @@ let client: MongoClient | undefined;
 let database: Db | undefined;
 let connectTask: Promise<Db> | undefined;
 
+async function migrateDatasetRowIndex(db: Db): Promise<void> {
+  const collection = db.collection("dataset_rows");
+  const indexes = await collection.indexes().catch(() => []);
+  if (indexes.some((index) => index.name === "dataset_row_chunks")) {
+    await collection.dropIndex("dataset_row_chunks");
+  }
+  await collection.createIndex(
+    { datasetId: 1, snapshotId: 1, index: 1 },
+    { unique: true, name: "dataset_row_snapshot_chunks" },
+  );
+}
+
 async function ensureIndexes(db: Db): Promise<void> {
   await Promise.all([
     db.collection("workspaces").createIndex({ ownerId: 1 }, {
@@ -208,10 +231,7 @@ async function ensureIndexes(db: Db): Promise<void> {
     db.collection("datasets").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "workspace_datasets" }),
     db.collection("datasets").createIndex({ "visibility.kind": 1, createdAt: -1 }, { name: "dataset_visibility" }),
     db.collection("datasets").createIndex({ "visibility.userIds": 1 }, { name: "dataset_people" }),
-    db.collection("dataset_rows").createIndex(
-      { datasetId: 1, index: 1 },
-      { unique: true, name: "dataset_row_chunks" },
-    ),
+    migrateDatasetRowIndex(db),
     db.collection("schema_snapshots").createIndex(
       { workspaceId: 1, sourceId: 1, createdAt: -1 },
       { name: "schema_snapshots_source" },
@@ -239,6 +259,28 @@ async function ensureIndexes(db: Db): Promise<void> {
     db.collection("dependency_edges").createIndex(
       { workspaceId: 1, toKind: 1, toId: 1 },
       { name: "dependency_edges_to" },
+    ),
+    db.collection("refresh_policies").createIndex(
+      { workspaceId: 1, datasetId: 1 },
+      { unique: true, name: "refresh_policies_dataset" },
+    ),
+    db.collection("refresh_policies").createIndex(
+      { workspaceId: 1, updatedAt: -1 },
+      { name: "refresh_policies_updated" },
+    ),
+    db.collection("refresh_jobs_v2").createIndex({ idempotencyKey: 1 }, { unique: true, name: "refresh_jobs_v2_idempotency" }),
+    db.collection("refresh_jobs_v2").createIndex(
+      { status: 1, nextAttemptAt: 1, leaseUntil: 1 },
+      { name: "refresh_jobs_v2_claim" },
+    ),
+    db.collection("refresh_jobs_v2").createIndex(
+      { workspaceId: 1, createdAt: -1 },
+      { name: "refresh_jobs_v2_workspace" },
+    ),
+    db.collection("refresh_jobs_v2").createIndex({ datasetId: 1, status: 1 }, { name: "refresh_jobs_v2_dataset" }),
+    db.collection("widget_snapshots").createIndex(
+      { workspaceId: 1, widgetId: 1, createdAt: -1 },
+      { name: "widget_snapshots_widget" },
     ),
     db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
     db.collection("sessions").createIndex(
@@ -498,6 +540,79 @@ export async function schemaSnapshots(): Promise<Collection<SchemaSnapshotDoc>> 
 
 export async function dependencyEdges(): Promise<Collection<DependencyEdgeDoc>> {
   return (await getDb()).collection<DependencyEdgeDoc>("dependency_edges");
+}
+
+export interface RefreshPolicyDoc {
+  _id: string;
+  workspaceId: string;
+  datasetId: string;
+  autoRefreshOnSourceUpdate: boolean;
+  watermarkColumn: string | null;
+  schemaHash: string | null;
+  dataHash: string | null;
+  definitionHash: string | null;
+  chartHashes: Record<string, string>;
+  currentSnapshotId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export type RefreshJobKind = "detect_source" | "refresh_dataset" | "refresh_widget";
+export type RefreshJobStatus = "queued" | "leased" | "succeeded" | "failed" | "cancelled";
+export type RefreshTrigger = "manual" | "schedule" | "source_update" | "tick";
+
+export interface RefreshJobDoc {
+  _id: string;
+  workspaceId: string;
+  datasetId: string | null;
+  sourceId: string | null;
+  widgetId: string | null;
+  kind: RefreshJobKind;
+  status: RefreshJobStatus;
+  idempotencyKey: string;
+  leaseOwner: string | null;
+  leaseUntil: string | null;
+  attempt: number;
+  nextAttemptAt: string;
+  trigger: RefreshTrigger;
+  actorUserId: string | null;
+  credentialId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+export interface RefreshExecutionDoc {
+  _id: "refresh_execution";
+  enabled?: boolean;
+}
+
+export interface WidgetSnapshotDoc {
+  _id: string;
+  workspaceId: string;
+  dashboardId: string;
+  widgetId: string;
+  snapshotId: string;
+  rows: Record<string, unknown>[];
+  savedAt: string;
+  createdAt: string;
+}
+
+export async function refreshPolicies(): Promise<Collection<RefreshPolicyDoc>> {
+  return (await getDb()).collection<RefreshPolicyDoc>("refresh_policies");
+}
+
+export async function refreshJobsV2(): Promise<Collection<RefreshJobDoc>> {
+  return (await getDb()).collection<RefreshJobDoc>("refresh_jobs_v2");
+}
+
+export async function refreshExecutionControl(): Promise<Collection<RefreshExecutionDoc>> {
+  return (await getDb()).collection<RefreshExecutionDoc>("settings");
+}
+
+export async function widgetSnapshots(): Promise<Collection<WidgetSnapshotDoc>> {
+  return (await getDb()).collection<WidgetSnapshotDoc>("widget_snapshots");
 }
 
 export interface WorkspaceDoc {

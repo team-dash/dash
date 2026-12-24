@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DatasetRecord, DatasetVisibility, DatasetVisibilityKind, PublicUser } from "@dash/core";
 import { Select, type SelectOption } from "~/components/Select";
-import { Button, CheckRow } from "~/components/ui";
+import { Button, CheckRow, Switch } from "~/components/ui";
 
 /** The state of one visibility save. */
 export interface DatasetAccessState {
@@ -32,6 +32,60 @@ export function visibilitySummary(dataset: DatasetRecord, members?: readonly Pub
   if (visibility.userIds.length === 0) return `Only ${creator} and the workspace managers can see this dataset.`;
   const names = visibility.userIds.map((id) => personName(members, id)).join(", ");
   return `Only ${creator}, ${names}, and the workspace managers can see this dataset.`;
+}
+
+/** The state of one auto-refresh save. */
+export interface DatasetRefreshState {
+  saving: boolean;
+  error?: string;
+  onSave: (id: string, autoRefreshOnSourceUpdate: boolean) => void;
+}
+
+export const AUTO_REFRESH_LABEL = "Automatically refresh when source data updates";
+export const AUTO_REFRESH_HELPER =
+  "When enabled, this dataset automatically updates whenever its underlying data sources refresh. When disabled, the dataset retains its current data until manually refreshed or refreshed through its own configured schedule.";
+
+/** The ON/OFF control for auto refresh on a source update. */
+export function RefreshSettingsForm({
+  dataset,
+  refresh,
+  id,
+}: {
+  dataset: DatasetRecord;
+  refresh: DatasetRefreshState;
+  id: string;
+}) {
+  const [enabled, setEnabled] = useState(dataset.autoRefreshOnSourceUpdate);
+  return (
+    <section id={id} aria-label="Refresh" className="card space-y-3 p-4">
+      <div className="flex items-start gap-3">
+        <Switch
+          checked={enabled}
+          onCheckedChange={setEnabled}
+          labelledBy={`${id}-label`}
+          describedBy={`${id}-helper`}
+        />
+        <div>
+          <p id={`${id}-label`} className="field-label">{AUTO_REFRESH_LABEL}</p>
+          <p id={`${id}-helper`} className="mt-1 text-[13px] text-muted-foreground">{AUTO_REFRESH_HELPER}</p>
+        </div>
+      </div>
+      {refresh.error ? (
+        <p role="alert" className="text-negative">
+          {refresh.error}
+        </p>
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        variant="primary"
+        disabled={refresh.saving}
+        onClick={() => refresh.onSave(dataset.id, enabled)}
+      >
+        {refresh.saving ? "Please wait…" : "Save refresh settings"}
+      </Button>
+    </section>
+  );
 }
 
 /** The form that changes who can see one dataset. The details page opens it for a person who can manage the dataset. */
