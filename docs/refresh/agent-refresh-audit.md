@@ -1,10 +1,11 @@
 # Agent refresh audit
 
 This document records the current Dash code for agent-managed data refresh.
-The audit uses `main` after merge `5f653d3` (revert #232).
+The audit started from `main` after merge `5f653d3` (revert #232).
 That revert removes the refresh controls, the workspace source scope, and the refresh authorization from #229, #230, and #231.
+This document now records the workspace source scope from ADR 0031.
 Later phases can reuse the modules in this document.
-This audit does not change product behavior.
+The product change for workspace source scope lives in ADR 0031. ADR 0030 assumes that scope.
 
 ## 1. Connections and adapters
 
@@ -16,10 +17,9 @@ The interface has no method for a table row count, a watermark, a checksum, or a
 
 `packages/web/src/server/adapters/registry.ts` builds one adapter for each kind.
 `getAdapter` keeps an in-process map.
-The map key is the data source id.
+The map key contains the workspace id and the data source id.
 The map value has a JSON fingerprint of the connection config and the adapter instance.
 A config change closes the old adapter and opens a new one.
-The cache key does not include a workspace id.
 
 `packages/web/src/server/services/query.ts` loads the decrypted config, then calls the registry.
 `schemaForDataSource` calls `introspectSchema`.
@@ -85,8 +85,8 @@ Those writers are not part of `DataAdapter`.
 ### Credential storage and encryption
 
 `packages/web/src/server/db.ts` stores a data source in the `data_sources` collection.
-`DataSourceDoc` has `_id`, `name`, `kind`, `description`, `configEncrypted`, `createdBy`, `createdAt`, and `updatedAt`.
-The document has no `workspaceId` field.
+`DataSourceDoc` has `_id`, `name`, `kind`, `description`, `configEncrypted`, `createdBy`, `createdAt`, `updatedAt`, and optional `workspaceId`.
+A stored `workspaceId` owns the source. An older document with no `workspaceId` belongs to `personal:` plus `createdBy`.
 
 `packages/web/src/server/services/data-sources.ts` encrypts the full `ConnectionConfig` with `encryptJson`.
 `packages/web/src/server/crypto.ts` uses AES-256-GCM.
@@ -318,9 +318,9 @@ See `toWorkspace` in `packages/web/src/server/services/workspaces.ts`.
 A viewer can read.
 A write scope on a viewer workspace returns 403.
 Only an organization admin can add, change, or remove a data source.
-Those source routes use `requireUser`, not `requireWorkspace`.
+Those source routes use `requireWorkspace`. Each list and read uses the current workspace.
 
-### Isolation after revert #232
+### Isolation after workspace source scope
 
 Dashboards stay in one workspace.
 `getDashboard` and `listDashboards` filter on `workspaceId`.
@@ -328,18 +328,20 @@ Dashboards stay in one workspace.
 Datasets stay in one owner workspace, with the visibility rules in ADR 0022.
 Dataset routes use `requireWorkspace`.
 
-Data sources are organization-wide again.
-`listDataSources` reads every document in `data_sources`.
-`getDataSource` finds a source by id only.
-A stored `workspaceId` on an old source document does not change the read.
-The test in `packages/web/src/server/services/data-sources.test.ts` records that rule.
+Data sources belong to one workspace. See [ADR 0031](../adr/0031-data-source-workspaces.md).
+`listDataSources` returns the sources that the current workspace can use.
+`getDataSource` finds a source by id and then checks that workspace.
+A stored `workspaceId` owns the source.
+An older source with no `workspaceId` belongs to the creator personal workspace.
+The sample workspace can read a source that the sample record names.
+A source with no owner stays hidden from a token.
 
-MCP `list_data_sources`, `get_schema`, `query_data`, and `describe_sources` use the same organization-wide list.
-A live widget query uses the source id on the widget.
-The query route does not check a workspace on the source.
+MCP `list_data_sources`, `get_schema`, `query_data`, and `describe_sources` use the same workspace list.
+A live widget query uses the source id on the widget and the dashboard workspace.
+The query route checks that workspace on the source.
 
 ADR 0009 states that workspace privacy protects dashboards.
-The same ADR states that data sources remain available throughout the organization.
+ADR 0031 replaces the ADR 0009 statement that data sources remain available throughout the organization.
 
 ## 6. Jobs and scheduling
 
@@ -459,7 +461,7 @@ Risk: a flag on the dataset does not change a live widget until charts read snap
 
 Reuse API tokens, OAuth agents, scopes `read` / `write` / `mcp`, workspace bind, revoke, and expiry.
 Gap: there is no refresh scope and no per-dataset grant.
-Gap: a token with `read` can query each organization source today.
+Gap: a token with `read` can query each source in its workspace.
 Risk: a later refresh credential must stay narrower than the current source read path.
 
 ### Versioned Data Manager system prompt
@@ -502,10 +504,9 @@ Gap: there is no refresh page on current `main`.
 
 ### Workspace isolation
 
-Reuse dashboard workspace filters, dataset visibility, token workspace bind, and `requireWorkspace`.
-Gap: data sources are organization-wide after revert #232.
-Gap: source routes do not call `requireWorkspace`.
-A later isolation change must cover list, schema, query, merge, export preference, and live widgets.
+Reuse dashboard workspace filters, dataset visibility, token workspace bind, `requireWorkspace`, and the source owner rules in ADR 0031.
+Source routes call `requireWorkspace`.
+List, schema, query, merge, export preference, and live widgets use the current workspace.
 
 ### Cost assessment
 
@@ -513,10 +514,10 @@ Reuse the fact that Dash pays for no model call.
 A refresh cost is warehouse query cost, merge CPU, MongoDB storage, and container time.
 Gap: Dash does not record query cost or row-scan cost.
 
-## Current baseline after the revert
+## Current baseline
 
-`main` at `5f653d3` has no refresh control module, no refresh job routes, and no refresh MCP tools.
-Data sources have no workspace owner field in `DataSourceDoc`.
+`main` after this change has no refresh control module, no refresh job routes, and no refresh MCP tools.
+Data sources store an optional workspace owner field in `DataSourceDoc`.
 Datasets remain snapshots of a merge or an import.
 Live charts still query a source on each render.
 The adapter contract remains `testConnection`, `introspectSchema`, `query`, and `close`.

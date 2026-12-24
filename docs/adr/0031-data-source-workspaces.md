@@ -2,11 +2,13 @@
 
 ## Status
 
-Accepted. This decision replaces the data-source rules in [ADR 0009](0009-organization-workspaces.md).
+Accepted. This decision replaces the data-source rules in [ADR 0009](0009-organization-workspaces.md). This change applies the approach from pull request 230 again. [ADR 0030](0030-agent-refresh-architecture.md) assumes that each data source belongs to one workspace.
 
 ## Context
 
 A saved data source stores a creator. Older documents do not store a workspace id. Each request selects one workspace. The request must use only the data sources for that workspace.
+
+[ADR 0030](0030-agent-refresh-architecture.md) assumes that a stored `workspaceId` owns the source. It also assumes that a legacy source with no `workspaceId` belongs to `personal:` plus the creator id. This decision records those owner rules in the product.
 
 ## Decision
 
@@ -26,3 +28,4 @@ A saved data source stores a creator. Older documents do not store a workspace i
 - An older source appears in the creator personal workspace.
 - The sample workspace also sees a source that the sample record names.
 - A source with no owner stays hidden from a token.
+- Later refresh work can use the owner rules that ADR 0030 assumes.

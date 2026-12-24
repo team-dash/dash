@@ -12,6 +12,16 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children?: unknown }) => children ?? null,
 }));
 
+vi.mock("./WorkspaceProvider", () => ({
+  useWorkspace: () => ({
+    workspace: { id: "personal:ada", name: "Ada", role: "owner", canManage: true },
+    workspaceApi: async (path: string, init?: RequestInit) => {
+      const response = await fetch(path, init);
+      return response.json();
+    },
+  }),
+}));
+
 describe("seedTargetOptions", () => {
   it("offers All sources and one entry for each seedable source", () => {
     const options = seedTargetOptions([

@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Loader2, MinusCircle, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, api } from "~/lib/api";
+import { ApiError } from "~/lib/api";
 import { Select, type SelectOption } from "~/components/Select";
+import { useWorkspace } from "~/components/WorkspaceProvider";
 import { Badge, Button, Card, Field, Panel } from "~/components/ui";
 
 type Size = "small" | "standard";
@@ -147,16 +148,17 @@ function errorText(error: unknown, fallback: string): string {
  * server answers 404 unless DEMO_ENVIRONMENT is true, so the panel stays hidden.
  */
 export function DevSeedPanel() {
+  const { workspace, workspaceApi } = useWorkspace();
   const queryClient = useQueryClient();
   const [size, setSize] = useState<Size>("standard");
   const [sourceId, setSourceId] = useState(ALL_SOURCES);
   const [confirming, setConfirming] = useState<ConfirmAction | null>(null);
   const query = useQuery({
-    queryKey: ["dev-seed", size, sourceId],
+    queryKey: ["dev-seed", workspace.id, size, sourceId],
     queryFn: async () => {
       try {
         const selected = sourceId ? `&sourceId=${encodeURIComponent(sourceId)}` : "";
-        return await api<PlanResponse>(`/api/dev-seed?size=${size}${selected}`);
+        return await workspaceApi<PlanResponse>(`/api/dev-seed?size=${size}${selected}`);
       } catch (error) {
         // A 404 with no source id means the demo flag is off. The panel stays hidden.
         if (error instanceof ApiError && error.status === 404 && !sourceId) return null;
@@ -178,7 +180,7 @@ export function DevSeedPanel() {
 
   const start = useMutation({
     mutationFn: async () =>
-      api("/api/dev-seed", {
+      workspaceApi("/api/dev-seed", {
         method: "POST",
         body: JSON.stringify({
           planId: query.data?.plan.planId,
@@ -194,7 +196,7 @@ export function DevSeedPanel() {
   const remove = useMutation({
     mutationFn: async () => {
       const selected = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : "";
-      return api(`/api/dev-seed${selected}`, { method: "DELETE" });
+      return workspaceApi(`/api/dev-seed${selected}`, { method: "DELETE" });
     },
     onSettled: async () => {
       setConfirming(null);
@@ -203,7 +205,7 @@ export function DevSeedPanel() {
   });
   const fresh = useMutation({
     mutationFn: async () =>
-      api("/api/dev-seed", {
+      workspaceApi("/api/dev-seed", {
         method: "POST",
         body: JSON.stringify({
           planId: query.data?.plan.planId,

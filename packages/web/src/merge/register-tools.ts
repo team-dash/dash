@@ -318,7 +318,7 @@ export function registerMergeTools(
     "describe_sources",
     {
       description: [
-        "List Dash data sources, or describe the ones you name.",
+        "List Dash data sources in the current workspace, or describe the ones you name.",
         "Omit dataSourceIds to list ids and names.",
         "Pass dataSourceIds to get each schema.",
         "Pass resources to get a sample of rows.",

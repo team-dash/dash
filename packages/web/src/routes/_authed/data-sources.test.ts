@@ -31,7 +31,12 @@ const mysqlSource: DataSourceRecord = {
 vi.mock("~/components/WorkspaceProvider", () => ({
   useWorkspace: () => ({
     workspace: { id: "personal:ada", name: "Ada", role: "admin" },
-    workspaceApi: async () => ({ dashboards: [] }),
+    workspaceApi: async (path: string) => {
+      if (path.includes("/api/data-sources")) {
+        return { dataSources: [mysqlSource] };
+      }
+      return { dashboards: [] };
+    },
   }),
 }));
 

@@ -6,7 +6,7 @@ Dash exposes merge tools over MCP. Any MCP client can call them. The model write
 
 ### describe_sources
 
-List data sources, or describe the ones you name.
+List data sources in the current workspace, or describe the ones you name. A source from another workspace returns `source_not_found`.
 
 | Param | Meaning |
 | --- | --- |

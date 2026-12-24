@@ -59,10 +59,12 @@ describe("data source records", () => {
     });
     await (await dataSources()).updateOne(
       { _id: created.id },
-      { $set: { workspaceId: `personal:${admin.id}` } },
+      { $set: { workspaceId: "team-finance" } },
     );
-    const listed = (await listDataSources()).find((source) => source.id === created.id);
-    const loaded = await getDataSource(created.id);
+    const owner = { workspaceId: "team-finance", includeUnowned: false };
+    const other = { workspaceId: `personal:${admin.id}`, includeUnowned: false };
+    const listed = (await listDataSources(owner)).find((source) => source.id === created.id);
+    const loaded = await getDataSource(owner, created.id);
     expect(listed).toMatchObject({
       id: created.id,
       name: "Finance warehouse",
@@ -75,12 +77,14 @@ describe("data source records", () => {
     });
     expect(listed).not.toHaveProperty("workspaceId");
     expect(loaded).not.toHaveProperty("workspaceId");
-    expect(await getDataSourceConfig(created.id)).toMatchObject({
+    expect(await getDataSourceConfig(owner, created.id)).toMatchObject({
       kind: "postgres",
       host: "127.0.0.1",
       database: "finance",
       user: "analyst",
     });
+    expect((await listDataSources(other)).map((source) => source.id)).not.toContain(created.id);
+    expect(await getDataSource(other, created.id)).toBeUndefined();
   });
 
   it("summarizes a Snowflake source without exposing the password", async () => {

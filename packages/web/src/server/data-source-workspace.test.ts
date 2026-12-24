@@ -15,6 +15,8 @@ import { createSession, createUser, issueApiToken } from "./auth.ts";
 import { dataSources, getDb } from "./db.ts";
 import { mcpHandler } from "./mcp.ts";
 import { createDataSource, sourceReadable } from "./services/data-sources.ts";
+import { createDashboard } from "./services/dashboards.ts";
+import { resolveDashboardView } from "./services/dashboard-view.ts";
 import { importMergedDataset } from "./services/datasets.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
@@ -336,5 +338,74 @@ describe("workspace data source access", () => {
     const missing = await call(DataSourceItem, "GET", { token: tokenC }, { id: "does-not-exist" });
     expect(foreign.status).toBe(404);
     expect(await foreign.json()).toEqual(await missing.json());
+  });
+
+  it("lets the creator personal workspace use a legacy source with no workspace id", async () => {
+    const personal = await ensurePersonalWorkspace(admin.id);
+    const legacy = await createDataSource({
+      name: "Legacy",
+      description: "",
+      config: { kind: "mongodb", ...endpoint(), database },
+      createdBy: admin.id,
+      workspaceId: personal,
+    });
+    await (await dataSources()).updateOne({ _id: legacy.id }, { $unset: { workspaceId: "" } });
+    const personalToken = (await issueApiToken({ userId: admin.id, workspaceId: personal, name: "Personal", scopes: ["read"], expiresAt: null })).token;
+    const listed = await call(DataSources, "GET", { token: personalToken });
+    expect(((await listed.json()) as { dataSources: Array<{ id: string }> }).dataSources.map((source) => source.id)).toContain(legacy.id);
+    expect((await call(DataSourceItem, "GET", { token: personalToken }, { id: legacy.id })).status).toBe(200);
+    const queried = await call(DataSourceQuery, "POST", { token: personalToken }, { id: legacy.id, body: { resource: "customers", limit: 10 } });
+    expect(queried.status).toBe(200);
+    const described = await callTool(admin.id, personal, "describe_sources", {}, READ_MCP);
+    expect((described.sources as Array<{ id: string }>).map((source) => source.id)).toContain(legacy.id);
+    const foreign = await call(DataSourceItem, "GET", { token: readToken }, { id: legacy.id });
+    const missing = await call(DataSourceItem, "GET", { token: readToken }, { id: "does-not-exist" });
+    expect(foreign.status).toBe(404);
+    expect(await foreign.json()).toEqual(await missing.json());
+  });
+
+  it("does not let a live widget query a source from another workspace", async () => {
+    const own = await createDashboard({
+      workspaceId: workspaceA,
+      name: "Own source",
+      description: "",
+      createdBy: admin.id,
+      widgets: [{
+        id: "own",
+        type: "table",
+        title: "Customers",
+        layout: { x: 0, y: 0, w: 6, h: 4 },
+        dataSourceId: sourceA,
+        query: { resource: "customers", limit: 10 },
+      }],
+    });
+    const ownView = await resolveDashboardView(workspaceA, "https://dash.example.com", own.id, "dashboard", undefined, "caller-own");
+    expect(ownView.widgets[0]?.error).toBeUndefined();
+    expect(ownView.widgets[0]?.rows).toMatchObject([
+      { email: "a@x.com", name: "Ada" },
+      { email: "b@x.com", name: "Bea" },
+    ]);
+
+    const foreign = await createDashboard({
+      workspaceId: workspaceA,
+      name: "Foreign source",
+      description: "",
+      createdBy: admin.id,
+      widgets: [{
+        id: "foreign",
+        type: "table",
+        title: "Orders",
+        layout: { x: 0, y: 0, w: 6, h: 4 },
+        dataSourceId: sourceB,
+        query: { resource: "orders", limit: 10 },
+      }],
+    });
+    const foreignView = await resolveDashboardView(workspaceA, "https://dash.example.com", foreign.id, "dashboard", undefined, "caller-foreign");
+    expect(foreignView.widgets[0]?.rows).toEqual([]);
+    expect(foreignView.widgets[0]?.error).toBe("The widget query failed. Check its data source in Dash.");
+    const queried = await call(DataSourceQuery, "POST", { token: readToken }, { id: sourceB, body: { resource: "orders" } });
+    const missing = await call(DataSourceQuery, "POST", { token: readToken }, { id: "does-not-exist", body: { resource: "orders" } });
+    expect(queried.status).toBe(404);
+    expect(await queried.json()).toEqual(await missing.json());
   });
 });
