@@ -6,6 +6,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- Security: `mysql2` is 3.27.0 in place of 3.24.6. Release 3.25.0 fixes CVE-2026-139877. The flaw is SQL injection when the server uses `NO_BACKSLASH_ESCAPES`. `@dash/export`, `@dash/adapter-mysql`, `@dash/web`, `@dash/merge`, and `@dash/seed` now depend on the new release. npm published 3.27.0 on 2026-12-15, and the 7-day cooldown applies. This change adds no exclude.
 - `add_chart_widget` and the dashboard REST writes refuse a data source from another workspace. The result is the same as a missing source.
 
 ### Added
