@@ -206,6 +206,7 @@ describe("refresh policies", () => {
           canEdit: true,
           canManage: false,
           scopes: ["read", "write"],
+          via: "token",
           refreshRole: "data_analyst",
         },
         "data_management",

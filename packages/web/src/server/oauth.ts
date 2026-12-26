@@ -340,6 +340,7 @@ export async function approveAuthorization(input: {
   workspaceId: string;
   name: string;
   write: boolean;
+  role: "data_analyst" | "data_management";
 }): Promise<string> {
   const { client, redirectUri, codeChallenge, state } = input.request;
   const now = Date.now();
@@ -360,6 +361,7 @@ export async function approveAuthorization(input: {
     lastUsedAt: null,
     revokedAt: null,
     createdAt: new Date(now).toISOString(),
+    refreshRole: input.role,
   });
   const code = randomBytes(32).toString("base64url");
   await (await oauthCodes()).insertOne({

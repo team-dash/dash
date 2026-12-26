@@ -97,4 +97,6 @@ export interface PublicApiToken {
   createdAt: string;
   lastUsedAt: string | null;
   expiresAt: string | null;
+  /** Agent role. Null when the credential has no stored role. */
+  refreshRole?: "data_analyst" | "data_management" | null;
 }

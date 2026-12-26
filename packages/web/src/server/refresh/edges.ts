@@ -133,46 +133,38 @@ export async function removeSourceEdges(workspaceId: string, sourceId: string): 
   await deleteWhere({ workspaceId, toKind: "source", toId: sourceId });
 }
 
+async function insertMissingEdges(edges: DependencyEdge[]): Promise<number> {
+  if (edges.length === 0) return 0;
+  const result = await (
+    await dependencyEdges()
+  ).bulkWrite(
+    edges.map((edge) => ({
+      updateOne: {
+        filter: {
+          workspaceId: edge.workspaceId,
+          fromKind: edge.fromKind,
+          fromId: edge.fromId,
+          toKind: edge.toKind,
+          toId: edge.toId,
+          resource: edge.resource,
+        },
+        update: { $setOnInsert: { _id: edgeId(edge), updatedAt: nowIso() } },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
+  return result.upsertedCount;
+}
+
 /** Read current datasets and dashboards. Insert missing edges. Do not delete. */
 export async function rebuildDependencyEdges(viewer: DatasetViewer): Promise<number> {
-  let inserted = 0;
-  const collection = await dependencyEdges();
   const datasetsForWorkspace = (await listDatasets(viewer)).filter((dataset) => dataset.workspaceId === viewer.workspaceId);
-  for (const dataset of datasetsForWorkspace) {
-    for (const edge of edgesForDataset(dataset)) {
-      const result = await collection.updateOne(
-        {
-          workspaceId: edge.workspaceId,
-          fromKind: edge.fromKind,
-          fromId: edge.fromId,
-          toKind: edge.toKind,
-          toId: edge.toId,
-          resource: edge.resource,
-        },
-        { $setOnInsert: { _id: edgeId(edge), updatedAt: nowIso() } },
-        { upsert: true },
-      );
-      if (result.upsertedCount === 1) inserted += 1;
-    }
-  }
+  const edges = datasetsForWorkspace.flatMap((dataset) => edgesForDataset(dataset));
   for (const dashboard of await listDashboards(viewer.workspaceId)) {
-    for (const edge of edgesForDashboard(dashboard)) {
-      const result = await collection.updateOne(
-        {
-          workspaceId: edge.workspaceId,
-          fromKind: edge.fromKind,
-          fromId: edge.fromId,
-          toKind: edge.toKind,
-          toId: edge.toId,
-          resource: edge.resource,
-        },
-        { $setOnInsert: { _id: edgeId(edge), updatedAt: nowIso() } },
-        { upsert: true },
-      );
-      if (result.upsertedCount === 1) inserted += 1;
-    }
+    edges.push(...edgesForDashboard(dashboard));
   }
-  return inserted;
+  return insertMissingEdges(edges);
 }
 
 export async function listDependencyEdges(

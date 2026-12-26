@@ -10,6 +10,7 @@ The OpenAPI 3.1 document is [refresh-v1.yaml](../openapi/refresh-v1.yaml).
 A success result is JSON with `ok` true.
 An error result is JSON with `ok` false, a stable `code`, and `message`.
 
+The Data Manager prompt is version 2 in [data-manager-prompt.md](data-manager-prompt.md).
 These tools do not start a refresh.
 These tools do not add a scheduler.
 Refresh execution stays off until an operator turns the switch on.

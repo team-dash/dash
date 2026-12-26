@@ -322,7 +322,7 @@ describe("organization workspaces", () => {
     expect((await noMcp.json()).error.code).toBe("invalid_scope");
     const response = await call(Tokens, "POST", memberSession, {
       workspaceId: id,
-      body: { name: "MCP", scopes: ["read", "write", "mcp"] },
+      body: { name: "MCP", scopes: ["read", "write", "mcp"], role: "data_management" },
     });
     expect(response.status).toBe(201);
     const { token, record } = await response.json();
@@ -369,7 +369,7 @@ describe("organization workspaces", () => {
       (
         await call(Tokens, "POST", memberSession, {
           workspaceId: id,
-          body: { name: "Viewer MCP", scopes: ["read", "mcp"] },
+          body: { name: "Viewer MCP", scopes: ["read", "mcp"], role: "data_analyst" },
         })
       ).status,
     ).toBe(201);

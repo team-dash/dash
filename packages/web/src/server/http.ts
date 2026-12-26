@@ -11,6 +11,8 @@ export interface AuthContext {
   tokenKind?: ApiTokenKind;
   tokenId?: string;
   workspaceId?: string;
+  /** Agent role. A missing value on a token reads as Data Analyst. */
+  refreshRole?: "data_analyst" | "data_management";
 }
 
 export interface WorkspaceAuthContext extends AuthContext {

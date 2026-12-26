@@ -2,6 +2,18 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { WorkspaceAuthContext } from "../http.ts";
 import {
+  getRefreshHistory,
+  getRefreshStatus,
+  listRefreshCharts,
+  listRefreshDatasets,
+  reportRefreshIssue,
+  setRefreshSchedule,
+  triggerDatasetRefresh,
+  triggerSourceRefresh,
+} from "./actions.ts";
+import { refreshActor } from "./permissions.ts";
+import { DATA_MANAGER_PROMPT_VERSION, dataManagerPromptText } from "./prompt.ts";
+import {
   getDependencyMap,
   getRefreshPolicies,
   getSchemaHash,
@@ -10,6 +22,7 @@ import {
   updateDatasetRefreshSettings,
   validateDependencies,
 } from "./tools.ts";
+import { refreshToolGate } from "./permissions.ts";
 
 function reply(result: { ok: true } | { ok: false; code: string; message: string }) {
   return {
@@ -25,10 +38,21 @@ const failureSchema = z.object({
   message: z.string(),
 });
 
+async function gated(
+  auth: WorkspaceAuthContext,
+  tool: string,
+  run: () => Promise<{ ok: true } | { ok: false; code: string; message: string }>,
+) {
+  const denied = await refreshToolGate(auth, tool);
+  if (denied) return reply(denied);
+  return reply(await run());
+}
+
 export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthContext): void {
   const { access } = refreshViewer(auth);
+  const role = refreshActor(auth).refreshRole;
 
-  server.registerTool(
+  const inspect = server.registerTool(
     "inspect_schema",
     {
       description:
@@ -36,12 +60,9 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
       inputSchema: z.object({
         dataSourceId: z.string().describe("Id of a data source in this workspace."),
       }),
-      outputSchema: z.union([
-        z.object({ ok: z.literal(true), schema: z.unknown() }),
-        failureSchema,
-      ]),
+      outputSchema: z.union([z.object({ ok: z.literal(true), schema: z.unknown() }), failureSchema]),
     },
-    async ({ dataSourceId }) => reply(await inspectSchema(access, dataSourceId)),
+    async ({ dataSourceId }) => gated(auth, "inspect_schema", () => inspectSchema(access, dataSourceId)),
   );
 
   server.registerTool(
@@ -68,7 +89,7 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
         failureSchema,
       ]),
     },
-    async (input) => reply(await getSchemaHash(auth, input)),
+    async (input) => gated(auth, "get_schema_hash", () => getSchemaHash(auth, input)),
   );
 
   server.registerTool(
@@ -84,7 +105,7 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
       }),
       outputSchema: z.union([z.object({ ok: z.literal(true), edges: z.array(z.unknown()) }), failureSchema]),
     },
-    async (input) => reply(await getDependencyMap(auth, input)),
+    async (input) => gated(auth, "get_dependency_map", () => getDependencyMap(auth, input)),
   );
 
   server.registerTool(
@@ -98,7 +119,7 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
         failureSchema,
       ]),
     },
-    async () => reply(await validateDependencies(auth)),
+    async () => gated(auth, "validate_dependencies", () => validateDependencies(auth)),
   );
 
   server.registerTool(
@@ -109,57 +130,140 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
       inputSchema: z.object({
         datasetId: z.string().optional().describe("Id of a dataset the caller can see."),
       }),
-      outputSchema: z.union([
-        z.object({
-          ok: z.literal(true),
-          policies: z.array(
-            z.object({
-              workspaceId: z.string(),
-              datasetId: z.string(),
-              autoRefreshOnSourceUpdate: z.boolean(),
-              watermarkColumn: z.string().nullable(),
-              schemaHash: z.string().nullable(),
-              dataHash: z.string().nullable(),
-              definitionHash: z.string().nullable(),
-              currentSnapshotId: z.string().nullable(),
-            }),
-          ),
-        }),
-        failureSchema,
-      ]),
+      outputSchema: z.union([z.object({ ok: z.literal(true), policies: z.array(z.unknown()) }), failureSchema]),
     },
     async (input) => reply(await getRefreshPolicies(auth, input)),
   );
 
-  if (auth.scopes.includes("write") && auth.workspace.role !== "viewer") {
-    server.registerTool(
-      "update_dataset_refresh_settings",
-      {
-        description:
-          "Set auto refresh on source update, and optionally the watermark column, for one dataset. The caller needs write scope and must be the creator or a workspace manager. The result is JSON. An error has ok false, a stable code, and message.",
-        inputSchema: z.object({
-          datasetId: z.string().describe("Id of a dataset in this workspace."),
-          autoRefreshOnSourceUpdate: z.boolean().optional(),
-          watermarkColumn: z.string().nullable().optional(),
-        }),
-        outputSchema: z.union([
-          z.object({
-            ok: z.literal(true),
-            policy: z.object({
-              workspaceId: z.string(),
-              datasetId: z.string(),
-              autoRefreshOnSourceUpdate: z.boolean(),
-              watermarkColumn: z.string().nullable(),
-              schemaHash: z.string().nullable(),
-              dataHash: z.string().nullable(),
-              definitionHash: z.string().nullable(),
-              currentSnapshotId: z.string().nullable(),
-            }),
-          }),
-          failureSchema,
-        ]),
-      },
-      async (input) => reply(await updateDatasetRefreshSettings(auth, input)),
-    );
-  }
+  server.registerTool(
+    "list_datasets",
+    {
+      description: "List datasets the caller can see, with the auto refresh flag. The result is JSON.",
+      inputSchema: z.object({}),
+      outputSchema: z.union([z.object({ ok: z.literal(true), datasets: z.array(z.unknown()) }), failureSchema]),
+    },
+    async () => reply(await listRefreshDatasets(auth)),
+  );
+
+  server.registerTool(
+    "list_charts",
+    {
+      description: "List widgets in the caller workspace. The result is JSON.",
+      inputSchema: z.object({}),
+      outputSchema: z.union([z.object({ ok: z.literal(true), charts: z.array(z.unknown()) }), failureSchema]),
+    },
+    async () => reply(await listRefreshCharts(auth)),
+  );
+
+  server.registerTool(
+    "get_refresh_status",
+    {
+      description: "Return policy, schedule, and the current job for one dataset. The result is JSON.",
+      inputSchema: z.object({ datasetId: z.string() }),
+      outputSchema: z.union([z.object({ ok: z.literal(true) }), failureSchema]),
+    },
+    async ({ datasetId }) => reply(await getRefreshStatus(auth, datasetId)),
+  );
+
+  server.registerTool(
+    "get_refresh_history",
+    {
+      description: "Return refresh history rows the caller can see. The result is JSON.",
+      inputSchema: z.object({ datasetId: z.string().optional() }),
+      outputSchema: z.union([z.object({ ok: z.literal(true), history: z.array(z.unknown()) }), failureSchema]),
+    },
+    async ({ datasetId }) => reply(await getRefreshHistory(auth, datasetId)),
+  );
+
+  server.registerTool(
+    "report_refresh_issue",
+    {
+      description: "Store an audit row for a refresh issue. Do not start a job. The result is JSON.",
+      inputSchema: z.object({
+        targetKind: z.string().optional(),
+        targetId: z.string().optional(),
+        message: z.string().optional(),
+      }),
+      outputSchema: z.union([z.object({ ok: z.literal(true), recorded: z.boolean() }), failureSchema]),
+    },
+    async (input) => reply(await reportRefreshIssue(auth, input)),
+  );
+
+  const update = server.registerTool(
+    "update_dataset_refresh_settings",
+    {
+      description:
+        role === "data_management"
+          ? "Set auto refresh on source update for one dataset. The result is JSON."
+          : "Unavailable for the Data Analyst role. The call returns role_forbidden.",
+      inputSchema: z.object({
+        datasetId: z.string(),
+        autoRefreshOnSourceUpdate: z.boolean().optional(),
+        watermarkColumn: z.string().nullable().optional(),
+      }),
+      outputSchema: z.union([z.object({ ok: z.literal(true), policy: z.unknown() }), failureSchema]),
+    },
+    async (input) => reply(await updateDatasetRefreshSettings(auth, input)),
+  );
+
+  const schedule = server.registerTool(
+    "set_refresh_schedule",
+    {
+      description:
+        role === "data_management"
+          ? "Store a dataset schedule. The interval must be at least 15 minutes. The result is JSON."
+          : "Unavailable for the Data Analyst role. The call returns role_forbidden.",
+      inputSchema: z.object({
+        datasetId: z.string(),
+        timezone: z.string(),
+        cron: z.string(),
+        enabled: z.boolean().optional(),
+      }),
+      outputSchema: z.union([z.object({ ok: z.literal(true), schedule: z.unknown() }), failureSchema]),
+    },
+    async (input) => reply(await setRefreshSchedule(auth, input)),
+  );
+
+  const triggerSource = server.registerTool(
+    "trigger_source_refresh",
+    {
+      description:
+        role === "data_management"
+          ? "Queue refresh for datasets with auto refresh on. The result is JSON."
+          : "Unavailable for the Data Analyst role. The call returns role_forbidden.",
+      inputSchema: z.object({ dataSourceId: z.string() }),
+      outputSchema: z.union([z.object({ ok: z.literal(true) }), failureSchema]),
+    },
+    async ({ dataSourceId }) => reply(await triggerSourceRefresh(auth, dataSourceId)),
+  );
+
+  const triggerDataset = server.registerTool(
+    "trigger_dataset_refresh",
+    {
+      description:
+        role === "data_management"
+          ? "Queue a manual dataset refresh. The auto flag does not block this call. The result is JSON."
+          : "Unavailable for the Data Analyst role. The call returns role_forbidden.",
+      inputSchema: z.object({ datasetId: z.string() }),
+      outputSchema: z.union([z.object({ ok: z.literal(true), queued: z.boolean(), jobId: z.string() }), failureSchema]),
+    },
+    async ({ datasetId }) => reply(await triggerDatasetRefresh(auth, datasetId)),
+  );
+
+  void inspect;
+  void update;
+  void schedule;
+  void triggerSource;
+  void triggerDataset;
+
+  server.registerPrompt(
+    "data_manager",
+    {
+      title: "Data Manager",
+      description: `Data Manager prompt version ${DATA_MANAGER_PROMPT_VERSION}.`,
+    },
+    async () => ({
+      messages: [{ role: "user" as const, content: { type: "text" as const, text: dataManagerPromptText() } }],
+    }),
+  );
 }

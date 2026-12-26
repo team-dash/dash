@@ -124,14 +124,14 @@ export async function validateDependencies(
   const { access, viewer } = refreshViewer(auth);
   const edges = await listDependencyEdges(auth.workspace.id);
   const graph = await loadWorkspaceGraph(auth.workspace.id);
-  const issues: Array<{ edge: unknown; reason: string }> = [];
-  for (const edge of edges) {
-    const fromOk = await endpointExists(edge.fromKind, edge.fromId, access, viewer, graph, auth.workspace.id);
-    const toOk = await endpointExists(edge.toKind, edge.toId, access, viewer, graph, auth.workspace.id);
-    if (!fromOk || !toOk) {
-      issues.push({ edge, reason: "An endpoint is missing or not available in this workspace." });
-    }
-  }
+  const checked = await Promise.all(
+    edges.map(async (edge) => {
+      const fromOk = await endpointExists(edge.fromKind, edge.fromId, access, viewer, graph, auth.workspace.id);
+      const toOk = await endpointExists(edge.toKind, edge.toId, access, viewer, graph, auth.workspace.id);
+      return fromOk && toOk ? null : { edge, reason: "An endpoint is missing or not available in this workspace." };
+    }),
+  );
+  const issues = checked.filter((issue) => issue !== null);
   return { ok: true, valid: issues.length === 0, issues };
 }
 

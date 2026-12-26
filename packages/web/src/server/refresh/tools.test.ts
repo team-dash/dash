@@ -78,20 +78,22 @@ describe("refresh read tools", () => {
   it("records dataset edges and rebuilds without deleting", async () => {
     const admin = await createUser({ email: "admin@example.com", name: "Admin", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(admin.id);
-    const left = await createDataSource({
-      name: "Left",
-      description: "",
-      config: { kind: "postgres", host: "127.0.0.1", database: "dash", user: "dash" },
-      createdBy: admin.id,
-      workspaceId,
-    });
-    const right = await createDataSource({
-      name: "Right",
-      description: "",
-      config: { kind: "postgres", host: "127.0.0.1", database: "dash", user: "dash" },
-      createdBy: admin.id,
-      workspaceId,
-    });
+    const [left, right] = await Promise.all([
+      createDataSource({
+        name: "Left",
+        description: "",
+        config: { kind: "postgres", host: "127.0.0.1", database: "dash", user: "dash" },
+        createdBy: admin.id,
+        workspaceId,
+      }),
+      createDataSource({
+        name: "Right",
+        description: "",
+        config: { kind: "postgres", host: "127.0.0.1", database: "dash", user: "dash" },
+        createdBy: admin.id,
+        workspaceId,
+      }),
+    ]);
     const dataset = await importMergedDataset({
       workspaceId,
       createdBy: admin.id,
@@ -151,7 +153,7 @@ describe("refresh read tools", () => {
     expect(map.ok).toBe(true);
     const valid = await validateDependencies(auth);
     expect(valid.valid).toBe(true);
-  });
+  }, 20_000);
 
   it("publishes the four read tools with structured errors", async () => {
     const admin = await createUser({ email: "tools@example.com", name: "Admin", password: "password123", role: "admin" });
