@@ -1,5 +1,6 @@
 # Refresh read tools
 
+The full agent guide is [refresh-tools.md](refresh-tools.md).
 Dash exposes four read tools over MCP and REST.
 MCP and REST call one service layer.
 Each call uses the caller workspace.

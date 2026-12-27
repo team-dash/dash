@@ -2,7 +2,13 @@
 
 ## Status
 
-Proposed. This change implements agent credentials and the Data Analyst and Data Management roles.
+Accepted. This change implements agent credentials and the Data Analyst and Data Management roles.
+
+## Final code
+
+The scheduler and the job queue shipped in later phases.
+The sentence that a later phase can add the scheduler is superseded.
+The tool guide is [refresh tools for agents](../agents/refresh-tools.md).
 
 ## Context
 

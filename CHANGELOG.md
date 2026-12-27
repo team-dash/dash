@@ -12,6 +12,9 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- `docs/refresh/operating-cost-assessment.md` separates agent costs from platform costs. Platform-funded AI inference is zero. The free tick stays the default scheduler path.
+- `docs/refresh/production-readiness.md` is the checklist for the refresh switch, the scheduler, the monitor steps, the rollback, and the leftover stored data.
+- `docs/agents/refresh-tools.md` is the vendor-neutral refresh tool guide. The Data Manager prompt lists the final tools.
 - `docs/refresh/dod-test-matrix.md` maps each item in the refresh Definition of Done to a test. Phase 9 adds the isolation sweep and the end-to-end tests that were absent.
 - The Refresh page shows agent credentials, schedules, jobs, schema drift, dependents, and audit rows for the current workspace. Viewers and Data Analysts see a read-only page. See [ADR 0037](docs/adr/0037-refresh-page.md).
 - `GET /api/refresh/page` returns the Refresh page model. `GET /api/refresh/audit` accepts optional `page` and `pageSize`. The page model omits a dependent that the caller cannot see. `auditPageSize` is at most 100.

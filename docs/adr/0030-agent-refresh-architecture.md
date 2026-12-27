@@ -2,9 +2,20 @@
 
 ## Status
 
-Proposed. This ADR is the Phase 2 design. It does not change product behavior.
+Accepted. Phases 3 to 9 implemented this design.
 The current code is in [the agent refresh audit](../refresh/agent-refresh-audit.md).
 The detailed design is in [the agent refresh design](../refresh/agent-refresh-design.md).
+The final tool guide is [refresh tools for agents](../agents/refresh-tools.md).
+
+## Final code
+
+These design parts are superseded by the final code:
+
+- Jobs, history, and audit rows have no TTL. Schema snapshots still expire after 90 days.
+- The source detection cap of 6 calls each minute is not a separate code limit.
+- Refresh reads use the caller workspace dataset list. Organization visibility does not add a dataset from another workspace to a refresh list.
+- The shipped phase numbers differ from the phase list in the design document.
+- Production execution still needs Cooper to turn the switch on.
 
 ## Context
 

@@ -1,5 +1,6 @@
 # Refresh job tools
 
+The full agent guide is [refresh-tools.md](refresh-tools.md).
 Dash runs refresh jobs behind the default-off switch.
 MCP and REST call one service layer.
 Each call uses the caller workspace.

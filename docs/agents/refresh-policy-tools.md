@@ -1,5 +1,6 @@
 # Refresh policy tools
 
+The full agent guide is [refresh-tools.md](refresh-tools.md).
 Dash exposes two policy tools over MCP and REST.
 MCP and REST call one service layer.
 Each call uses the caller workspace.
