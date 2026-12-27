@@ -158,14 +158,17 @@ export async function enqueueRefreshJobInsert(input: {
     if (raced) return { job: raced, inserted: false, disabled: false, rateLimited: false };
     throw new Error("Dash could not queue the refresh job.");
   }
-  const window = await collection
-    .find({ workspaceId: input.workspaceId, createdAt: { $gte: since } })
-    .sort({ createdAt: 1, _id: 1 })
-    .limit(WORKSPACE_ENQUEUE_CAP + 5)
-    .toArray();
-  if (window.length > WORKSPACE_ENQUEUE_CAP && !window.slice(0, WORKSPACE_ENQUEUE_CAP).some((row) => row._id === job._id)) {
-    await collection.deleteOne({ _id: job._id, status: "queued" });
-    return { job: null, inserted: false, disabled: false, rateLimited: true };
+  const after = await collection.countDocuments({ workspaceId: input.workspaceId, createdAt: { $gte: since } });
+  if (after > WORKSPACE_ENQUEUE_CAP) {
+    const window = await collection
+      .find({ workspaceId: input.workspaceId, createdAt: { $gte: since } })
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(WORKSPACE_ENQUEUE_CAP + 5)
+      .toArray();
+    if (!window.slice(0, WORKSPACE_ENQUEUE_CAP).some((row) => row._id === job._id)) {
+      await collection.deleteOne({ _id: job._id, status: "queued" });
+      return { job: null, inserted: false, disabled: false, rateLimited: true };
+    }
   }
   await writeRefreshAuditRecord({
     workspaceId: job.workspaceId,
