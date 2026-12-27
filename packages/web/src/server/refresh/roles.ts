@@ -25,6 +25,7 @@ export const ANALYST_TOOLS = [
   "get_refresh_policies",
   "get_refresh_status",
   "get_refresh_history",
+  "get_refresh_audit",
   "validate_dependencies",
   "report_refresh_issue",
 ] as const;

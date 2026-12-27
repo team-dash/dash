@@ -62,6 +62,7 @@ import { Route as ApiInvitationsIdRouteImport } from './routes/api/invitations.$
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members.index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members.$id'
 import { Route as ApiOauthAuthorizeRouteImport } from './routes/api/oauth.authorize'
+import { Route as ApiRefreshAuditRouteImport } from './routes/api/refresh.audit'
 import { Route as ApiRefreshChartsRouteImport } from './routes/api/refresh.charts'
 import { Route as ApiRefreshDataSourcesRouteImport } from './routes/api/refresh.data-sources'
 import { Route as ApiRefreshDatasetSettingsRouteImport } from './routes/api/refresh.dataset-settings'
@@ -362,6 +363,11 @@ const ApiOauthAuthorizeRoute = ApiOauthAuthorizeRouteImport.update({
   path: '/api/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshAuditRoute = ApiRefreshAuditRouteImport.update({
+  id: '/api/refresh/audit',
+  path: '/api/refresh/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshChartsRoute = ApiRefreshChartsRouteImport.update({
   id: '/api/refresh/charts',
   path: '/api/refresh/charts',
@@ -570,6 +576,7 @@ export interface FileRoutesByFullPath {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/audit': typeof ApiRefreshAuditRoute
   '/api/refresh/charts': typeof ApiRefreshChartsRoute
   '/api/refresh/data-sources': typeof ApiRefreshDataSourcesRoute
   '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
@@ -655,6 +662,7 @@ export interface FileRoutesByTo {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/audit': typeof ApiRefreshAuditRoute
   '/api/refresh/charts': typeof ApiRefreshChartsRoute
   '/api/refresh/data-sources': typeof ApiRefreshDataSourcesRoute
   '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
@@ -742,6 +750,7 @@ export interface FileRoutesById {
   '/api/invitations/$id': typeof ApiInvitationsIdRoute
   '/api/members/$id': typeof ApiMembersIdRoute
   '/api/oauth/authorize': typeof ApiOauthAuthorizeRoute
+  '/api/refresh/audit': typeof ApiRefreshAuditRoute
   '/api/refresh/charts': typeof ApiRefreshChartsRoute
   '/api/refresh/data-sources': typeof ApiRefreshDataSourcesRoute
   '/api/refresh/dataset-settings': typeof ApiRefreshDatasetSettingsRoute
@@ -829,6 +838,7 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/audit'
     | '/api/refresh/charts'
     | '/api/refresh/data-sources'
     | '/api/refresh/dataset-settings'
@@ -914,6 +924,7 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/audit'
     | '/api/refresh/charts'
     | '/api/refresh/data-sources'
     | '/api/refresh/dataset-settings'
@@ -1000,6 +1011,7 @@ export interface FileRouteTypes {
     | '/api/invitations/$id'
     | '/api/members/$id'
     | '/api/oauth/authorize'
+    | '/api/refresh/audit'
     | '/api/refresh/charts'
     | '/api/refresh/data-sources'
     | '/api/refresh/dataset-settings'
@@ -1075,6 +1087,7 @@ export interface RootRouteChildren {
   ApiInvitationsIdRoute: typeof ApiInvitationsIdRoute
   ApiMembersIdRoute: typeof ApiMembersIdRoute
   ApiOauthAuthorizeRoute: typeof ApiOauthAuthorizeRoute
+  ApiRefreshAuditRoute: typeof ApiRefreshAuditRoute
   ApiRefreshChartsRoute: typeof ApiRefreshChartsRoute
   ApiRefreshDataSourcesRoute: typeof ApiRefreshDataSourcesRoute
   ApiRefreshDatasetSettingsRoute: typeof ApiRefreshDatasetSettingsRoute
@@ -1477,6 +1490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/audit': {
+      id: '/api/refresh/audit'
+      path: '/api/refresh/audit'
+      fullPath: '/api/refresh/audit'
+      preLoaderRoute: typeof ApiRefreshAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/charts': {
       id: '/api/refresh/charts'
       path: '/api/refresh/charts'
@@ -1850,6 +1870,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInvitationsIdRoute: ApiInvitationsIdRoute,
   ApiMembersIdRoute: ApiMembersIdRoute,
   ApiOauthAuthorizeRoute: ApiOauthAuthorizeRoute,
+  ApiRefreshAuditRoute: ApiRefreshAuditRoute,
   ApiRefreshChartsRoute: ApiRefreshChartsRoute,
   ApiRefreshDataSourcesRoute: ApiRefreshDataSourcesRoute,
   ApiRefreshDatasetSettingsRoute: ApiRefreshDatasetSettingsRoute,

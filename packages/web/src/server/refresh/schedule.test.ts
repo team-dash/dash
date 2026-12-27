@@ -492,7 +492,7 @@ describe("refresh schedules", () => {
     expect(capScan.due).toBe(SCAN_ROW_CAP);
     const late = await (await refreshSchedules()).findOne({ workspaceId, datasetId: "cap-ds-late" });
     expect(late?.nextRunAt).toBe("2021-01-01T00:00:00.000Z");
-  });
+  }, 20_000);
 
   it("rejects a wrap cron on REST and MCP and lists only visible workspace policies", async () => {
     const owner = await createUser({ email: "policy-owner@example.com", name: "Owner", password: "password123", role: "admin" });

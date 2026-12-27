@@ -63,6 +63,7 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
           trigger: "schedule",
           slot: schedule.nextRunAt,
         });
+        if (queuedJob.rateLimited) continue;
         if (queuedJob.inserted) queued += 1;
       }
       const updated = await (await refreshSchedules()).updateOne(

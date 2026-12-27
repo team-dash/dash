@@ -209,6 +209,23 @@ let client: MongoClient | undefined;
 let database: Db | undefined;
 let connectTask: Promise<Db> | undefined;
 
+async function migrateRefreshJobIndexes(db: Db): Promise<void> {
+  const collection = db.collection("refresh_jobs_v2");
+  const indexes = await collection.indexes().catch(() => []);
+  const idempotency = indexes.find((index) => index.name === "refresh_jobs_v2_idempotency");
+  if (idempotency && !idempotency.partialFilterExpression) {
+    await collection.dropIndex("refresh_jobs_v2_idempotency");
+  }
+  const datasetLeased = indexes.find((index) => index.name === "refresh_jobs_v2_dataset_leased");
+  if (datasetLeased && datasetLeased.key && !("workspaceId" in datasetLeased.key)) {
+    await collection.dropIndex("refresh_jobs_v2_dataset_leased");
+  }
+  const sourceLeased = indexes.find((index) => index.name === "refresh_jobs_v2_source_leased");
+  if (sourceLeased && sourceLeased.key && !("workspaceId" in sourceLeased.key)) {
+    await collection.dropIndex("refresh_jobs_v2_source_leased");
+  }
+}
+
 async function migrateDatasetRowIndex(db: Db): Promise<void> {
   const collection = db.collection("dataset_rows");
   const indexes = await collection.indexes().catch(() => []);
@@ -222,6 +239,7 @@ async function migrateDatasetRowIndex(db: Db): Promise<void> {
 }
 
 async function ensureIndexes(db: Db): Promise<void> {
+  await migrateRefreshJobIndexes(db);
   await Promise.all([
     db.collection("workspaces").createIndex({ ownerId: 1 }, {
       unique: true,
@@ -270,7 +288,14 @@ async function ensureIndexes(db: Db): Promise<void> {
       { workspaceId: 1, updatedAt: -1 },
       { name: "refresh_policies_updated" },
     ),
-    db.collection("refresh_jobs_v2").createIndex({ idempotencyKey: 1 }, { unique: true, name: "refresh_jobs_v2_idempotency" }),
+    db.collection("refresh_jobs_v2").createIndex(
+      { idempotencyKey: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_idempotency",
+        partialFilterExpression: { status: { $in: ["queued", "leased"] } },
+      },
+    ),
     db.collection("refresh_jobs_v2").createIndex(
       { status: 1, nextAttemptAt: 1, leaseUntil: 1 },
       { name: "refresh_jobs_v2_claim" },
@@ -280,6 +305,38 @@ async function ensureIndexes(db: Db): Promise<void> {
       { name: "refresh_jobs_v2_workspace" },
     ),
     db.collection("refresh_jobs_v2").createIndex({ datasetId: 1, status: 1 }, { name: "refresh_jobs_v2_dataset" }),
+    db.collection("refresh_jobs_v2").createIndex(
+      { workspaceId: 1, datasetId: 1, trigger: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_active_target",
+        partialFilterExpression: { status: { $in: ["queued", "leased"] }, datasetId: { $type: "string" } },
+      },
+    ),
+    db.collection("refresh_jobs_v2").createIndex(
+      { workspaceId: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_workspace_leased",
+        partialFilterExpression: { status: "leased" },
+      },
+    ),
+    db.collection("refresh_jobs_v2").createIndex(
+      { workspaceId: 1, datasetId: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_dataset_leased",
+        partialFilterExpression: { status: "leased", datasetId: { $type: "string" } },
+      },
+    ),
+    db.collection("refresh_jobs_v2").createIndex(
+      { workspaceId: 1, sourceId: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_source_leased",
+        partialFilterExpression: { status: "leased", sourceId: { $type: "string" } },
+      },
+    ),
     db.collection("widget_snapshots").createIndex(
       { workspaceId: 1, widgetId: 1, createdAt: -1 },
       { name: "widget_snapshots_widget" },
@@ -601,6 +658,7 @@ export interface RefreshJobDoc {
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
+  errorCode?: string | null;
 }
 
 export interface RefreshExecutionDoc {

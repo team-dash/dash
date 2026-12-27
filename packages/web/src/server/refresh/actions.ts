@@ -2,6 +2,7 @@ import { randomId } from "../crypto.ts";
 import {
   datasets,
   nowIso,
+  refreshAudit,
   refreshHistory,
   refreshJobsV2,
   refreshSchedules,
@@ -13,6 +14,7 @@ import { listDataSources } from "../services/data-sources.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
 import { writeRefreshAudit } from "./audit.ts";
+import { refreshExecutionAllowed } from "./switch.ts";
 import { listDependencyEdges } from "./edges.ts";
 import { getRefreshPolicies } from "./policies.ts";
 import { refreshActor, refreshSettingsWriteGate, refreshToolGate } from "./permissions.ts";
@@ -119,6 +121,36 @@ export async function getRefreshHistory(auth: WorkspaceAuthContext, datasetId?: 
         status: row.status,
         snapshotId: row.snapshotId,
         rowCount: row.rowCount,
+        createdAt: row.createdAt,
+      })),
+    };
+  });
+}
+
+export async function getRefreshAudit(
+  auth: WorkspaceAuthContext,
+  input: { datasetId?: string } = {},
+) {
+  return gated(auth, "get_refresh_audit", async () => {
+    const datasetId = input.datasetId?.trim();
+    if (datasetId) {
+      const dataset = await getDataset(datasetViewer(auth), datasetId);
+      if (!dataset || dataset.workspaceId !== auth.workspace.id) return NOT_FOUND;
+    }
+    const filter: Record<string, string> = { workspaceId: auth.workspace.id };
+    if (datasetId) filter.targetId = datasetId;
+    const rows = await (await refreshAudit()).find(filter).sort({ createdAt: -1 }).limit(100).toArray();
+    return {
+      ok: true as const,
+      audit: rows.map((row) => ({
+        id: row._id,
+        actorUserId: row.actorUserId,
+        credentialId: row.credentialId,
+        action: row.action,
+        targetKind: row.targetKind,
+        targetId: row.targetId,
+        result: row.result,
+        code: row.code,
         createdAt: row.createdAt,
       })),
     };
@@ -253,6 +285,16 @@ export async function triggerSourceRefresh(auth: WorkspaceAuthContext, sourceId:
     }
     const source = await getDataSource(refreshViewer(auth).access, sourceId);
     if (!source) return NOT_FOUND;
+    if (!(await refreshExecutionAllowed())) {
+      await writeRefreshAudit(auth, {
+        action: "trigger_source_refresh",
+        targetKind: "source",
+        targetId: sourceId,
+        result: "error",
+        code: "refresh_disabled",
+      });
+      return { ok: false as const, code: "refresh_disabled", message: "Refresh execution is off." };
+    }
     const result = await onSourceDataChange({
       workspaceId: auth.workspace.id,
       sourceId,
@@ -291,9 +333,19 @@ export async function triggerDatasetRefresh(auth: WorkspaceAuthContext, datasetI
       datasetId,
       trigger: "manual",
       actorUserId: auth.user.id,
+      credentialId: auth.tokenId ?? null,
       slot: `manual:${auth.user.id}:${Date.now()}`,
     });
-    if (!result.ok) return result;
+    if (!result.ok) {
+      await writeRefreshAudit(auth, {
+        action: "enqueue_refresh_job",
+        targetKind: "dataset",
+        targetId: datasetId,
+        result: "error",
+        code: result.code,
+      });
+      return result;
+    }
     await writeRefreshAudit(auth, {
       action: "trigger_dataset_refresh",
       targetKind: "dataset",
