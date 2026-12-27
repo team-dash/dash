@@ -105,6 +105,18 @@ describe("refresh schedules", () => {
       error: "The schedule interval must be at least 15 minutes.",
     });
     expect(parseScheduleSpec({ kind: "daily", timezone: "Not/AZone" })).toMatchObject({ timezone: "UTC" });
+    const lordHoweGap = nextScheduleRun("15 2 * * *", "Australia/Lord_Howe", new Date("2026-10-03T15:00:00.000Z"));
+    expect(lordHoweGap?.toISOString()).toBe("2026-10-03T15:30:00.000Z");
+    const lordHoweFold = nextScheduleRun("45 1 * * *", "Australia/Lord_Howe", new Date("2026-04-04T14:00:00.000Z"));
+    expect(lordHoweFold?.toISOString()).toBe("2026-04-04T14:45:00.000Z");
+    const afterLordHoweFold = nextScheduleRun("45 1 * * *", "Australia/Lord_Howe", lordHoweFold!);
+    expect(afterLordHoweFold?.toISOString()).toBe("2026-04-05T15:15:00.000Z");
+    const santiagoGap = nextScheduleRun("30 0 * * *", "America/Santiago", new Date("2026-09-06T03:00:00.000Z"));
+    expect(santiagoGap?.toISOString()).toBe("2026-09-06T04:00:00.000Z");
+    const santiagoFold = nextScheduleRun("30 23 * * *", "America/Santiago", new Date("2026-04-05T02:00:00.000Z"));
+    expect(santiagoFold?.toISOString()).toBe("2026-04-05T02:30:00.000Z");
+    const afterSantiagoFold = nextScheduleRun("30 23 * * *", "America/Santiago", santiagoFold!);
+    expect(afterSantiagoFold?.toISOString()).toBe("2026-04-06T03:30:00.000Z");
   });
 
   it("stores a schedule, rejects a short interval, and hides a foreign dataset", async () => {
@@ -234,9 +246,34 @@ describe("refresh schedules", () => {
     const [done, skipped] = await Promise.all([first, overlap]);
     expect(done.skipped).toBe(false);
     expect(skipped.skipped).toBe(true);
+    expect(skipped.executionAllowed).toBe(true);
     await (await refreshSchedules()).updateOne({ workspaceId, datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
     await scanDueSchedules(new Date("2026-12-24T12:05:00.000Z"), workspaceId);
     expect(await (await refreshJobsV2()).countDocuments({ datasetId, trigger: "schedule" })).toBe(1);
+  });
+
+  it("does not skip a workspace tick while another workspace or the all-workspaces scan runs", async () => {
+    const owner = await createUser({ email: "scan-a@example.com", name: "Owner", password: "password123", role: "admin" });
+    const other = await createUser({ email: "scan-b@example.com", name: "Other", password: "password123", role: "member" });
+    const ownerWs = await ensurePersonalWorkspace(owner.id);
+    const otherWs = await ensurePersonalWorkspace(other.id);
+    const owned = await seed(owner.id, ownerWs);
+    const foreign = await seed(other.id, otherWs);
+    await setRefreshSchedule(authFor(owner, ownerWs), { datasetId: owned.datasetId, kind: "hourly", minute: 0 });
+    await setRefreshSchedule(authFor(other, otherWs), { datasetId: foreign.datasetId, kind: "hourly", minute: 0 });
+    await (await refreshSchedules()).updateOne({ workspaceId: ownerWs, datasetId: owned.datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    await (await refreshSchedules()).updateOne({ workspaceId: otherWs, datasetId: foreign.datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    const first = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), ownerWs);
+    const second = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), otherWs);
+    const [ownerScan, otherScan] = await Promise.all([first, second]);
+    expect(ownerScan.skipped).toBe(false);
+    expect(otherScan.skipped).toBe(false);
+    await (await refreshSchedules()).updateOne({ workspaceId: otherWs, datasetId: foreign.datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    const all = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"));
+    const tick = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), otherWs);
+    const [allScan, tickScan] = await Promise.all([all, tick]);
+    expect(allScan.skipped).toBe(false);
+    expect(tickScan.skipped).toBe(false);
   });
 
   it("does not queue a dataset with auto refresh off after a source event", async () => {

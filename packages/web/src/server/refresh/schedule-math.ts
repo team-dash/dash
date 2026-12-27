@@ -170,8 +170,21 @@ function sameLocal(parts: ZonedParts, year: number, month: number, day: number, 
   return parts.year === year && parts.month === month && parts.day === day && parts.hour === hour && parts.minute === minute;
 }
 
+const DST_SHIFT_MS = 3 * 60 * 60_000;
+
+function offsetMs(utc: number, zone: string): number {
+  const parts = zonedParts(new Date(utc), zone);
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - utc;
+}
+
+function localStamp(parts: ZonedParts): number {
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+}
+
 /**
  * UTC instant for one local stamp.
+ * Check each offset in effect within 3 hours of the local stamp.
+ * Pick the earliest UTC instant that formats back to that local time.
  * A missing local time moves to the first valid minute after the gap.
  * A repeated local time uses the first occurrence.
  */
@@ -184,28 +197,29 @@ function utcForLocal(
   zone: string,
 ): Date {
   const target = Date.UTC(year, month - 1, day, hour, minute);
-  let utc = target;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const parts = zonedParts(new Date(utc), zone);
-    const asLocal = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
-    const delta = target - asLocal;
-    if (delta === 0) break;
-    utc += delta;
+  const windowStart = target - 18 * 60 * 60_000;
+  const windowEnd = target + 18 * 60 * 60_000;
+  const offsets = new Set<number>();
+  for (let sample = windowStart; sample <= windowEnd; sample += 30 * 60_000) {
+    offsets.add(offsetMs(sample, zone));
   }
-  const matched = zonedParts(new Date(utc), zone);
-  if (sameLocal(matched, year, month, day, hour, minute)) {
-    const earlier = utc - 60 * 60_000;
-    const earlierParts = zonedParts(new Date(earlier), zone);
-    if (sameLocal(earlierParts, year, month, day, hour, minute)) return new Date(earlier);
-    return new Date(utc);
+  let earliest: number | null = null;
+  for (const offset of offsets) {
+    const candidate = target - offset;
+    for (let sample = candidate - DST_SHIFT_MS; sample <= candidate + DST_SHIFT_MS; sample += 30 * 60_000) {
+      offsets.add(offsetMs(sample, zone));
+    }
   }
-  for (let step = 0; step <= 180; step += 1) {
-    const candidate = new Date(utc + step * 60_000);
-    const parts = zonedParts(candidate, zone);
-    const asLocal = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
-    if (asLocal >= target) return candidate;
+  for (const offset of offsets) {
+    const candidate = target - offset;
+    if (!sameLocal(zonedParts(new Date(candidate), zone), year, month, day, hour, minute)) continue;
+    if (earliest === null || candidate < earliest) earliest = candidate;
   }
-  return new Date(utc);
+  if (earliest !== null) return new Date(earliest);
+  for (let utc = windowStart; utc <= windowEnd; utc += 60_000) {
+    if (localStamp(zonedParts(new Date(utc), zone)) > target) return new Date(utc);
+  }
+  return new Date(target);
 }
 
 function dayMatches(parsed: ParsedCron, year: number, month: number, day: number, weekday: number, clamp: boolean): boolean {

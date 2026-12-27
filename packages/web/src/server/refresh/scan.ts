@@ -13,19 +13,28 @@ export interface ScheduleScanResult {
   skipped: boolean;
 }
 
-let scanRunning = false;
+const workspaceScans = new Set<string>();
+let allWorkspaceScanRunning = false;
 
 /**
  * Find due schedules and compute the next run.
  * Missed slots coalesce into one due event.
  * When the execution switch is off, the scan persists the next run and enqueues nothing.
- * A second scan returns at once while one scan is still running.
+ * A second scan of the same workspace returns at once while that workspace scan is still running.
+ * The all-workspaces scan has its own guard and does not block a tick for one workspace.
  */
 export async function scanDueSchedules(now = new Date(), workspaceId?: string): Promise<ScheduleScanResult> {
-  if (scanRunning) {
-    return { due: 0, queued: 0, advanced: 0, executionAllowed: false, skipped: true };
+  if (workspaceId ? workspaceScans.has(workspaceId) : allWorkspaceScanRunning) {
+    return {
+      due: 0,
+      queued: 0,
+      advanced: 0,
+      executionAllowed: await refreshExecutionAllowed(),
+      skipped: true,
+    };
   }
-  scanRunning = true;
+  if (workspaceId) workspaceScans.add(workspaceId);
+  else allWorkspaceScanRunning = true;
   try {
     const executionAllowed = await refreshExecutionAllowed();
     const filter: Record<string, unknown> = {
@@ -71,7 +80,8 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
     }
     return { due: due.length, queued, advanced, executionAllowed, skipped: false };
   } finally {
-    scanRunning = false;
+    if (workspaceId) workspaceScans.delete(workspaceId);
+    else allWorkspaceScanRunning = false;
   }
 }
 
