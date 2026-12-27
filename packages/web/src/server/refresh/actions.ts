@@ -8,7 +8,7 @@ import {
   refreshSchedules,
 } from "../db.ts";
 import { getDataSource } from "../services/data-sources.ts";
-import { datasetViewer, getDataset, listDatasets } from "../services/datasets.ts";
+import { datasetViewer, getDataset, listVisibleWorkspaceDatasets } from "../services/datasets.ts";
 import { listDashboards } from "../services/dashboards.ts";
 import { listDataSources } from "../services/data-sources.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
@@ -16,7 +16,7 @@ import { onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
 import { writeRefreshAudit } from "./audit.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import { listDependencyEdges } from "./edges.ts";
-import { getRefreshPolicies } from "./policies.ts";
+import { autoRefreshOf, getRefreshPolicies } from "./policies.ts";
 import { refreshActor, refreshSettingsWriteGate, refreshToolGate } from "./permissions.ts";
 import { isIanaTimeZone } from "./schedule.ts";
 import { nextIntervalRun, nextScheduleRun, parseScheduleSpec } from "./schedule-math.ts";
@@ -48,14 +48,14 @@ export async function listRefreshDataSources(auth: WorkspaceAuthContext) {
 
 export async function listRefreshDatasets(auth: WorkspaceAuthContext) {
   return gated(auth, "list_datasets", async () => {
-    const datasetsForCaller = await listDatasets(datasetViewer(auth));
+    const datasetsForCaller = await listVisibleWorkspaceDatasets(datasetViewer(auth));
     return {
       ok: true as const,
       datasets: datasetsForCaller.map((dataset) => ({
-        id: dataset.id,
+        id: dataset._id,
         workspaceId: dataset.workspaceId,
         name: dataset.name,
-        autoRefreshOnSourceUpdate: dataset.autoRefreshOnSourceUpdate,
+        autoRefreshOnSourceUpdate: autoRefreshOf(dataset),
         rowCount: dataset.rowCount,
       })),
     };
