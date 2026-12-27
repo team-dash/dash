@@ -15,6 +15,7 @@ Onboarding is in [data-manager-onboarding.md](data-manager-onboarding.md).
 These tools do not start a refresh.
 These tools do not add a scheduler.
 Refresh execution stays off until an operator turns the switch on.
+Job tools are in [refresh job tools](refresh-job-tools.md).
 
 ## get_refresh_policies
 

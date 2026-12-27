@@ -15,6 +15,7 @@ import { Route as Tokens } from "../../routes/api/tokens.index.ts";
 import { Route as AgentCredentials } from "../../routes/api/agent-credentials.ts";
 import { Route as Authorize } from "../../routes/api/oauth.authorize.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
+import { refreshExecutionControl } from "../db.ts";
 import { updateDatasetRefreshSettings } from "./policies.ts";
 import { setRefreshSchedule, triggerDatasetRefresh, triggerSourceRefresh } from "./actions.ts";
 import { cronMeetsMinimumInterval } from "./schedule.ts";
@@ -122,6 +123,7 @@ describe("agent roles", () => {
     await useFreshAppDatabase();
   });
   afterEach(async () => {
+    delete process.env.DASH_REFRESH_EXECUTION;
     await destroyAppDatabase();
   });
 
@@ -157,6 +159,8 @@ describe("agent roles", () => {
     const workspaceId = await ensurePersonalWorkspace(admin.id);
     const { datasetId, sourceId } = await seed(admin.id, workspaceId);
     const manager = authFor(admin, workspaceId, { via: "session", refreshRole: "data_management" });
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
     const triggered = await triggerDatasetRefresh(manager, datasetId);
     expect(triggered).toMatchObject({ ok: true, queued: true });
     const source = await triggerSourceRefresh(manager, sourceId);

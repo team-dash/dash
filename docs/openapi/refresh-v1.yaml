@@ -165,6 +165,24 @@ paths:
       responses:
         "200":
           description: The history.
+  /api/refresh/audit:
+    get:
+      operationId: get_refresh_audit
+      summary: Return refresh audit rows for this workspace.
+      parameters:
+        - in: query
+          name: datasetId
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The audit rows.
+        "404":
+          description: The dataset is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
   /api/refresh/issues:
     post:
       operationId: report_refresh_issue

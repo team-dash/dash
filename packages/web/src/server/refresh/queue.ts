@@ -1,13 +1,26 @@
 import { randomId } from "../crypto.ts";
 import {
+  agentCredentials,
+  apiTokens,
   nowIso,
   refreshJobsV2,
   type RefreshJobDoc,
   type RefreshJobKind,
   type RefreshTrigger,
 } from "../db.ts";
+import { writeRefreshAuditRecord } from "./audit.ts";
 import { sha256Hex } from "./hash.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
+
+export const JOB_LEASE_MS = 5 * 60_000;
+export const JOB_MAX_ATTEMPTS = 8;
+export const JOB_BACKOFF_CAP_MS = 15 * 60_000;
+/** One workspace has at most this many leased jobs. A unique index enforces the cap. */
+export const WORKSPACE_RUNNING_CAP = 1;
+export const WORKSPACE_ENQUEUE_CAP = 30;
+export const WORKSPACE_ENQUEUE_WINDOW_MS = 60_000;
+
+const ACTIVE_STATUSES = ["queued", "leased"] as const;
 
 export function refreshIdempotencyKey(parts: {
   workspaceId: string;
@@ -23,6 +36,17 @@ export function refreshIdempotencyKey(parts: {
   );
 }
 
+/** Delay after a failed attempt. Attempt 1 waits about 1 second, then the delay doubles. */
+export function retryDelayMs(attempt: number, random: () => number = Math.random): number {
+  const exp = Math.min(JOB_BACKOFF_CAP_MS, 1000 * 2 ** Math.max(0, attempt - 1));
+  const jitter = Math.floor(random() * Math.max(1, Math.floor(exp * 0.25)));
+  return Math.min(JOB_BACKOFF_CAP_MS, exp + jitter);
+}
+
+function isDuplicateKey(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && (error as { code?: number }).code === 11000);
+}
+
 export async function enqueueRefreshJob(input: {
   workspaceId: string;
   datasetId?: string | null;
@@ -31,12 +55,15 @@ export async function enqueueRefreshJob(input: {
   kind: RefreshJobKind;
   trigger: RefreshTrigger;
   actorUserId?: string | null;
+  credentialId?: string | null;
   slot: string;
 }): Promise<RefreshJobDoc> {
-  return (await enqueueRefreshJobInsert(input)).job;
+  const result = await enqueueRefreshJobInsert(input);
+  if (!result.job) throw new Error("Refresh execution is off.");
+  return result.job;
 }
 
-/** Insert one job. `inserted` is true only when this call writes the row. */
+/** Insert one job. The switch must be on. `inserted` is true only when this call writes the row. */
 export async function enqueueRefreshJobInsert(input: {
   workspaceId: string;
   datasetId?: string | null;
@@ -45,8 +72,13 @@ export async function enqueueRefreshJobInsert(input: {
   kind: RefreshJobKind;
   trigger: RefreshTrigger;
   actorUserId?: string | null;
+  credentialId?: string | null;
   slot: string;
-}): Promise<{ job: RefreshJobDoc; inserted: boolean }> {
+}): Promise<{ job: RefreshJobDoc | null; inserted: boolean; disabled: boolean; rateLimited: boolean }> {
+  if (!(await refreshExecutionAllowed())) {
+    return { job: null, inserted: false, disabled: true, rateLimited: false };
+  }
+  const collection = await refreshJobsV2();
   const idempotencyKey = refreshIdempotencyKey({
     workspaceId: input.workspaceId,
     datasetId: input.datasetId,
@@ -56,9 +88,22 @@ export async function enqueueRefreshJobInsert(input: {
     trigger: input.trigger,
     slot: input.slot,
   });
-  const collection = await refreshJobsV2();
   const existing = await collection.findOne({ idempotencyKey });
-  if (existing) return { job: existing, inserted: false };
+  if (existing) return { job: existing, inserted: false, disabled: false, rateLimited: false };
+  if (input.trigger === "source_update" && input.datasetId) {
+    const active = await collection.findOne({
+      workspaceId: input.workspaceId,
+      datasetId: input.datasetId,
+      trigger: "source_update",
+      status: { $in: [...ACTIVE_STATUSES] },
+    });
+    if (active) return { job: active, inserted: false, disabled: false, rateLimited: false };
+  }
+  const since = new Date(Date.now() - WORKSPACE_ENQUEUE_WINDOW_MS).toISOString();
+  const recent = await collection.countDocuments({ workspaceId: input.workspaceId, createdAt: { $gte: since } });
+  if (recent >= WORKSPACE_ENQUEUE_CAP) {
+    return { job: null, inserted: false, disabled: false, rateLimited: true };
+  }
   const createdAt = nowIso();
   const job: RefreshJobDoc = {
     _id: randomId(),
@@ -75,17 +120,28 @@ export async function enqueueRefreshJobInsert(input: {
     nextAttemptAt: createdAt,
     trigger: input.trigger,
     actorUserId: input.actorUserId ?? null,
-    credentialId: null,
+    credentialId: input.credentialId ?? null,
     createdAt,
     updatedAt: createdAt,
     finishedAt: null,
+    errorCode: null,
   };
   try {
     await collection.insertOne(job);
-    return { job, inserted: true };
-  } catch {
+    await writeRefreshAuditRecord({
+      workspaceId: job.workspaceId,
+      actorUserId: job.actorUserId ?? "system",
+      credentialId: job.credentialId,
+      action: "enqueue_refresh_job",
+      targetKind: job.datasetId ? "dataset" : job.sourceId ? "source" : "job",
+      targetId: job.datasetId ?? job.sourceId ?? job._id,
+      result: "ok",
+    });
+    return { job, inserted: true, disabled: false, rateLimited: false };
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw new Error("Dash could not queue the refresh job.");
     const raced = await collection.findOne({ idempotencyKey });
-    if (raced) return { job: raced, inserted: false };
+    if (raced) return { job: raced, inserted: false, disabled: false, rateLimited: false };
     throw new Error("Dash could not queue the refresh job.");
   }
 }
@@ -96,7 +152,160 @@ export async function listQueuedJobs(workspaceId: string, datasetId?: string): P
   return (await refreshJobsV2()).find(filter).sort({ createdAt: 1 }).toArray();
 }
 
-/** Claim is a later phase. This check keeps execution behind the fail-closed switch. */
+/** True when the stored credential or token is still valid. A missing id is a session or system job. */
+export async function credentialAllowsClaim(credentialId: string | null | undefined, now = new Date()): Promise<boolean> {
+  if (!credentialId) return true;
+  const credential = await (await agentCredentials()).findOne({ _id: credentialId });
+  if (credential) {
+    if (credential.revokedAt) return false;
+    if (credential.expiresAt && Date.parse(credential.expiresAt) <= now.getTime()) return false;
+    return true;
+  }
+  const token = await (await apiTokens()).findOne({ _id: credentialId });
+  if (!token) return false;
+  if (token.revokedAt) return false;
+  if (token.expiresAt && Date.parse(token.expiresAt) <= now.getTime()) return false;
+  return true;
+}
+
+async function reclaimStaleLeases(now: Date): Promise<void> {
+  await (await refreshJobsV2()).updateMany(
+    { status: "leased", leaseUntil: { $lte: now.toISOString() } },
+    { $set: { status: "queued", leaseOwner: null, leaseUntil: null, updatedAt: now.toISOString() } },
+  );
+}
+
+/**
+ * Claim one due job with a lease.
+ * The switch must be on. A stale lease returns to the queue first.
+ */
+export async function claimNextRefreshJob(
+  owner: string,
+  workspaceId?: string,
+  now = new Date(),
+): Promise<RefreshJobDoc | null> {
+  if (!(await refreshExecutionAllowed())) return null;
+  await reclaimStaleLeases(now);
+  const filter: Record<string, unknown> = {
+    status: "queued",
+    nextAttemptAt: { $lte: now.toISOString() },
+  };
+  if (workspaceId) filter.workspaceId = workspaceId;
+  const candidates = await (await refreshJobsV2()).find(filter).sort({ createdAt: 1 }).limit(20).toArray();
+  for (const candidate of candidates) {
+    if (!(await credentialAllowsClaim(candidate.credentialId, now))) {
+      await finishRefreshJob(candidate._id, "failed", "credential_revoked", now);
+      await writeRefreshAuditRecord({
+        workspaceId: candidate.workspaceId,
+        actorUserId: candidate.actorUserId ?? "system",
+        credentialId: candidate.credentialId,
+        action: "refresh_job_claim",
+        targetKind: "job",
+        targetId: candidate._id,
+        result: "error",
+        code: "credential_revoked",
+      });
+      continue;
+    }
+    const leaseUntil = new Date(now.getTime() + JOB_LEASE_MS).toISOString();
+    let claimed: RefreshJobDoc | null = null;
+    try {
+      claimed = await (await refreshJobsV2()).findOneAndUpdate(
+        { _id: candidate._id, status: "queued", nextAttemptAt: { $lte: now.toISOString() } },
+        {
+          $set: {
+            status: "leased",
+            leaseOwner: owner,
+            leaseUntil,
+            updatedAt: now.toISOString(),
+          },
+          $inc: { attempt: 1 },
+        },
+        { returnDocument: "after" },
+      );
+    } catch (error) {
+      if (isDuplicateKey(error)) continue;
+      throw error;
+    }
+    if (!claimed) continue;
+    await writeRefreshAuditRecord({
+      workspaceId: claimed.workspaceId,
+      actorUserId: claimed.actorUserId ?? "system",
+      credentialId: claimed.credentialId,
+      action: "refresh_job_claim",
+      targetKind: "job",
+      targetId: claimed._id,
+      result: "ok",
+    });
+    return claimed;
+  }
+  return null;
+}
+
+export async function extendRefreshLease(jobId: string, owner: string, now = new Date()): Promise<boolean> {
+  const result = await (await refreshJobsV2()).updateOne(
+    { _id: jobId, status: "leased", leaseOwner: owner },
+    { $set: { leaseUntil: new Date(now.getTime() + JOB_LEASE_MS).toISOString(), updatedAt: now.toISOString() } },
+  );
+  return result.matchedCount === 1;
+}
+
+export async function finishRefreshJob(
+  jobId: string,
+  status: "succeeded" | "failed" | "cancelled",
+  errorCode: string | null,
+  now = new Date(),
+  owner?: string | null,
+): Promise<boolean> {
+  const filter: Record<string, unknown> = { _id: jobId };
+  if (owner) {
+    filter.status = "leased";
+    filter.leaseOwner = owner;
+  }
+  const result = await (await refreshJobsV2()).updateOne(filter, {
+    $set: {
+      status,
+      leaseOwner: null,
+      leaseUntil: null,
+      errorCode,
+      updatedAt: now.toISOString(),
+      finishedAt: now.toISOString(),
+    },
+  });
+  return result.matchedCount === 1;
+}
+
+/** Retry a failed attempt, or mark the job failed after the attempt cap. */
+export async function retryOrFailRefreshJob(
+  job: RefreshJobDoc,
+  errorCode: string,
+  now = new Date(),
+  random: () => number = Math.random,
+): Promise<"queued" | "failed"> {
+  if (job.attempt >= JOB_MAX_ATTEMPTS) {
+    await finishRefreshJob(job._id, "failed", errorCode, now, job.leaseOwner);
+    return "failed";
+  }
+  const nextAttemptAt = new Date(now.getTime() + retryDelayMs(job.attempt, random)).toISOString();
+  const filter: Record<string, unknown> = { _id: job._id };
+  if (job.leaseOwner) {
+    filter.status = "leased";
+    filter.leaseOwner = job.leaseOwner;
+  }
+  await (await refreshJobsV2()).updateOne(filter, {
+    $set: {
+      status: "queued",
+      leaseOwner: null,
+      leaseUntil: null,
+      nextAttemptAt,
+      errorCode,
+      updatedAt: now.toISOString(),
+    },
+  });
+  return "queued";
+}
+
+/** Claim is behind the fail-closed switch. */
 export async function claimRefreshJob(): Promise<{ ok: false; code: "refresh_disabled"; message: string } | { ok: true }> {
   if (!(await refreshExecutionAllowed())) {
     return { ok: false, code: "refresh_disabled", message: "Refresh execution is off." };

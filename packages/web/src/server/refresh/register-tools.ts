@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { WorkspaceAuthContext } from "../http.ts";
 import {
+  getRefreshAudit,
   getRefreshHistory,
   getRefreshStatus,
   listRefreshCharts,
@@ -173,6 +174,16 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
       outputSchema: z.union([z.object({ ok: z.literal(true), history: z.array(z.unknown()) }), failureSchema]),
     },
     async ({ datasetId }) => reply(await getRefreshHistory(auth, datasetId)),
+  );
+
+  server.registerTool(
+    "get_refresh_audit",
+    {
+      description: "Return refresh audit rows for this workspace. The result is JSON. An error has ok false, a stable code, and message.",
+      inputSchema: z.object({ datasetId: z.string().optional() }),
+      outputSchema: z.union([z.object({ ok: z.literal(true), audit: z.array(z.unknown()) }), failureSchema]),
+    },
+    async ({ datasetId }) => reply(await getRefreshAudit(auth, { datasetId })),
   );
 
   server.registerTool(

@@ -136,6 +136,8 @@ describe("refresh policies", () => {
       autoRefreshOnSourceUpdate: true,
     });
     expect(updated).toMatchObject({ ok: true, policy: { autoRefreshOnSourceUpdate: true } });
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
     const result = await onSourceDataChange({ workspaceId, sourceId, changed: true });
     expect(result.queuedDatasetIds).toEqual([datasetId]);
     expect(await listQueuedJobs(workspaceId, datasetId)).toHaveLength(1);
@@ -145,6 +147,8 @@ describe("refresh policies", () => {
     const admin = await createUser({ email: "manual@example.com", name: "Admin", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(admin.id);
     const { datasetId } = await seedDataset(admin.id, workspaceId);
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
     const result = await requestDatasetRefresh({ workspaceId, datasetId, trigger: "manual", actorUserId: admin.id });
     expect(result).toMatchObject({ ok: true, queued: true });
     expect(await listQueuedJobs(workspaceId, datasetId)).toHaveLength(1);

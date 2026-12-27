@@ -11,6 +11,8 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Dash queues refresh jobs with a dedupe key, a lease claim, backoff, and a last good snapshot. See [ADR 0036](docs/adr/0036-refresh-jobs.md).
+- `get_refresh_audit` returns the append-only refresh audit. Data Analyst can read it.
 - Dash stores dataset refresh schedules with a time zone and a next UTC run. The minimum interval is 15 minutes. A cron minute step must keep the wrap gap at 15 minutes or more. An interval above 60 minutes uses epoch-aligned slots. See [ADR 0035](docs/adr/0035-refresh-schedules.md).
 - `POST /api/refresh/tick` needs the Data Management role and write scope. An in-process scan advances due schedules.
 - `docs/agents/data-manager-onboarding.md` describes how to connect a Data Manager, choose a role, and hand off prompt version 2.

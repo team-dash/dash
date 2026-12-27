@@ -2,7 +2,8 @@ import type { DataAdapter } from "@dash/core";
 import { datasets } from "../db.ts";
 import { listDependencyEdges } from "./edges.ts";
 import { detectDataChange, detectSchemaHashChange } from "./detect.ts";
-import { claimRefreshJob, enqueueRefreshJob, listQueuedJobs } from "./queue.ts";
+import { randomId } from "../crypto.ts";
+import { claimRefreshJob, enqueueRefreshJobInsert, listQueuedJobs } from "./queue.ts";
 import { autoRefreshOf } from "./policies.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import { writeDatasetSnapshot, readCurrentDatasetRows } from "./snapshots-data.ts";
@@ -17,6 +18,7 @@ export interface SourceUpdateResult {
  * One path for a source refresh or a source data change.
  * Only a dataset with `auto_refresh_on_source_update` true is queued.
  * A dataset with the flag false keeps its current snapshot.
+ * While the switch is off, this path queues no job.
  */
 export async function onSourceDataChange(input: {
   workspaceId: string;
@@ -62,15 +64,16 @@ export async function onSourceDataChange(input: {
   });
   const queuedDatasetIds: string[] = [];
   const skippedDatasetIds: string[] = [];
-  const slot = input.slot ?? "source_update";
+  const slot = input.slot ?? `source_update:${randomId()}`;
+  const executionAllowed = await refreshExecutionAllowed();
   for (const edge of edges) {
     const row = await (await datasets()).findOne({ _id: edge.toId, workspaceId: input.workspaceId });
     if (!row) continue;
-    if (!autoRefreshOf(row)) {
+    if (!autoRefreshOf(row) || !executionAllowed) {
       skippedDatasetIds.push(row._id);
       continue;
     }
-    await enqueueRefreshJob({
+    const queued = await enqueueRefreshJobInsert({
       workspaceId: input.workspaceId,
       datasetId: row._id,
       sourceId: input.sourceId,
@@ -78,7 +81,11 @@ export async function onSourceDataChange(input: {
       trigger: "source_update",
       slot,
     });
-    queuedDatasetIds.push(row._id);
+    if (queued.rateLimited || queued.disabled) {
+      skippedDatasetIds.push(row._id);
+      continue;
+    }
+    if (queued.inserted || queued.job) queuedDatasetIds.push(row._id);
   }
   return { changed: true, queuedDatasetIds, skippedDatasetIds };
 }
@@ -92,21 +99,32 @@ export async function requestDatasetRefresh(input: {
   datasetId: string;
   trigger: "manual" | "schedule";
   actorUserId?: string | null;
+  credentialId?: string | null;
   slot?: string;
 }): Promise<{ ok: true; queued: true; jobId: string } | { ok: false; code: string; message: string }> {
   const row = await (await datasets()).findOne({ _id: input.datasetId, workspaceId: input.workspaceId });
   if (!row) {
     return { ok: false, code: "not_found", message: "The id is missing or not available in this workspace." };
   }
-  const job = await enqueueRefreshJob({
+  if (!(await refreshExecutionAllowed())) {
+    return { ok: false, code: "refresh_disabled", message: "Refresh execution is off." };
+  }
+  const queued = await enqueueRefreshJobInsert({
     workspaceId: input.workspaceId,
     datasetId: input.datasetId,
     kind: "refresh_dataset",
     trigger: input.trigger,
     actorUserId: input.actorUserId,
-    slot: input.slot ?? input.trigger,
+    credentialId: input.credentialId,
+    slot: input.slot ?? `${input.trigger}:${randomId()}`,
   });
-  return { ok: true, queued: true, jobId: job._id };
+  if (queued.disabled) {
+    return { ok: false, code: "refresh_disabled", message: "Refresh execution is off." };
+  }
+  if (queued.rateLimited || !queued.job) {
+    return { ok: false, code: "rate_limited", message: "This workspace reached the refresh rate limit." };
+  }
+  return { ok: true, queued: true, jobId: queued.job._id };
 }
 
 /**

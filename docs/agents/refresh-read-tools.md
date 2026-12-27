@@ -13,6 +13,7 @@ An error result is JSON with `ok` false, a stable `code`, and `message`.
 These tools do not start a refresh.
 These tools do not add a scheduler.
 Policy tools are in [refresh policy tools](refresh-policy-tools.md).
+Job tools are in [refresh job tools](refresh-job-tools.md).
 
 ## inspect_schema
 

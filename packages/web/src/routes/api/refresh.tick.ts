@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { json } from "~/server/http";
 import { refreshActor, refreshRoleGate } from "~/server/refresh/permissions";
+import { drainRefreshJobs } from "~/server/refresh/runner";
 import { scanDueSchedules } from "~/server/refresh/scan";
 import { refreshJson, refreshAuthFailure } from "~/server/refresh/rest";
 
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/api/refresh/tick")({
         if (denied) return refreshJson(denied);
         try {
           const result = await scanDueSchedules(new Date(), auth.workspace.id);
+          await drainRefreshJobs(auth.workspace.id);
           return refreshJson({ ok: true, ...result });
         } catch {
           return json(

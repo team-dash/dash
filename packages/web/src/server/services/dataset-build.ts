@@ -104,6 +104,14 @@ async function schemasFor(access: DataSourceAccess, spec: MergeSpecInput | Merge
   }
 }
 
+/** Run a stored dataset spec and return the new rows. This call does not save the dataset. */
+export async function runDatasetSpec(
+  access: DataSourceAccess,
+  specInput: unknown,
+): Promise<MergeResult & { spec: MergeSpec | MergePlan }> {
+  return runSpec(access, specInput);
+}
+
 async function runSpec(access: DataSourceAccess, specInput: unknown): Promise<MergeResult & { spec: MergeSpec | MergePlan }> {
   if (!specInput || typeof specInput !== "object" || Array.isArray(specInput)) {
     throw new DatasetError(400, "The spec is not an object.", "invalid_spec");

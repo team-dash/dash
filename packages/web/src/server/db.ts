@@ -280,6 +280,30 @@ async function ensureIndexes(db: Db): Promise<void> {
       { name: "refresh_jobs_v2_workspace" },
     ),
     db.collection("refresh_jobs_v2").createIndex({ datasetId: 1, status: 1 }, { name: "refresh_jobs_v2_dataset" }),
+    db.collection("refresh_jobs_v2").createIndex(
+      { workspaceId: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_workspace_leased",
+        partialFilterExpression: { status: "leased" },
+      },
+    ),
+    db.collection("refresh_jobs_v2").createIndex(
+      { datasetId: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_dataset_leased",
+        partialFilterExpression: { status: "leased", datasetId: { $type: "string" } },
+      },
+    ),
+    db.collection("refresh_jobs_v2").createIndex(
+      { sourceId: 1 },
+      {
+        unique: true,
+        name: "refresh_jobs_v2_source_leased",
+        partialFilterExpression: { status: "leased", sourceId: { $type: "string" } },
+      },
+    ),
     db.collection("widget_snapshots").createIndex(
       { workspaceId: 1, widgetId: 1, createdAt: -1 },
       { name: "widget_snapshots_widget" },
@@ -601,6 +625,7 @@ export interface RefreshJobDoc {
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
+  errorCode?: string | null;
 }
 
 export interface RefreshExecutionDoc {
