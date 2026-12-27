@@ -149,6 +149,9 @@ describe("Refresh page", () => {
     expect(document.body.textContent).toContain("Schema drift");
     expect(document.body.textContent).toContain("schema_drift");
     expect(document.body.textContent).toContain("daily · UTC");
+    expect(document.querySelector('[aria-label="Refresh dataset Joined"]')).toBeTruthy();
+    expect(document.querySelector('[aria-label="Revoke Warehouse agent"]')).toBeTruthy();
+    expect(document.querySelector('[aria-labelledby="auto-refresh-ds1-label"]')).toBeTruthy();
     expect(document.body.textContent).toContain("refresh_disabled");
     const refresh = [...document.querySelectorAll("button")].find((button) => button.textContent === "Refresh dataset");
     expect(refresh?.disabled).toBe(true);

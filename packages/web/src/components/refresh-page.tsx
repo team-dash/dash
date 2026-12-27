@@ -131,6 +131,37 @@ function namesOf(items: NamedId[]): string {
   return items.length === 0 ? "None" : items.map((item) => item.name).join(", ");
 }
 
+function scheduleLabel(schedule: PageSchedule | null): string {
+  if (!schedule) return "none";
+  const frequency =
+    schedule.kind === "every_n_minutes"
+      ? `every ${schedule.intervalMinutes ?? "?"} minutes`
+      : schedule.kind === "custom"
+        ? schedule.cron ?? "custom"
+        : schedule.kind;
+  return `${frequency} · ${schedule.timezone}${schedule.enabled ? "" : " · paused"}`;
+}
+
+function scheduleBody(datasetId: string, schedule: PageSchedule, paused: boolean): Record<string, unknown> {
+  const parts = cronParts(schedule.cron);
+  const body: Record<string, unknown> = {
+    datasetId,
+    kind: schedule.kind,
+    timezone: schedule.timezone,
+    enabled: !paused,
+    paused,
+  };
+  if (schedule.kind === "every_n_minutes") body.intervalMinutes = schedule.intervalMinutes;
+  if (schedule.kind === "hourly" || schedule.kind === "daily" || schedule.kind === "weekly" || schedule.kind === "monthly") {
+    body.minute = Number(parts.minute);
+  }
+  if (schedule.kind === "daily" || schedule.kind === "weekly" || schedule.kind === "monthly") body.hour = Number(parts.hour);
+  if (schedule.kind === "weekly") body.weekday = Number(parts.weekday);
+  if (schedule.kind === "monthly") body.monthDay = Number(parts.monthDay);
+  if (schedule.kind === "custom") body.cron = schedule.cron;
+  return body;
+}
+
 function cronParts(cron: string | null): { minute: string; hour: string; weekday: string; monthDay: string } {
   const parts = (cron ?? "").trim().split(/\s+/);
   return {
@@ -185,14 +216,21 @@ function ScheduleEditor({
   const [monthDay, setMonthDay] = useState(parts.monthDay);
   const [cron, setCron] = useState(schedule?.cron ?? "0 0 * * *");
   const save = useMutation({
-    mutationFn: async (paused: boolean | null) => {
+    mutationFn: async (action: "save" | "pause" | "resume") => {
+      if ((action === "pause" || action === "resume") && schedule) {
+        return refreshRequest(workspace.id, "/api/refresh/schedule", {
+          method: "POST",
+          body: JSON.stringify(scheduleBody(datasetId, schedule, action === "pause")),
+        });
+      }
+      const paused = schedule ? !schedule.enabled : false;
       const body: Record<string, unknown> = {
         datasetId,
         kind,
         timezone,
-        enabled: paused === true ? false : true,
+        enabled: !paused,
+        paused,
       };
-      if (paused !== null) body.paused = paused;
       if (kind === "every_n_minutes") body.intervalMinutes = Number(intervalMinutes);
       if (kind === "hourly" || kind === "daily" || kind === "weekly" || kind === "monthly") {
         body.minute = Number(minute);
@@ -250,7 +288,7 @@ function ScheduleEditor({
         </Field>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="primary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+        <Button type="button" size="sm" variant="primary" disabled={save.isPending} onClick={() => save.mutate("save")}>
           Save schedule
         </Button>
         {schedule ? (
@@ -258,7 +296,7 @@ function ScheduleEditor({
             type="button"
             size="sm"
             disabled={save.isPending}
-            onClick={() => save.mutate(schedule.enabled)}
+            onClick={() => save.mutate(schedule.enabled ? "pause" : "resume")}
           >
             {schedule.enabled ? "Pause schedule" : "Resume schedule"}
           </Button>
@@ -301,7 +339,8 @@ export function RefreshPage() {
       credentials: "include",
     });
     if (!response.ok) {
-      setActionError("Dash could not revoke the credential.");
+      const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setActionError(payload?.error?.message ?? "Dash could not revoke the credential.");
       return;
     }
     setActionError(null);
@@ -359,7 +398,13 @@ export function RefreshPage() {
                         Last activity {formatTime(credential.lastUsedAt)}
                       </p>
                       {credential.state === "active" && workspace.role !== "viewer" ? (
-                        <Button type="button" size="sm" variant="destructive" onClick={() => void revoke(credential.id)}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          aria-label={`Revoke ${credential.name}`}
+                          onClick={() => void revoke(credential.id)}
+                        >
                           Revoke
                         </Button>
                       ) : null}
@@ -384,6 +429,7 @@ export function RefreshPage() {
                             type="button"
                             size="sm"
                             disabled={switchOff}
+                            aria-label={`Refresh source ${source.name}`}
                             onClick={() => void run("/api/refresh/trigger-source", { dataSourceId: source.id })}
                           >
                             Refresh source
@@ -422,6 +468,7 @@ export function RefreshPage() {
                             type="button"
                             size="sm"
                             disabled={switchOff}
+                            aria-label={`Refresh dataset ${dataset.name}`}
                             onClick={() => void run("/api/refresh/trigger-dataset", { datasetId: dataset.id })}
                           >
                             Refresh dataset
@@ -429,8 +476,7 @@ export function RefreshPage() {
                         ) : null}
                       </div>
                       <p className="text-[13px] text-muted-foreground">
-                        Schedule {dataset.schedule ? `${dataset.schedule.kind} · ${dataset.schedule.timezone}` : "none"}
-                        {dataset.schedule && !dataset.schedule.enabled ? " · paused" : ""}
+                        Schedule {scheduleLabel(dataset.schedule)}
                       </p>
                       <p className="text-[13px] text-muted-foreground">
                         Last refresh {formatTime(dataset.lastRefreshAt)} · Next refresh {formatTime(dataset.nextRefreshAt)}
@@ -466,6 +512,7 @@ export function RefreshPage() {
                         </div>
                       </div>
                       <ScheduleEditor
+                        key={`${dataset.id}:${dataset.schedule?.kind ?? "none"}:${dataset.schedule?.enabled ?? ""}:${dataset.schedule?.cron ?? ""}:${dataset.schedule?.timezone ?? ""}`}
                         datasetId={dataset.id}
                         schedule={dataset.schedule}
                         disabled={!dataset.canEdit}

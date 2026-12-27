@@ -204,6 +204,7 @@ paths:
           name: auditPageSize
           schema:
             type: integer
+            maximum: 100
       responses:
         "200":
           description: The page model.

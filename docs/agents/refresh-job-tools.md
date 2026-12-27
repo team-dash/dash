@@ -55,6 +55,8 @@ A call with no page still returns the last 100 rows.
 `GET /api/refresh/page` returns the workspace Refresh page model.
 The call uses the caller workspace.
 Optional query values `auditPage` and `auditPageSize` paginate the audit rows.
+`auditPageSize` is at most 100.
+The model omits a dependent that the caller cannot see.
 The page shows the refresh switch as read-only.
 See [ADR 0037](../adr/0037-refresh-page.md).
 

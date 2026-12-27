@@ -14,8 +14,8 @@ export const Route = createFileRoute("/api/refresh/page")({
         const pageSize = Number(url.searchParams.get("auditPageSize") ?? "20");
         return refreshJson(
           await getRefreshPage(auth, {
-            auditPage: Number.isFinite(page) ? page : 1,
-            auditPageSize: Number.isFinite(pageSize) ? pageSize : 20,
+            auditPage: Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1,
+            auditPageSize: Number.isFinite(pageSize) ? Math.min(100, Math.max(1, Math.floor(pageSize))) : 20,
           }),
         );
       },

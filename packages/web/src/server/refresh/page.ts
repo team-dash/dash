@@ -1,4 +1,12 @@
-import { agentCredentials, apiTokens, refreshHistory, refreshJobsV2, refreshSchedules, schemaSnapshots } from "../db.ts";
+import {
+  agentCredentials,
+  apiTokens,
+  refreshHistory,
+  refreshJobsV2,
+  refreshSchedules,
+  schemaSnapshots,
+  type RefreshJobDoc,
+} from "../db.ts";
 import { listDashboards } from "../services/dashboards.ts";
 import { dataSourceAccess, listDataSources } from "../services/data-sources.ts";
 import { datasetViewer, listVisibleWorkspaceDatasets } from "../services/datasets.ts";
@@ -9,6 +17,9 @@ import { refreshActor, refreshToolGate } from "./permissions.ts";
 import { autoRefreshOf } from "./policies.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import type { RefreshFailure } from "./tools.ts";
+
+const CREDENTIAL_CAP = 100;
+const FAILURE_CAP = 200;
 
 export interface RefreshPageCredential {
   id: string;
@@ -80,11 +91,11 @@ async function latestHashes(
   };
 }
 
-function named(
-  ids: Iterable<string>,
-  names: Map<string, string>,
-): RefreshPageNamedId[] {
-  return [...ids].map((id) => ({ id, name: names.get(id) ?? id }));
+function named(ids: Iterable<string>, names: Map<string, string>): RefreshPageNamedId[] {
+  return [...ids].flatMap((id) => {
+    const name = names.get(id);
+    return name ? [{ id, name }] : [];
+  });
 }
 
 function dependentsOf(
@@ -96,7 +107,11 @@ function dependentsOf(
   const datasets = new Set<string>();
   const charts = new Set<string>();
   const dashboards = new Set<string>();
+  const seen = new Set<string>();
   const visit = (fromKind: string, fromId: string) => {
+    const key = `${fromKind}:${fromId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
     for (const edge of edges) {
       if (edge.fromKind === fromKind && edge.fromId === fromId) {
         if (edge.toKind === "dataset") datasets.add(edge.toId);
@@ -121,13 +136,25 @@ function dependentsOf(
 
 async function listPageCredentials(auth: WorkspaceAuthContext): Promise<RefreshPageCredential[]> {
   const now = Date.now();
+  const projection = {
+    _id: 1,
+    name: 1,
+    role: 1,
+    refreshRole: 1,
+    kind: 1,
+    lastUsedAt: 1,
+    expiresAt: 1,
+    revokedAt: 1,
+  } as const;
   const agents = await (await agentCredentials())
-    .find({ userId: auth.user.id, workspaceId: auth.workspace.id })
+    .find({ userId: auth.user.id, workspaceId: auth.workspace.id }, { projection })
     .sort({ createdAt: -1 })
+    .limit(CREDENTIAL_CAP)
     .toArray();
   const tokens = await (await apiTokens())
-    .find({ userId: auth.user.id, workspaceId: auth.workspace.id, scopes: "mcp" })
+    .find({ userId: auth.user.id, workspaceId: auth.workspace.id, scopes: "mcp" }, { projection })
     .sort({ createdAt: -1 })
+    .limit(CREDENTIAL_CAP)
     .toArray();
   return [
     ...agents.map((row) => ({
@@ -153,6 +180,32 @@ async function listPageCredentials(auth: WorkspaceAuthContext): Promise<RefreshP
   ];
 }
 
+async function latestJobs(workspaceId: string, field: "datasetId" | "sourceId"): Promise<Map<string, RefreshJobDoc>> {
+  const rows = await (await refreshJobsV2())
+    .aggregate<{ _id: string; doc: RefreshJobDoc }>([
+      { $match: { workspaceId, [field]: { $type: "string" } } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: `$${field}`, doc: { $first: "$$ROOT" } } },
+    ])
+    .toArray();
+  return new Map(rows.map((row) => [row._id, row.doc]));
+}
+
+async function latestSucceededAt(workspaceId: string, field: "datasetId" | "sourceId"): Promise<Map<string, string>> {
+  const rows = await (await refreshJobsV2())
+    .aggregate<{ _id: string; finishedAt: string | null }>([
+      { $match: { workspaceId, status: "succeeded", [field]: { $type: "string" } } },
+      { $sort: { finishedAt: -1, createdAt: -1 } },
+      { $group: { _id: `$${field}`, finishedAt: { $first: "$finishedAt" } } },
+    ])
+    .toArray();
+  return new Map(rows.flatMap((row) => (row.finishedAt ? [[row._id, row.finishedAt]] : [])));
+}
+
+function jobView(row: RefreshJobDoc | undefined): RefreshPageJob | null {
+  return row ? { id: row._id, status: row.status, trigger: row.trigger, errorCode: row.errorCode ?? null } : null;
+}
+
 /** One read model for the Refresh page. The call uses the caller workspace. */
 export async function getRefreshPage(
   auth: WorkspaceAuthContext,
@@ -172,30 +225,37 @@ export async function getRefreshPage(
     charts: new Map(dashboards.flatMap((board) => board.widgets.map((widget) => [widget.id, widget.title]))),
     dashboards: new Map(dashboards.map((board) => [board.id, board.name])),
   };
-  const schedules = await (await refreshSchedules()).find({ workspaceId: auth.workspace.id }).toArray();
+  const schedules = await (await refreshSchedules())
+    .find({ workspaceId: auth.workspace.id, datasetId: { $in: datasets.map((row) => row._id) } })
+    .toArray();
   const scheduleByDataset = new Map(schedules.map((row) => [row.datasetId, row]));
-  const jobs = await (await refreshJobsV2()).find({ workspaceId: auth.workspace.id }).sort({ createdAt: -1 }).toArray();
+  const datasetJobs = await latestJobs(auth.workspace.id, "datasetId");
+  const sourceJobs = await latestJobs(auth.workspace.id, "sourceId");
+  const datasetSuccess = await latestSucceededAt(auth.workspace.id, "datasetId");
+  const sourceSuccess = await latestSucceededAt(auth.workspace.id, "sourceId");
+  const failedJobs = await (await refreshJobsV2())
+    .find({ workspaceId: auth.workspace.id, status: "failed" })
+    .sort({ createdAt: -1 })
+    .limit(FAILURE_CAP)
+    .toArray();
   const history = await (await refreshHistory())
     .find({ workspaceId: auth.workspace.id, status: "failed" })
     .sort({ createdAt: -1 })
-    .limit(200)
+    .limit(FAILURE_CAP)
     .toArray();
+  const failedById = new Map(failedJobs.map((job) => [job._id, job]));
   const audit = await getRefreshAudit(auth, {
     page: input.auditPage ?? 1,
     pageSize: input.auditPageSize ?? 20,
   });
   if (!audit.ok) return audit as RefreshFailure;
 
-  const latestJob = (datasetId?: string, sourceId?: string): RefreshPageJob | null => {
-    const row = jobs.find((job) => (datasetId && job.datasetId === datasetId) || (sourceId && job.sourceId === sourceId));
-    return row ? { id: row._id, status: row.status, trigger: row.trigger, errorCode: row.errorCode ?? null } : null;
-  };
   const failuresForDataset = (datasetId: string): RefreshPageFailure[] =>
     history
       .filter((row) => row.datasetId === datasetId)
       .slice(0, 5)
       .map((row) => ({
-        code: jobs.find((job) => job._id === row.jobId)?.errorCode ?? "refresh_failed",
+        code: failedById.get(row.jobId)?.errorCode ?? "refresh_failed",
         createdAt: row.createdAt,
         jobId: row.jobId,
       }));
@@ -214,10 +274,10 @@ export async function getRefreshPage(
         canEdit: canWrite,
         schema: await latestHashes(auth.workspace.id, "source", source.id),
         dependents: dependentsOf(edges, "source", source.id, names),
-        job: latestJob(undefined, source.id),
-        lastRefreshAt: jobs.find((job) => job.sourceId === source.id && job.status === "succeeded")?.finishedAt ?? null,
-        recentFailures: jobs
-          .filter((job) => job.sourceId === source.id && job.status === "failed")
+        job: jobView(sourceJobs.get(source.id)),
+        lastRefreshAt: sourceSuccess.get(source.id) ?? null,
+        recentFailures: failedJobs
+          .filter((job) => job.sourceId === source.id)
           .slice(0, 5)
           .map((job) => ({
             code: job.errorCode ?? "refresh_failed",
@@ -247,12 +307,9 @@ export async function getRefreshPage(
                 lastRunAt: schedule.lastRunAt,
               }
             : null,
-          lastRefreshAt:
-            schedule?.lastRunAt ??
-            jobs.find((job) => job.datasetId === dataset._id && job.status === "succeeded")?.finishedAt ??
-            null,
+          lastRefreshAt: schedule?.lastRunAt ?? datasetSuccess.get(dataset._id) ?? null,
           nextRefreshAt: schedule?.enabled ? schedule.nextRunAt || null : null,
-          job: latestJob(dataset._id),
+          job: jobView(datasetJobs.get(dataset._id)),
           schema: await latestHashes(auth.workspace.id, "dataset", dataset._id),
           dependents: dependentsOf(edges, "dataset", dataset._id, names),
           recentFailures: failuresForDataset(dataset._id),
