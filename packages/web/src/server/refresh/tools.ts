@@ -63,8 +63,8 @@ export async function getSchemaHash(
     }
   }
   const dataset = await getDataset(viewer, datasetId!);
-  if (!dataset) return NOT_FOUND;
-  const recorded = await recordDatasetSchema(dataset.workspaceId, dataset.id, dataset.schema);
+  if (!dataset || dataset.workspaceId !== auth.workspace.id) return NOT_FOUND;
+  const recorded = await recordDatasetSchema(auth.workspace.id, dataset.id, dataset.schema);
   return { ok: true, ...recorded };
 }
 
@@ -103,7 +103,8 @@ async function objectVisible(auth: WorkspaceAuthContext, kind: EdgeKind | undefi
     if (kind === "source") return false;
   }
   if (!kind || kind === "dataset") {
-    if (await getDataset(viewer, id)) return true;
+    const dataset = await getDataset(viewer, id);
+    if (dataset && dataset.workspaceId === auth.workspace.id) return true;
     if (kind === "dataset") return false;
   }
   if (!kind || kind === "dashboard") {

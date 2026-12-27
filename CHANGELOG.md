@@ -6,11 +6,13 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- Refresh list, schema hash, and dependency map reads now use the caller workspace visibility rules.
 - Security: `mysql2` is 3.27.0 in place of 3.24.6. Release 3.25.0 fixes CVE-2026-139877. The flaw is SQL injection when the server uses `NO_BACKSLASH_ESCAPES`. `@dash/export`, `@dash/adapter-mysql`, `@dash/web`, `@dash/merge`, and `@dash/seed` now depend on the new release. npm published 3.27.0 on 2026-12-15, and the 7-day cooldown applies. This change adds no exclude.
 - `add_chart_widget` and the dashboard REST writes refuse a data source from another workspace. The result is the same as a missing source.
 
 ### Added
 
+- `docs/refresh/dod-test-matrix.md` maps each item in the refresh Definition of Done to a test. Phase 9 adds the isolation sweep and the end-to-end tests that were absent.
 - The Refresh page shows agent credentials, schedules, jobs, schema drift, dependents, and audit rows for the current workspace. Viewers and Data Analysts see a read-only page. See [ADR 0037](docs/adr/0037-refresh-page.md).
 - `GET /api/refresh/page` returns the Refresh page model. `GET /api/refresh/audit` accepts optional `page` and `pageSize`. The page model omits a dependent that the caller cannot see. `auditPageSize` is at most 100.
 - Dash queues refresh jobs with a dedupe key, a lease claim, backoff, and a last good snapshot. See [ADR 0036](docs/adr/0036-refresh-jobs.md).
