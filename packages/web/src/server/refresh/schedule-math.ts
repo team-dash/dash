@@ -103,8 +103,12 @@ interface ZonedParts {
   weekday: number;
 }
 
-function zonedParts(date: Date, timeZone: string): ZonedParts {
-  const parts = new Intl.DateTimeFormat("en-US", {
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function zoneFormatter(timeZone: string): Intl.DateTimeFormat {
+  const cached = zoneFormatters.get(timeZone);
+  if (cached) return cached;
+  const created = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -113,7 +117,13 @@ function zonedParts(date: Date, timeZone: string): ZonedParts {
     minute: "2-digit",
     weekday: "short",
     hourCycle: "h23",
-  }).formatToParts(date);
+  });
+  zoneFormatters.set(timeZone, created);
+  return created;
+}
+
+function zonedParts(date: Date, timeZone: string): ZonedParts {
+  const parts = zoneFormatter(timeZone).formatToParts(date);
   const read = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   const weekdayName = read("weekday");
   const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekdayName);
