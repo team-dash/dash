@@ -11,6 +11,7 @@ A success result is JSON with `ok` true.
 An error result is JSON with `ok` false, a stable `code`, and `message`.
 
 The Data Manager prompt is version 2 in [data-manager-prompt.md](data-manager-prompt.md).
+Onboarding is in [data-manager-onboarding.md](data-manager-onboarding.md).
 These tools do not start a refresh.
 These tools do not add a scheduler.
 Refresh execution stays off until an operator turns the switch on.

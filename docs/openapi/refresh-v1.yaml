@@ -172,6 +172,15 @@ paths:
       responses:
         "200":
           description: The audit row is stored.
+  /api/refresh/tick:
+    post:
+      operationId: refresh_tick
+      summary: Scan due schedules for the caller workspace.
+      responses:
+        "200":
+          description: The scan result.
+        "401":
+          description: The call has no valid credential.
   /api/refresh/schedule:
     post:
       operationId: set_refresh_schedule

@@ -293,6 +293,10 @@ async function ensureIndexes(db: Db): Promise<void> {
       { workspaceId: 1, datasetId: 1 },
       { unique: true, name: "refresh_schedules_dataset" },
     ),
+    db.collection("refresh_schedules").createIndex(
+      { enabled: 1, nextRunAt: 1 },
+      { name: "refresh_schedules_due" },
+    ),
     db.collection("refresh_history").createIndex(
       { workspaceId: 1, datasetId: 1, createdAt: -1 },
       { name: "refresh_history_dataset" },
@@ -658,6 +662,10 @@ export interface RefreshScheduleDoc {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  kind?: string;
+  intervalMinutes?: number | null;
+  groupId?: string | null;
+  lastDueAt?: string | null;
 }
 
 export interface RefreshHistoryDoc {
