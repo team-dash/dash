@@ -1,6 +1,6 @@
 import { randomId } from "../crypto.ts";
 import { datasets, nowIso, refreshPolicies, refreshSchedules, type DatasetDoc, type RefreshPolicyDoc } from "../db.ts";
-import { datasetViewer, getDataset, listVisibleWorkspaceDatasetIds, type DatasetViewer } from "../services/datasets.ts";
+import { datasetViewer, getDataset, listVisibleWorkspaceDatasets, type DatasetViewer } from "../services/datasets.ts";
 import { refreshActor, refreshSettingsWriteGate, refreshToolGate, type RefreshActor } from "./permissions.ts";
 import { writeRefreshAudit } from "./audit.ts";
 import type { RefreshFailure, RefreshSuccess } from "./tools.ts";
@@ -123,18 +123,15 @@ export async function getRefreshPolicies(
     if (!row) return NOT_FOUND;
     return { ok: true, policies: [viewOf(row, await loadPolicy(auth.workspace.id, datasetId), await loadSchedule(auth.workspace.id, datasetId))] };
   }
-  const rows = await (await datasets()).find({ workspaceId: auth.workspace.id }).sort({ createdAt: -1 }).toArray();
+  const rows = await listVisibleWorkspaceDatasets(viewer);
   const policies = await (await refreshPolicies()).find({ workspaceId: auth.workspace.id }).toArray();
   const schedules = await (await refreshSchedules()).find({ workspaceId: auth.workspace.id }).toArray();
   const policyByDataset = new Map(policies.map((policy) => [policy.datasetId, policy]));
   const scheduleByDataset = new Map(schedules.map((schedule) => [schedule.datasetId, schedule]));
-  const visibleIds = await listVisibleWorkspaceDatasetIds(viewer);
-  const visible: RefreshPolicyView[] = [];
-  for (const row of rows) {
-    if (!visibleIds.has(row._id)) continue;
-    visible.push(viewOf(row, policyByDataset.get(row._id) ?? null, scheduleByDataset.get(row._id) ?? null));
-  }
-  return { ok: true, policies: visible };
+  return {
+    ok: true,
+    policies: rows.map((row) => viewOf(row, policyByDataset.get(row._id) ?? null, scheduleByDataset.get(row._id) ?? null)),
+  };
 }
 
 export async function updateDatasetRefreshSettings(

@@ -765,13 +765,12 @@ export async function getDataset(viewer: DatasetViewer, id: string): Promise<Dat
   return row ? toRecord(row, viewer) : undefined;
 }
 
-/** Dataset ids in the viewer workspace that the viewer can see. One query. */
-export async function listVisibleWorkspaceDatasetIds(viewer: DatasetViewer): Promise<Set<string>> {
-  const rows = await (await datasets())
+/** Dataset rows in the viewer workspace that the viewer can see. One query. */
+export async function listVisibleWorkspaceDatasets(viewer: DatasetViewer): Promise<DatasetDoc[]> {
+  return (await datasets())
     .find({ $and: [{ workspaceId: viewer.workspaceId }, visibleTo(viewer)] })
-    .project({ _id: 1 })
+    .sort({ createdAt: -1 })
     .toArray();
-  return new Set(rows.map((row) => row._id));
 }
 
 /** Every stored row, in import order. Export reads this list. */
