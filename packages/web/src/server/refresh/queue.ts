@@ -33,6 +33,20 @@ export async function enqueueRefreshJob(input: {
   actorUserId?: string | null;
   slot: string;
 }): Promise<RefreshJobDoc> {
+  return (await enqueueRefreshJobInsert(input)).job;
+}
+
+/** Insert one job. `inserted` is true only when this call writes the row. */
+export async function enqueueRefreshJobInsert(input: {
+  workspaceId: string;
+  datasetId?: string | null;
+  sourceId?: string | null;
+  widgetId?: string | null;
+  kind: RefreshJobKind;
+  trigger: RefreshTrigger;
+  actorUserId?: string | null;
+  slot: string;
+}): Promise<{ job: RefreshJobDoc; inserted: boolean }> {
   const idempotencyKey = refreshIdempotencyKey({
     workspaceId: input.workspaceId,
     datasetId: input.datasetId,
@@ -44,7 +58,7 @@ export async function enqueueRefreshJob(input: {
   });
   const collection = await refreshJobsV2();
   const existing = await collection.findOne({ idempotencyKey });
-  if (existing) return existing;
+  if (existing) return { job: existing, inserted: false };
   const createdAt = nowIso();
   const job: RefreshJobDoc = {
     _id: randomId(),
@@ -68,10 +82,10 @@ export async function enqueueRefreshJob(input: {
   };
   try {
     await collection.insertOne(job);
-    return job;
+    return { job, inserted: true };
   } catch {
     const raced = await collection.findOne({ idempotencyKey });
-    if (raced) return raced;
+    if (raced) return { job: raced, inserted: false };
     throw new Error("Dash could not queue the refresh job.");
   }
 }

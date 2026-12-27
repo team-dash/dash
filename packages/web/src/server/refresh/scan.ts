@@ -1,5 +1,5 @@
 import { refreshSchedules } from "../db.ts";
-import { enqueueRefreshJob } from "./queue.ts";
+import { enqueueRefreshJobInsert } from "./queue.ts";
 import { nextIntervalRun, nextScheduleRun } from "./schedule-math.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 
@@ -43,7 +43,7 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
       kind: { $ne: "manual" },
     };
     if (workspaceId) filter.workspaceId = workspaceId;
-    const due = await (await refreshSchedules()).find(filter).limit(SCAN_ROW_CAP).toArray();
+    const due = await (await refreshSchedules()).find(filter).sort({ nextRunAt: 1 }).limit(SCAN_ROW_CAP).toArray();
     let queued = 0;
     let advanced = 0;
     for (const schedule of due) {
@@ -56,16 +56,16 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
               })
             : null;
       if (executionAllowed) {
-        await enqueueRefreshJob({
+        const queuedJob = await enqueueRefreshJobInsert({
           workspaceId: schedule.workspaceId,
           datasetId: schedule.datasetId,
           kind: "refresh_dataset",
           trigger: "schedule",
           slot: schedule.nextRunAt,
         });
-        queued += 1;
+        if (queuedJob.inserted) queued += 1;
       }
-      await (await refreshSchedules()).updateOne(
+      const updated = await (await refreshSchedules()).updateOne(
         { _id: schedule._id, nextRunAt: schedule.nextRunAt },
         {
           $set: {
@@ -76,7 +76,7 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
           },
         },
       );
-      advanced += 1;
+      if (updated.matchedCount === 1) advanced += 1;
     }
     return { due: due.length, queued, advanced, executionAllowed, skipped: false };
   } finally {
