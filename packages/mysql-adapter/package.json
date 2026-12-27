@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@dash/core": "workspace:*",
-    "mysql2": "^3.24.6"
+    "mysql2": "^3.27.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
