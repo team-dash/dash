@@ -39,5 +39,5 @@ export const MANAGEMENT_TOOLS = [
 export function toolAllowedForRole(tool: string, role: RefreshRole): boolean {
   if ((ANALYST_TOOLS as readonly string[]).includes(tool)) return true;
   if ((MANAGEMENT_TOOLS as readonly string[]).includes(tool)) return role === "data_management";
-  return true;
+  return false;
 }

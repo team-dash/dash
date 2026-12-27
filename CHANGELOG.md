@@ -11,6 +11,8 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- Dash stores dataset refresh schedules with a time zone and a next UTC run. The minimum interval is 15 minutes. `POST /api/refresh/tick` and an in-process scan advance due schedules. See [ADR 0035](docs/adr/0035-refresh-schedules.md).
+- `docs/agents/data-manager-onboarding.md` describes how to connect a Data Manager, choose a role, and hand off prompt version 2.
 - Dash stores hashed agent credentials in `agent_credentials`. The user picks Data Analyst or Data Management. A missing role is Data Analyst. MCP and REST enforce the role. See [ADR 0034](docs/adr/0034-agent-roles-and-credentials.md).
 - Each dataset has `auto_refresh_on_source_update`. The default is false. A missing field reads as false.
 - A source update queues only a dataset with the flag on. The dataset keeps its current snapshot when the flag is off.

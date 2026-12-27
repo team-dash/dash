@@ -16,7 +16,8 @@ import { writeRefreshAudit } from "./audit.ts";
 import { listDependencyEdges } from "./edges.ts";
 import { getRefreshPolicies } from "./policies.ts";
 import { refreshActor, refreshSettingsWriteGate, refreshToolGate } from "./permissions.ts";
-import { cronMeetsMinimumInterval, isIanaTimeZone } from "./schedule.ts";
+import { isIanaTimeZone } from "./schedule.ts";
+import { nextScheduleRun, parseScheduleSpec } from "./schedule-math.ts";
 import type { RefreshFailure, RefreshSuccess } from "./tools.ts";
 import { refreshViewer } from "./tools.ts";
 
@@ -143,16 +144,30 @@ export async function reportRefreshIssue(
 
 export async function setRefreshSchedule(
   auth: WorkspaceAuthContext,
-  input: { datasetId?: string; timezone?: unknown; cron?: unknown; enabled?: unknown },
+  input: {
+    datasetId?: string;
+    timezone?: unknown;
+    cron?: unknown;
+    enabled?: unknown;
+    kind?: unknown;
+    intervalMinutes?: unknown;
+    hour?: unknown;
+    minute?: unknown;
+    weekday?: unknown;
+    monthDay?: unknown;
+    paused?: unknown;
+    groupId?: unknown;
+  },
 ) {
   return gated(auth, "set_refresh_schedule", async () => {
     const datasetId = typeof input.datasetId === "string" ? input.datasetId.trim() : "";
     if (!datasetId) return { ok: false as const, code: "invalid_request", message: "Give datasetId." };
-    if (typeof input.timezone !== "string" || !isIanaTimeZone(input.timezone)) {
+    if (input.timezone !== undefined && (typeof input.timezone !== "string" || !isIanaTimeZone(input.timezone))) {
       return { ok: false as const, code: "schedule_invalid", message: "Give a valid IANA time zone." };
     }
-    if (typeof input.cron !== "string" || !cronMeetsMinimumInterval(input.cron)) {
-      return { ok: false as const, code: "schedule_invalid", message: "The schedule interval must be at least 15 minutes." };
+    const spec = parseScheduleSpec(input);
+    if ("error" in spec) {
+      return { ok: false as const, code: "schedule_invalid", message: spec.error };
     }
     const visible = await getDataset(datasetViewer(auth), datasetId);
     if (!visible || visible.workspaceId !== auth.workspace.id) return NOT_FOUND;
@@ -172,15 +187,21 @@ export async function setRefreshSchedule(
       return denied;
     }
     const now = nowIso();
-    const enabled = input.enabled === undefined ? true : input.enabled === true;
+    const paused = input.paused === true;
+    const enabled = paused ? false : input.enabled === undefined ? true : input.enabled === true;
+    const next = enabled && spec.cron ? nextScheduleRun(spec.cron, spec.timezone, new Date(), { clampMonthDay: spec.kind === "monthly" }) : null;
+    const groupId = typeof input.groupId === "string" && input.groupId.trim() ? input.groupId.trim() : null;
     await (await refreshSchedules()).updateOne(
       { workspaceId: auth.workspace.id, datasetId },
       {
         $set: {
-          timezone: input.timezone,
-          cron: input.cron,
+          timezone: spec.timezone,
+          cron: spec.cron ?? "",
+          kind: spec.kind,
+          intervalMinutes: spec.intervalMinutes,
+          groupId,
           enabled,
-          nextRunAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+          nextRunAt: next ? next.toISOString() : "",
           updatedAt: now,
         },
         $setOnInsert: {
@@ -202,7 +223,15 @@ export async function setRefreshSchedule(
     });
     return {
       ok: true as const,
-      schedule: { datasetId, timezone: input.timezone, cron: input.cron, enabled },
+      schedule: {
+        datasetId,
+        timezone: spec.timezone,
+        cron: spec.cron,
+        kind: spec.kind,
+        enabled,
+        groupId,
+        nextRunAt: next ? next.toISOString() : null,
+      },
     };
   });
 }

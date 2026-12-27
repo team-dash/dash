@@ -1,5 +1,5 @@
 import { randomId } from "../crypto.ts";
-import { datasets, nowIso, refreshPolicies, type DatasetDoc, type RefreshPolicyDoc } from "../db.ts";
+import { datasets, nowIso, refreshPolicies, refreshSchedules, type DatasetDoc, type RefreshPolicyDoc } from "../db.ts";
 import { datasetViewer, getDataset, type DatasetViewer } from "../services/datasets.ts";
 import { refreshActor, refreshSettingsWriteGate, refreshToolGate, type RefreshActor } from "./permissions.ts";
 import { writeRefreshAudit } from "./audit.ts";
@@ -21,13 +21,25 @@ export interface RefreshPolicyView {
   dataHash: string | null;
   definitionHash: string | null;
   currentSnapshotId: string | null;
+  schedule: {
+    kind: string | null;
+    timezone: string;
+    cron: string | null;
+    enabled: boolean;
+    groupId: string | null;
+    nextRunAt: string | null;
+  } | null;
 }
 
 export function autoRefreshOf(row: Pick<DatasetDoc, "auto_refresh_on_source_update">): boolean {
   return row.auto_refresh_on_source_update === true;
 }
 
-function viewOf(dataset: DatasetDoc, policy: RefreshPolicyDoc | null): RefreshPolicyView {
+function viewOf(
+  dataset: DatasetDoc,
+  policy: RefreshPolicyDoc | null,
+  schedule: { kind?: string; timezone: string; cron: string; enabled: boolean; groupId?: string | null; nextRunAt: string } | null = null,
+): RefreshPolicyView {
   return {
     workspaceId: dataset.workspaceId,
     datasetId: dataset._id,
@@ -37,7 +49,21 @@ function viewOf(dataset: DatasetDoc, policy: RefreshPolicyDoc | null): RefreshPo
     dataHash: policy?.dataHash ?? null,
     definitionHash: policy?.definitionHash ?? null,
     currentSnapshotId: dataset.currentSnapshotId ?? policy?.currentSnapshotId ?? null,
+    schedule: schedule
+      ? {
+          kind: schedule.kind ?? null,
+          timezone: schedule.timezone,
+          cron: schedule.cron || null,
+          enabled: schedule.enabled,
+          groupId: schedule.groupId ?? null,
+          nextRunAt: schedule.nextRunAt || null,
+        }
+      : null,
   };
+}
+
+async function loadSchedule(workspaceId: string, datasetId: string) {
+  return (await refreshSchedules()).findOne({ workspaceId, datasetId });
 }
 
 async function loadPolicy(workspaceId: string, datasetId: string): Promise<RefreshPolicyDoc | null> {
@@ -95,14 +121,14 @@ export async function getRefreshPolicies(
     if (!dataset || dataset.workspaceId !== auth.workspace.id) return NOT_FOUND;
     const row = await (await datasets()).findOne({ _id: datasetId, workspaceId: auth.workspace.id });
     if (!row) return NOT_FOUND;
-    return { ok: true, policies: [viewOf(row, await loadPolicy(auth.workspace.id, datasetId))] };
+    return { ok: true, policies: [viewOf(row, await loadPolicy(auth.workspace.id, datasetId), await loadSchedule(auth.workspace.id, datasetId))] };
   }
   const rows = await (await datasets()).find({ workspaceId: auth.workspace.id }).sort({ createdAt: -1 }).toArray();
   const visible: RefreshPolicyView[] = [];
   for (const row of rows) {
     const dataset = await getDataset(viewer, row._id);
     if (!dataset) continue;
-    visible.push(viewOf(row, await loadPolicy(auth.workspace.id, row._id)));
+    visible.push(viewOf(row, await loadPolicy(auth.workspace.id, row._id), await loadSchedule(auth.workspace.id, row._id)));
   }
   return { ok: true, policies: visible };
 }
@@ -173,5 +199,5 @@ export async function updateDatasetRefreshSettings(
     targetId: datasetId,
     result: "ok",
   });
-  return { ok: true, policy: viewOf({ ...row, auto_refresh_on_source_update: flag }, policy) };
+  return { ok: true, policy: viewOf({ ...row, auto_refresh_on_source_update: flag }, policy, await loadSchedule(auth.workspace.id, datasetId)) };
 }

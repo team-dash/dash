@@ -1,0 +1,34 @@
+# ADR 0035: Refresh schedules
+
+## Status
+
+Proposed. This change implements schedule storage, next-run computation, and the due-schedule scan.
+
+## Context
+
+A dataset can refresh on a schedule.
+The schedule must keep the user time zone.
+The host can sleep.
+This project adds no paid scheduler.
+
+## Decision
+
+- Dash stores one schedule for one dataset in `refresh_schedules`.
+- A schedule kind is every N minutes, hourly, daily, weekly, monthly, custom cron, or manual.
+- The minimum interval is 15 minutes.
+- A missing time zone uses UTC.
+- `nextRunAt` is UTC.
+- A monthly day past the month length runs on the last day of that month.
+- A DST gap moves to the next valid minute.
+- A repeated DST hour runs once.
+- Missed due times coalesce into one due event.
+- `POST /api/refresh/tick` and an in-process scan run the same scan.
+- The tick call needs a valid credential.
+- When the execution switch is off, the scan advances the schedule and enqueues nothing.
+- Refresh execution stays off until an operator turns the switch on.
+- `set_refresh_schedule` needs the Data Management role, write scope, and the creator or a workspace manager.
+
+## Consequences
+
+- A later phase can claim queued schedule jobs.
+- This change adds no production cron and no new paid service.
