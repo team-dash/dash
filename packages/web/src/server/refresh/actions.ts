@@ -129,7 +129,7 @@ export async function getRefreshHistory(auth: WorkspaceAuthContext, datasetId?: 
 
 export async function getRefreshAudit(
   auth: WorkspaceAuthContext,
-  input: { datasetId?: string } = {},
+  input: { datasetId?: string; page?: number; pageSize?: number } = {},
 ) {
   return gated(auth, "get_refresh_audit", async () => {
     const datasetId = input.datasetId?.trim();
@@ -139,9 +139,22 @@ export async function getRefreshAudit(
     }
     const filter: Record<string, string> = { workspaceId: auth.workspace.id };
     if (datasetId) filter.targetId = datasetId;
-    const rows = await (await refreshAudit()).find(filter).sort({ createdAt: -1 }).limit(100).toArray();
+    const paginate = input.page !== undefined || input.pageSize !== undefined;
+    const pageSize = paginate ? Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 20))) : 100;
+    const page = paginate ? Math.max(1, Math.floor(input.page ?? 1)) : 1;
+    const collection = await refreshAudit();
+    const total = await collection.countDocuments(filter);
+    const rows = await collection
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray();
     return {
       ok: true as const,
+      page,
+      pageSize,
+      total,
       audit: rows.map((row) => ({
         id: row._id,
         actorUserId: row.actorUserId,

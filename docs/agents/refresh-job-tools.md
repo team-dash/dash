@@ -47,6 +47,17 @@ The tool does not start a job.
 
 REST: `GET /api/refresh/audit`
 
+Optional query values `page` and `pageSize` paginate the REST list.
+A call with no page still returns the last 100 rows.
+
+## Refresh page
+
+`GET /api/refresh/page` returns the workspace Refresh page model.
+The call uses the caller workspace.
+Optional query values `auditPage` and `auditPageSize` paginate the audit rows.
+The page shows the refresh switch as read-only.
+See [ADR 0037](../adr/0037-refresh-page.md).
+
 ## Errors
 
 | Code | Meaning |

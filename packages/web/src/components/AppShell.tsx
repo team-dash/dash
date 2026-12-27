@@ -9,6 +9,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Menu,
+  RefreshCw,
   Settings,
   Table2,
   Users,
@@ -27,6 +28,7 @@ interface NavItem {
     | "/dashboards"
     | "/datasets"
     | "/data-sources"
+    | "/refresh"
     | "/workspaces"
     | "/members"
     | "/tokens"
@@ -46,6 +48,7 @@ const NAV_GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
       { to: "/dashboards", label: "Dashboards", icon: LayoutDashboard },
       { to: "/datasets", label: "Datasets", icon: Table2 },
       { to: "/data-sources", label: "Data sources", icon: Database, admin: true },
+      { to: "/refresh", label: "Refresh", icon: RefreshCw },
     ],
   },
   {

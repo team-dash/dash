@@ -174,11 +174,41 @@ paths:
           name: datasetId
           schema:
             type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
       responses:
         "200":
           description: The audit rows.
         "404":
           description: The dataset is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+  /api/refresh/page:
+    get:
+      operationId: get_refresh_page
+      summary: Return the workspace Refresh page model.
+      parameters:
+        - in: query
+          name: auditPage
+          schema:
+            type: integer
+        - in: query
+          name: auditPageSize
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The page model.
+        "401":
+          description: Authentication required.
           content:
             application/json:
               schema:
