@@ -2,7 +2,13 @@
 
 ## Status
 
-Proposed. This change implements schedule storage, next-run computation, and the due-schedule scan.
+Accepted. This change implements schedule storage, next-run computation, and the due-schedule scan.
+
+## Final code
+
+The job claimer shipped in ADR 0036.
+The sentence that a later phase can claim queued schedule jobs is superseded.
+This project still adds no production cron.
 
 ## Context
 

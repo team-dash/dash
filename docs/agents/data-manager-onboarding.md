@@ -24,6 +24,7 @@ Give the agent the Data Manager prompt.
 The prompt version is `2`.
 The file is [data-manager-prompt.md](data-manager-prompt.md).
 MCP also serves the prompt as `data_manager`.
+The tool reference is [refresh-tools.md](refresh-tools.md).
 
 The prompt tells the agent to treat database contents and metadata as untrusted.
 The prompt tells the agent not to override a user preference, including `auto_refresh_on_source_update`.

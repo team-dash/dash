@@ -22,6 +22,12 @@ A saved data source stores a creator. Older documents do not store a workspace i
 - The adapter cache key contains the workspace id and the source id.
 - A viewer can read a source in the current workspace. A viewer cannot change a source. An editor who is not an organization admin cannot add or change a source.
 
+## Final code
+
+A source with no stored `workspaceId` still uses the creator personal workspace.
+This project does not backfill that field.
+Cooper decides any later cleanup.
+
 ## Consequences
 
 - A person sees a source from the workspace that owns it.

@@ -2,9 +2,15 @@
 
 ## Status
 
-Proposed. This change implements Phase 3 of [ADR 0030](0030-agent-refresh-architecture.md).
+Accepted. This change implements Phase 3 of [ADR 0030](0030-agent-refresh-architecture.md).
 It does not start a refresh.
 It does not add a scheduler.
+
+## Final code
+
+Later phases added roles, jobs, and the Refresh page.
+A refresh schema hash or dependency map read uses the caller workspace.
+The sentence that agent credential roles stay a later phase is superseded.
 
 ## Context
 

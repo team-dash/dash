@@ -2,7 +2,13 @@
 
 ## Status
 
-Proposed. This change adds the refresh job queue, the lease claim, and the job runner.
+Accepted. This change adds the refresh job queue, the lease claim, and the job runner.
+
+## Final code
+
+The Refresh page shipped in ADR 0037.
+The sentence that a later phase can add the refresh page is superseded.
+Jobs still have no TTL.
 
 ## Context
 

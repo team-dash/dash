@@ -2,9 +2,16 @@
 
 ## Status
 
-Proposed. This change implements the dataset auto refresh flag from [ADR 0030](0030-agent-refresh-architecture.md).
+Accepted. This change implements the dataset auto refresh flag from [ADR 0030](0030-agent-refresh-architecture.md).
 It does not add a scheduler.
 Refresh execution stays off until an operator turns the switch on.
+
+## Final code
+
+The role gate is in place.
+A Data Analyst cannot change the flag.
+The sentence that agent credential roles stay a later phase is superseded.
+The sentence that a later phase can add the scheduler is superseded by ADR 0035 and ADR 0036.
 
 ## Context
 

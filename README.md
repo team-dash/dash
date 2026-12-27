@@ -327,6 +327,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Agents page: connect an MCP agent with OAuth or with a token
 - [x] MCP server (`POST /mcp`) for charts and dashboards
 - [x] MCP Apps tools for dashboards and single widgets. See [setup and host test steps](docs/mcp-apps.md).
+- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Execution stays off until an operator turns the switch on. See [Refresh tools for agents](docs/agents/refresh-tools.md).
 - [x] Public health checks (`GET /healthz`, `GET /ping`) that verify the app database
 - [x] OAuth for MCP clients (discovery, dynamic client registration, PKCE, refresh rotation)
 
@@ -489,7 +490,7 @@ The agent finds the OAuth settings itself, and it registers itself as an OAuth c
 
 To connect with a token, issue an agent token on the Agents page. The token has the `read` and `mcp` scopes. Select **Create dashboards and add charts** to add `write`. New tokens use the selected workspace and expire after 90 days. Set the client authorization header to `Authorization: Bearer <token>`.
 
-The Agents page lists OAuth agents and API tokens with the `mcp` scope. Revoke an agent on the Agents page. The old `/agent-tokens` path opens the Agents page. Tools include `list_data_sources`, `get_schema`, `query_data`, `list_dashboards`, `get_dashboard`, `create_dashboard`, and `add_chart_widget`.
+The Agents page lists OAuth agents and API tokens with the `mcp` scope. Revoke an agent on the Agents page. The old `/agent-tokens` path opens the Agents page. Tools include `list_data_sources`, `get_schema`, `query_data`, `list_dashboards`, `get_dashboard`, `create_dashboard`, and `add_chart_widget`. Refresh tools are in [Refresh tools for agents](docs/agents/refresh-tools.md).
 
 For Neo4j, `query_data` accepts `statement` and `parameters`. Use it for a path or a group. The adapter rejects a write. Set `limit` from 1 to 10000. The default is 1000.
 
@@ -566,6 +567,12 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0026](docs/adr/0026-passwordless-sign-in.md) — Dash Cloud sign-in link and code
 - [ADR 0013](docs/adr/0013-demo-host-and-dev-website.md) — the app on demo.dash.io, the website on dev.dash.io
 - [ADR 0017](docs/adr/0017-design-tokens-and-appearance.md) — design tokens, appearance, and the app shell
+- [Refresh tools for agents](docs/agents/refresh-tools.md) — connect an agent, choose a role, and call the refresh tools
+- [Refresh operating cost assessment](docs/refresh/operating-cost-assessment.md) — agent costs and platform costs
+- [Refresh production readiness](docs/refresh/production-readiness.md) — switch, scheduler, rollback, and leftover data
+- [Refresh Definition of Done matrix](docs/refresh/dod-test-matrix.md) — each Definition of Done item and its test
+- [ADR 0030](docs/adr/0030-agent-refresh-architecture.md) — agent refresh architecture
+- [ADR 0037](docs/adr/0037-refresh-page.md) — Refresh page
 
 ## Deploys
 

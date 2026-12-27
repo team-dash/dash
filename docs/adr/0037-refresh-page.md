@@ -2,7 +2,13 @@
 
 ## Status
 
-Proposed. This change adds the workspace Refresh page.
+Accepted. This change adds the workspace Refresh page.
+
+## Final code
+
+The page reads the caller workspace.
+The page does not turn the switch on.
+Phase 9 added the isolation sweep and the Definition of Done matrix.
 
 ## Context
 
