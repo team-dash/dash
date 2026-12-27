@@ -14,6 +14,7 @@ import { onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
 import { getRefreshAudit, triggerDatasetRefresh, triggerSourceRefresh } from "./actions.ts";
 import { updateDatasetRefreshSettings } from "./policies.ts";
 import {
+  JOB_BACKOFF_CAP_MS,
   WORKSPACE_ENQUEUE_CAP,
   claimNextRefreshJob,
   enqueueRefreshJobInsert,
@@ -167,6 +168,46 @@ describe("refresh jobs", () => {
     expect(await (await refreshJobsV2()).countDocuments({ datasetId })).toBe(1);
   });
 
+  it("returns the active manual job for a second trigger of the same dataset", async () => {
+    const admin = await createUser({ email: "manual-dedupe@example.com", name: "Admin", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const { datasetId } = await seedPostgres(admin.id, workspaceId);
+    await enableSwitch();
+    const first = await triggerDatasetRefresh(authFor(admin, workspaceId), datasetId);
+    const second = await triggerDatasetRefresh(authFor(admin, workspaceId), datasetId);
+    expect(first).toMatchObject({ ok: true, queued: true });
+    expect(second).toMatchObject({ ok: true, queued: true });
+    if (first.ok && second.ok) expect(second.jobId).toBe(first.jobId);
+    expect(await (await refreshJobsV2()).countDocuments({ datasetId, trigger: "manual" })).toBe(1);
+  });
+
+  it("does not treat the same slot in two workspaces as one job", async () => {
+    const owner = await createUser({ email: "slot-owner@example.com", name: "Owner", password: "password123", role: "admin" });
+    const other = await createUser({ email: "slot-other@example.com", name: "Other", password: "password123", role: "member" });
+    const ownerWs = await ensurePersonalWorkspace(owner.id);
+    const otherWs = await ensurePersonalWorkspace(other.id);
+    const owned = await seedPostgres(owner.id, ownerWs);
+    const foreign = await seedPostgres(other.id, otherWs);
+    await enableSwitch();
+    const left = await enqueueRefreshJobInsert({
+      workspaceId: ownerWs,
+      datasetId: owned.datasetId,
+      kind: "refresh_dataset",
+      trigger: "schedule",
+      slot: "shared-slot",
+    });
+    const right = await enqueueRefreshJobInsert({
+      workspaceId: otherWs,
+      datasetId: foreign.datasetId,
+      kind: "refresh_dataset",
+      trigger: "schedule",
+      slot: "shared-slot",
+    });
+    expect(left.inserted).toBe(true);
+    expect(right.inserted).toBe(true);
+    expect(left.job?._id).not.toBe(right.job?._id);
+  });
+
   it("lets only one claim win and reclaims a stale lease", async () => {
     const admin = await createUser({ email: "claim@example.com", name: "Admin", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(admin.id);
@@ -204,6 +245,7 @@ describe("refresh jobs", () => {
   it("delays a retry and fails after the attempt cap", async () => {
     expect(retryDelayMs(1, () => 0)).toBe(1000);
     expect(retryDelayMs(2, () => 0)).toBe(2000);
+    expect(retryDelayMs(30, () => 0.99)).toBe(JOB_BACKOFF_CAP_MS);
     const admin = await createUser({ email: "backoff@example.com", name: "Admin", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(admin.id);
     const { datasetId } = await seedPostgres(admin.id, workspaceId);
@@ -354,7 +396,7 @@ describe("refresh jobs", () => {
     for (let index = 0; index < WORKSPACE_ENQUEUE_CAP; index += 1) {
       const queued = await enqueueRefreshJobInsert({
         workspaceId: ownerWs,
-        datasetId: owned.datasetId,
+        datasetId: `limit-${index}`,
         kind: "refresh_dataset",
         trigger: "manual",
         slot: `limit-${index}`,
@@ -363,7 +405,7 @@ describe("refresh jobs", () => {
     }
     const blocked = await enqueueRefreshJobInsert({
       workspaceId: ownerWs,
-      datasetId: owned.datasetId,
+      datasetId: "limit-over",
       kind: "refresh_dataset",
       trigger: "manual",
       slot: "limit-over",
@@ -371,6 +413,102 @@ describe("refresh jobs", () => {
     expect(blocked).toMatchObject({ inserted: false, rateLimited: true, job: null });
     expect(await claimNextRefreshJob("other", otherWs)).toBeNull();
     expect(await (await refreshJobsV2()).countDocuments({ workspaceId: otherWs })).toBe(0);
+    expect(owned.datasetId).toBeTruthy();
+  });
+
+  it("does not apply rows after the lease expires and another worker claims the job", async () => {
+    const admin = await createUser({ email: "lease-run@example.com", name: "Admin", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const dbName = `dash_lease_${admin.id.slice(0, 8)}`;
+    const client = new MongoClient(mongoUri(dbName));
+    await client.connect();
+    await client.db(dbName).collection("orders").insertOne({ account_id: "a1" });
+    await client.db(dbName).collection("customers").insertOne({ account_id: "a1" });
+    const mongo = { kind: "mongodb" as const, ...mongoEndpoint(), database: dbName };
+    const left = await createDataSource({
+      name: "Orders",
+      description: "",
+      config: mongo,
+      createdBy: admin.id,
+      workspaceId,
+    });
+    const right = await createDataSource({
+      name: "Customers",
+      description: "",
+      config: mongo,
+      createdBy: admin.id,
+      workspaceId,
+    });
+    const summary = await importMergedDataset({
+      workspaceId,
+      createdBy: admin.id,
+      origin: "https://dash.example.com",
+      access: { workspaceId, includeUnowned: false },
+      payload: {
+        name: "Lease join",
+        schema: [{ name: "account_id", type: "text", nullable: false }],
+        rows: [{ account_id: "keep" }],
+        spec: {
+          sourceA: { dataSourceId: left.id, resource: "orders" },
+          sourceB: { dataSourceId: right.id, resource: "customers" },
+          joinType: "inner",
+          keys: [{ left: "account_id", right: "account_id" }],
+          columns: [{ output: "account_id", source: "a", column: "account_id" }],
+          filters: [],
+          dedupe: "all",
+          keyCoercion: "strict",
+          outputSchema: [{ name: "account_id", type: "text", nullable: false }],
+        },
+      },
+    });
+    await enableSwitch();
+    await enqueueRefreshJobInsert({
+      workspaceId,
+      datasetId: summary.id,
+      kind: "refresh_dataset",
+      trigger: "manual",
+      slot: "lease-run-1",
+    });
+    const first = await claimNextRefreshJob("owner-a", workspaceId);
+    expect(first).toBeTruthy();
+    await (await refreshJobsV2()).updateOne({ _id: first!._id }, { $set: { leaseUntil: "2020-01-01T00:00:00.000Z" } });
+    const second = await claimNextRefreshJob("owner-b", workspaceId);
+    expect(second?._id).toBe(first!._id);
+    const stale = await runClaimedRefreshJob(first!);
+    await client.db(dbName).dropDatabase();
+    await client.close();
+    expect(stale).toMatchObject({ ok: false, code: "refresh_timeout" });
+    expect(await readCurrentDatasetRows(workspaceId, summary.id)).toEqual([{ account_id: "keep" }]);
+  });
+
+  it("stops a leased job when the credential is revoked and keeps the last good rows", async () => {
+    const admin = await createUser({ email: "cred-run@example.com", name: "Admin", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const { datasetId } = await seedPostgres(admin.id, workspaceId);
+    await enableSwitch();
+    const issued = await issueAgentCredential({
+      userId: admin.id,
+      workspaceId,
+      name: "Agent",
+      scopes: ["read", "write", "mcp"],
+      role: "data_management",
+      expiresAt: null,
+    });
+    await enqueueRefreshJobInsert({
+      workspaceId,
+      datasetId,
+      kind: "refresh_dataset",
+      trigger: "manual",
+      credentialId: issued.record.id,
+      slot: "cred-run-1",
+    });
+    const claimed = await claimNextRefreshJob("owner", workspaceId);
+    expect(claimed).toBeTruthy();
+    await revokeAgentCredential(admin.id, issued.record.id);
+    const result = await runClaimedRefreshJob(claimed!);
+    expect(result).toMatchObject({ ok: false, code: "credential_revoked" });
+    expect(await readCurrentDatasetRows(workspaceId, datasetId)).toEqual([{ account_id: "keep" }]);
+    expect((await (await refreshJobsV2()).findOne({ _id: claimed!._id }))?.status).toBe("failed");
   });
 
   it("lets Data Analyst read audit rows and hides another workspace", async () => {

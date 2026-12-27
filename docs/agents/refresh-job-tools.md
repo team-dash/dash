@@ -23,10 +23,13 @@ While the switch is off, Dash enqueues no job.
 ## Jobs
 
 A job key uses the workspace, the target, the trigger, and the slot.
-A repeated slot returns the current job.
+A repeated slot returns the active job.
+A second manual trigger returns the active manual job for that dataset.
 One workspace, one dataset, and one source have at most one leased job.
 A claim takes a 5 minute lease.
+The runner extends the lease every 30 seconds.
 A stale lease returns to the queue.
+A worker that lost the lease does not apply rows.
 A failed attempt retries with backoff and jitter.
 After 8 attempts the job is `failed`.
 A schema hash mismatch stops the job with `schema_drift`.
@@ -53,6 +56,6 @@ REST: `GET /api/refresh/audit`
 | `rate_limited` | Wait, then try the trigger again. |
 | `schema_drift` | Inspect the source schema before a new refresh. |
 | `credential_revoked` | Issue a new credential. |
-| `refresh_timeout` | The job passed the lease time. Dash retries the job. |
+| `refresh_timeout` | The job passed the lease time or lost the lease. Dash retries the job. |
 | `refresh_partial` | The refresh did not finish. The last good snapshot stays. |
 | `role_forbidden` | Use a caller with the Data Management role. |
