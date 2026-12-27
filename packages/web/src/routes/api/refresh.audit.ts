@@ -9,8 +9,19 @@ export const Route = createFileRoute("/api/refresh/audit")({
       GET: async ({ request }) => {
         const auth = await requireWorkspace(request, "read");
         if (isResponse(auth)) return refreshAuthFailure(auth);
-        const datasetId = new URL(request.url).searchParams.get("datasetId") ?? undefined;
-        return refreshJson(await getRefreshAudit(auth, { datasetId }));
+        const url = new URL(request.url);
+        const datasetId = url.searchParams.get("datasetId") ?? undefined;
+        const pageRaw = url.searchParams.get("page");
+        const pageSizeRaw = url.searchParams.get("pageSize");
+        const page = pageRaw ? Number(pageRaw) : undefined;
+        const pageSize = pageSizeRaw ? Number(pageSizeRaw) : undefined;
+        return refreshJson(
+          await getRefreshAudit(auth, {
+            datasetId,
+            ...(page !== undefined && Number.isFinite(page) ? { page } : {}),
+            ...(pageSize !== undefined && Number.isFinite(pageSize) ? { pageSize } : {}),
+          }),
+        );
       },
     },
   },

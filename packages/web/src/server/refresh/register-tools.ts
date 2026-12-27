@@ -181,7 +181,16 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
     {
       description: "Return refresh audit rows for this workspace. The result is JSON. An error has ok false, a stable code, and message.",
       inputSchema: z.object({ datasetId: z.string().optional() }),
-      outputSchema: z.union([z.object({ ok: z.literal(true), audit: z.array(z.unknown()) }), failureSchema]),
+      outputSchema: z.union([
+        z.object({
+          ok: z.literal(true),
+          audit: z.array(z.unknown()),
+          page: z.number().optional(),
+          pageSize: z.number().optional(),
+          total: z.number().optional(),
+        }),
+        failureSchema,
+      ]),
     },
     async ({ datasetId }) => reply(await getRefreshAudit(auth, { datasetId })),
   );

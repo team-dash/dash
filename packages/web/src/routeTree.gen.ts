@@ -25,6 +25,7 @@ import { Route as AuthedDataSourcesRouteImport } from './routes/_authed/data-sou
 import { Route as AuthedDatasetsRouteImport } from './routes/_authed/datasets'
 import { Route as AuthedMembersRouteImport } from './routes/_authed/members'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
+import { Route as AuthedRefreshRouteImport } from './routes/_authed/refresh'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedTokensRouteImport } from './routes/_authed/tokens'
@@ -71,6 +72,7 @@ import { Route as ApiRefreshDependenciesRouteImport } from './routes/api/refresh
 import { Route as ApiRefreshHistoryRouteImport } from './routes/api/refresh.history'
 import { Route as ApiRefreshInspectSchemaRouteImport } from './routes/api/refresh.inspect-schema'
 import { Route as ApiRefreshIssuesRouteImport } from './routes/api/refresh.issues'
+import { Route as ApiRefreshPageRouteImport } from './routes/api/refresh.page'
 import { Route as ApiRefreshPoliciesRouteImport } from './routes/api/refresh.policies'
 import { Route as ApiRefreshScheduleRouteImport } from './routes/api/refresh.schedule'
 import { Route as ApiRefreshSchemaHashRouteImport } from './routes/api/refresh.schema-hash'
@@ -174,6 +176,11 @@ const AuthedMembersRoute = AuthedMembersRouteImport.update({
 const AuthedProfileRoute = AuthedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedRefreshRoute = AuthedRefreshRouteImport.update({
+  id: '/refresh',
+  path: '/refresh',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedSettingsRoute = AuthedSettingsRouteImport.update({
@@ -409,6 +416,11 @@ const ApiRefreshIssuesRoute = ApiRefreshIssuesRouteImport.update({
   path: '/api/refresh/issues',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshPageRoute = ApiRefreshPageRouteImport.update({
+  id: '/api/refresh/page',
+  path: '/api/refresh/page',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshPoliciesRoute = ApiRefreshPoliciesRouteImport.update({
   id: '/api/refresh/policies',
   path: '/api/refresh/policies',
@@ -546,6 +558,7 @@ export interface FileRoutesByFullPath {
   '/datasets': typeof AuthedDatasetsRoute
   '/members': typeof AuthedMembersRoute
   '/profile': typeof AuthedProfileRoute
+  '/refresh': typeof AuthedRefreshRoute
   '/settings': typeof AuthedSettingsRoute
   '/team': typeof AuthedTeamRoute
   '/tokens': typeof AuthedTokensRoute
@@ -585,6 +598,7 @@ export interface FileRoutesByFullPath {
   '/api/refresh/history': typeof ApiRefreshHistoryRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
   '/api/refresh/issues': typeof ApiRefreshIssuesRoute
+  '/api/refresh/page': typeof ApiRefreshPageRoute
   '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
   '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
@@ -632,6 +646,7 @@ export interface FileRoutesByTo {
   '/datasets': typeof AuthedDatasetsRoute
   '/members': typeof AuthedMembersRoute
   '/profile': typeof AuthedProfileRoute
+  '/refresh': typeof AuthedRefreshRoute
   '/settings': typeof AuthedSettingsRoute
   '/team': typeof AuthedTeamRoute
   '/tokens': typeof AuthedTokensRoute
@@ -671,6 +686,7 @@ export interface FileRoutesByTo {
   '/api/refresh/history': typeof ApiRefreshHistoryRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
   '/api/refresh/issues': typeof ApiRefreshIssuesRoute
+  '/api/refresh/page': typeof ApiRefreshPageRoute
   '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
   '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
@@ -720,6 +736,7 @@ export interface FileRoutesById {
   '/_authed/datasets': typeof AuthedDatasetsRoute
   '/_authed/members': typeof AuthedMembersRoute
   '/_authed/profile': typeof AuthedProfileRoute
+  '/_authed/refresh': typeof AuthedRefreshRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/team': typeof AuthedTeamRoute
   '/_authed/tokens': typeof AuthedTokensRoute
@@ -759,6 +776,7 @@ export interface FileRoutesById {
   '/api/refresh/history': typeof ApiRefreshHistoryRoute
   '/api/refresh/inspect-schema': typeof ApiRefreshInspectSchemaRoute
   '/api/refresh/issues': typeof ApiRefreshIssuesRoute
+  '/api/refresh/page': typeof ApiRefreshPageRoute
   '/api/refresh/policies': typeof ApiRefreshPoliciesRoute
   '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
@@ -808,6 +826,7 @@ export interface FileRouteTypes {
     | '/datasets'
     | '/members'
     | '/profile'
+    | '/refresh'
     | '/settings'
     | '/team'
     | '/tokens'
@@ -847,6 +866,7 @@ export interface FileRouteTypes {
     | '/api/refresh/history'
     | '/api/refresh/inspect-schema'
     | '/api/refresh/issues'
+    | '/api/refresh/page'
     | '/api/refresh/policies'
     | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
@@ -894,6 +914,7 @@ export interface FileRouteTypes {
     | '/datasets'
     | '/members'
     | '/profile'
+    | '/refresh'
     | '/settings'
     | '/team'
     | '/tokens'
@@ -933,6 +954,7 @@ export interface FileRouteTypes {
     | '/api/refresh/history'
     | '/api/refresh/inspect-schema'
     | '/api/refresh/issues'
+    | '/api/refresh/page'
     | '/api/refresh/policies'
     | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
@@ -981,6 +1003,7 @@ export interface FileRouteTypes {
     | '/_authed/datasets'
     | '/_authed/members'
     | '/_authed/profile'
+    | '/_authed/refresh'
     | '/_authed/settings'
     | '/_authed/team'
     | '/_authed/tokens'
@@ -1020,6 +1043,7 @@ export interface FileRouteTypes {
     | '/api/refresh/history'
     | '/api/refresh/inspect-schema'
     | '/api/refresh/issues'
+    | '/api/refresh/page'
     | '/api/refresh/policies'
     | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
@@ -1096,6 +1120,7 @@ export interface RootRouteChildren {
   ApiRefreshHistoryRoute: typeof ApiRefreshHistoryRoute
   ApiRefreshInspectSchemaRoute: typeof ApiRefreshInspectSchemaRoute
   ApiRefreshIssuesRoute: typeof ApiRefreshIssuesRoute
+  ApiRefreshPageRoute: typeof ApiRefreshPageRoute
   ApiRefreshPoliciesRoute: typeof ApiRefreshPoliciesRoute
   ApiRefreshScheduleRoute: typeof ApiRefreshScheduleRoute
   ApiRefreshSchemaHashRoute: typeof ApiRefreshSchemaHashRoute
@@ -1229,6 +1254,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof AuthedProfileRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/refresh': {
+      id: '/_authed/refresh'
+      path: '/refresh'
+      fullPath: '/refresh'
+      preLoaderRoute: typeof AuthedRefreshRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/settings': {
@@ -1553,6 +1585,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRefreshIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/page': {
+      id: '/api/refresh/page'
+      path: '/api/refresh/page'
+      fullPath: '/api/refresh/page'
+      preLoaderRoute: typeof ApiRefreshPageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/policies': {
       id: '/api/refresh/policies'
       path: '/api/refresh/policies'
@@ -1724,6 +1763,7 @@ interface AuthedRouteChildren {
   AuthedDatasetsRoute: typeof AuthedDatasetsRoute
   AuthedMembersRoute: typeof AuthedMembersRoute
   AuthedProfileRoute: typeof AuthedProfileRoute
+  AuthedRefreshRoute: typeof AuthedRefreshRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedTeamRoute: typeof AuthedTeamRoute
   AuthedTokensRoute: typeof AuthedTokensRoute
@@ -1739,6 +1779,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDatasetsRoute: AuthedDatasetsRoute,
   AuthedMembersRoute: AuthedMembersRoute,
   AuthedProfileRoute: AuthedProfileRoute,
+  AuthedRefreshRoute: AuthedRefreshRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedTeamRoute: AuthedTeamRoute,
   AuthedTokensRoute: AuthedTokensRoute,
@@ -1879,6 +1920,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRefreshHistoryRoute: ApiRefreshHistoryRoute,
   ApiRefreshInspectSchemaRoute: ApiRefreshInspectSchemaRoute,
   ApiRefreshIssuesRoute: ApiRefreshIssuesRoute,
+  ApiRefreshPageRoute: ApiRefreshPageRoute,
   ApiRefreshPoliciesRoute: ApiRefreshPoliciesRoute,
   ApiRefreshScheduleRoute: ApiRefreshScheduleRoute,
   ApiRefreshSchemaHashRoute: ApiRefreshSchemaHashRoute,
