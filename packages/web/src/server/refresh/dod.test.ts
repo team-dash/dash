@@ -270,6 +270,15 @@ describe("refresh definition of done", () => {
       const source = readFileSync(file, "utf8");
       if (MODEL_SDK.test(source)) hits.push(file);
     }
+    const packages = [
+      new URL("../../../../../package.json", import.meta.url).pathname,
+      new URL("../../../package.json", import.meta.url).pathname,
+    ];
+    const modelDep = /"(openai|anthropic|@anthropic-ai\/[^"]+|@ai-sdk\/[^"]+|ai|langchain|@langchain\/[^"]+|@google\/generative-ai|ollama|cohere-ai)"/;
+    for (const file of packages) {
+      const source = readFileSync(file, "utf8");
+      if (modelDep.test(source)) hits.push(file);
+    }
     expect(hits).toEqual([]);
   });
 });

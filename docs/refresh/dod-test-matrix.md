@@ -46,7 +46,8 @@ The body does not contain a workspace B name or id.
 | Revoked and expired credentials | `packages/web/src/server/refresh/security.test.ts` | stops a revoked credential and an expired credential |
 | Crafted ids | `packages/web/src/server/refresh/security.test.ts` | returns not_found for crafted ids and does not leak a name |
 | Session that names another workspace | `packages/web/src/server/refresh/security.test.ts` | refuses a session that names a workspace the caller does not belong to |
-| Organization dataset from another workspace | `packages/web/src/server/refresh/security.test.ts` | hides an organization dataset from another workspace on the refresh list and schema hash |
+| Organization dataset from another workspace | `packages/web/src/server/refresh/security.test.ts` | keeps an organization dataset inside the owner workspace on refresh reads and writes |
+| Sweep covers every registered tool and route | `packages/web/src/server/refresh/security.test.ts` | covers every registered refresh tool and route in the isolation sweep |
 
 The refresh REST routes in the sweep are:
 
@@ -90,16 +91,7 @@ The refresh MCP tools in the sweep are:
 
 ## Bugs fixed in this phase
 
-`list_datasets` used `listDatasets`.
-That list includes an organization dataset from another workspace.
-The refresh list now uses `listVisibleWorkspaceDatasets`.
-
-`get_schema_hash` accepted a dataset that the caller can see through organization visibility.
-The call then wrote a schema snapshot in the owner workspace.
-The call now returns `not_found` when the dataset workspace is not the caller workspace.
-
-`get_dependency_map` treated that same dataset as visible.
-The map now requires the dataset to belong to the caller workspace.
+Refresh list, schema hash, and dependency map reads now use the caller workspace visibility rules.
 
 ## Token revoke decision
 

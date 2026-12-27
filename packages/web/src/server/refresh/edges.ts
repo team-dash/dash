@@ -2,7 +2,7 @@ import type { Dashboard, DashboardWidget, DatasetRecord } from "@dash/core";
 import { dashboards, datasets, dependencyEdges, nowIso, type DependencyEdgeDoc } from "../db.ts";
 import { randomId } from "../crypto.ts";
 import { listDashboards } from "../services/dashboards.ts";
-import { listDatasets, type DatasetViewer } from "../services/datasets.ts";
+import { listVisibleWorkspaceDatasets, type DatasetViewer } from "../services/datasets.ts";
 
 export type EdgeKind = DependencyEdgeDoc["fromKind"];
 
@@ -159,8 +159,19 @@ async function insertMissingEdges(edges: DependencyEdge[]): Promise<number> {
 
 /** Read current datasets and dashboards. Insert missing edges. Do not delete. */
 export async function rebuildDependencyEdges(viewer: DatasetViewer): Promise<number> {
-  const datasetsForWorkspace = (await listDatasets(viewer)).filter((dataset) => dataset.workspaceId === viewer.workspaceId);
-  const edges = datasetsForWorkspace.flatMap((dataset) => edgesForDataset(dataset));
+  const datasetsForWorkspace = await listVisibleWorkspaceDatasets(viewer);
+  const edges = datasetsForWorkspace.flatMap((dataset) =>
+    edgesForDataset({
+      id: dataset._id,
+      workspaceId: dataset.workspaceId,
+      provenance: {
+        sources: dataset.sources,
+        prompt: dataset.prompt,
+        spec: dataset.spec,
+        createdAt: dataset.createdAt,
+      },
+    }),
+  );
   for (const dashboard of await listDashboards(viewer.workspaceId)) {
     edges.push(...edgesForDashboard(dashboard));
   }

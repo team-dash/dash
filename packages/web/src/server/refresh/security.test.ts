@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSession, createUser, issueApiToken } from "../auth.ts";
 import { issueAgentCredential, revokeAgentCredential } from "../agent-credentials.ts";
@@ -7,8 +8,9 @@ import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "..
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { mcpHandler } from "../mcp.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
-import { listRefreshDatasets } from "./actions.ts";
-import { getSchemaHash } from "./tools.ts";
+import { listRefreshDatasets, getRefreshStatus, triggerDatasetRefresh } from "./actions.ts";
+import { getDependencyMap, getRefreshPolicies, getSchemaHash } from "./tools.ts";
+import { getRefreshPage } from "./page.ts";
 import { refreshSchedules, schemaSnapshots } from "../db.ts";
 import { setRefreshSchedule } from "./actions.ts";
 import { Route as Page } from "../../routes/api/refresh.page.ts";
@@ -149,25 +151,39 @@ describe("refresh isolation", () => {
     await destroyAppDatabase();
   });
 
-  it("hides an organization dataset from another workspace on the refresh list and schema hash", async () => {
+  it("keeps an organization dataset inside the owner workspace on refresh reads and writes", async () => {
     const owner = await createUser({ email: "org-owner@example.com", name: "Owner", password: "password123", role: "admin" });
     const other = await createUser({ email: "org-other@example.com", name: "Other", password: "password123", role: "member" });
     const ownerWs = await createWorkspace(owner, "Finance");
     const otherWs = await ensurePersonalWorkspace(other.id);
     const seeded = await seed(owner.id, ownerWs.id);
     await setDatasetVisibility(datasetViewer(authFor(owner, ownerWs.id)), seeded.datasetId, { kind: "organization" });
-    const listed = await listRefreshDatasets(authFor(other, otherWs));
+    const otherAuth = authFor(other, otherWs);
+    const listed = await listRefreshDatasets(otherAuth);
     expect(listed.ok).toBe(true);
     if (listed.ok) {
       expect(listed.datasets.map((row) => row.id)).not.toContain(seeded.datasetId);
       expect(JSON.stringify(listed)).not.toContain(OWNER_DATASET);
     }
     const before = await (await schemaSnapshots()).countDocuments({ workspaceId: ownerWs.id, datasetId: seeded.datasetId });
-    const missing = await getSchemaHash(authFor(other, otherWs), { datasetId: "no-such-dataset" });
-    const foreign = await getSchemaHash(authFor(other, otherWs), { datasetId: seeded.datasetId });
+    const missing = await getSchemaHash(otherAuth, { datasetId: "no-such-dataset" });
+    const foreign = await getSchemaHash(otherAuth, { datasetId: seeded.datasetId });
     expect(foreign).toEqual(missing);
     expect(foreign).toMatchObject({ ok: false, code: "not_found" });
     expect(await (await schemaSnapshots()).countDocuments({ workspaceId: ownerWs.id, datasetId: seeded.datasetId })).toBe(before);
+    expect(await getDependencyMap(otherAuth, { fromKind: "dataset", fromId: seeded.datasetId })).toMatchObject({
+      ok: false,
+      code: "not_found",
+    });
+    expect(await getRefreshPolicies(otherAuth, { datasetId: seeded.datasetId })).toMatchObject({ ok: false, code: "not_found" });
+    expect(await getRefreshStatus(otherAuth, seeded.datasetId)).toMatchObject({ ok: false, code: "not_found" });
+    expect(await triggerDatasetRefresh(otherAuth, seeded.datasetId)).toMatchObject({ ok: false, code: "not_found" });
+    const page = await getRefreshPage(otherAuth);
+    expect(page.ok).toBe(true);
+    if (page.ok) {
+      expect(page.datasets.map((row) => row.id)).not.toContain(seeded.datasetId);
+      expect(JSON.stringify(page)).not.toContain(OWNER_DATASET);
+    }
   });
 
   it("hides another workspace on each refresh REST route", async () => {
@@ -205,7 +221,12 @@ describe("refresh isolation", () => {
       { route: Inspect, url: `http://localhost/api/refresh/inspect-schema?dataSourceId=${seeded.sourceId}` },
       { route: Policies, url: `http://localhost/api/refresh/policies?datasetId=${seeded.datasetId}` },
       { route: SchemaHash, url: `http://localhost/api/refresh/schema-hash?datasetId=${seeded.datasetId}` },
+      { route: SchemaHash, url: `http://localhost/api/refresh/schema-hash?dataSourceId=${seeded.sourceId}` },
       { route: Status, url: `http://localhost/api/refresh/status?datasetId=${seeded.datasetId}` },
+      { route: Audit, url: "http://localhost/api/refresh/audit" },
+      { route: History, url: "http://localhost/api/refresh/history" },
+      { route: Dependencies, url: "http://localhost/api/refresh/dependencies" },
+      { route: Policies, url: "http://localhost/api/refresh/policies" },
     ];
     for (const item of reads) {
       const response = await call(item.route, "GET", new Request(item.url, { headers }));
@@ -283,6 +304,10 @@ describe("refresh isolation", () => {
       { name: "get_refresh_status", args: { datasetId: seeded.datasetId }, expectNotFound: true },
       { name: "get_refresh_history", args: { datasetId: seeded.datasetId }, expectNotFound: true },
       { name: "get_refresh_audit", args: { datasetId: seeded.datasetId }, expectNotFound: true },
+      { name: "get_refresh_policies", args: {}, expectNotFound: false },
+      { name: "get_refresh_history", args: {}, expectNotFound: false },
+      { name: "get_refresh_audit", args: {}, expectNotFound: false },
+      { name: "get_dependency_map", args: {}, expectNotFound: false },
       { name: "validate_dependencies", args: {}, expectNotFound: false },
       { name: "report_refresh_issue", args: { targetKind: "dataset", targetId: seeded.datasetId }, expectNotFound: false },
       { name: "update_dataset_refresh_settings", args: { datasetId: seeded.datasetId, autoRefreshOnSourceUpdate: true }, expectNotFound: true },
@@ -478,6 +503,23 @@ describe("refresh isolation", () => {
     );
     expect(response.status).toBe(404);
     expect(leaks(await response.json(), [seeded.datasetId, seeded.sourceId, ownerWs])).toBe(false);
+  });
+
+  it("covers every registered refresh tool and route in the isolation sweep", () => {
+    const toolsSource = readFileSync(new URL("./register-tools.ts", import.meta.url), "utf8");
+    const sweepSource = readFileSync(new URL("./security.test.ts", import.meta.url), "utf8");
+    const tools = [...toolsSource.matchAll(/registerTool\(\s*"([^"]+)"/g)].map((match) => match[1]!);
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      expect(sweepSource, tool).toContain(`name: "${tool}"`);
+    }
+    const routes = readdirSync(new URL("../../routes/api/", import.meta.url)).filter(
+      (name) => name.startsWith("refresh.") && name.endsWith(".ts"),
+    );
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) {
+      expect(sweepSource, route).toContain(route);
+    }
   });
 
   it("lets a viewer revoke a credential that the viewer owns", async () => {
