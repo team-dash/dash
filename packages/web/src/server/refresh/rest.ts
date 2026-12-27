@@ -1,7 +1,7 @@
 import type { WorkspaceAuthContext } from "../http.ts";
 import { json } from "../http.ts";
 
-export function refreshJson(result: { ok: boolean; code?: string }) {
+export function refreshJson(result: { ok: boolean; code?: string; message?: string }) {
   const status = result.ok
     ? 200
     : result.code === "not_found"
