@@ -13,6 +13,8 @@ All notable changes to Dash are documented here.
 ### Added
 
 - `docs/refresh/operating-cost-assessment.md` separates agent costs from platform costs. Platform-funded AI inference is zero. The free tick stays the default scheduler path.
+- The cost note cites each code limit with a file and a line.
+- The lease note states the workspace cap, the dataset cap, and the source cap.
 - `docs/refresh/production-readiness.md` is the checklist for the refresh switch, the scheduler, the monitor steps, the rollback, and the leftover stored data.
 - `docs/agents/refresh-tools.md` is the vendor-neutral refresh tool guide. The Data Manager prompt lists the final tools.
 - `docs/refresh/dod-test-matrix.md` maps each item in the refresh Definition of Done to a test. Phase 9 adds the isolation sweep and the end-to-end tests that were absent.

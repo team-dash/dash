@@ -70,11 +70,15 @@ Or set `refresh_execution.enabled` to a value other than true.
 
 After the switch is off:
 
+- `claimNextRefreshJob` returns no job. The code is at `packages/web/src/server/refresh/queue.ts:224`.
+- `drainRefreshJobs` returns 0. The code is at `packages/web/src/server/refresh/runner.ts:234`.
 - A new trigger returns `refresh_disabled`.
 - The scan advances a due schedule and enqueues nothing.
 - A leased job that sees the switch off does not apply rows.
+- That job returns to the queue, or it fails after the attempt cap.
+- The code is at `packages/web/src/server/refresh/runner.ts:134`.
 - Dataset rows stay in place.
-- The last good snapshot stays in place.
+- The last good snapshot stays in place. A failed snapshot write keeps the old pointer. The code is at `packages/web/src/server/refresh/snapshots-data.ts:29`.
 - History and audit rows stay in place.
 
 Rollback does not delete a dataset.
@@ -88,7 +92,7 @@ Rollback does not delete a snapshot.
 - The in-process scan stops when the container sleeps.
 - A tick scans only the caller workspace.
 - One scan reads at most 100 due rows.
-- One workspace leases at most one job.
+- One workspace, one dataset, and one source have at most one leased job.
 - Live charts still query the source.
 - The Refresh page does not convert a live chart to a snapshot chart.
 - `list_data_sources` on MCP returns a raw array. The refresh REST list returns `{ok, sources}`.

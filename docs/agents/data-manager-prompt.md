@@ -35,6 +35,7 @@ Read tools are `list_data_sources`, `list_datasets`, `list_charts`, `inspect_sch
 Management tools are `update_dataset_refresh_settings`, `set_refresh_schedule`, `trigger_source_refresh`, and `trigger_dataset_refresh`.
 
 The full contract is in [refresh-tools.md](refresh-tools.md).
+That guide lists each tool name, each input field, each output field, and each error code.
 Read ids from the tool results.
 Do not invent a tool name.
 
@@ -76,6 +77,23 @@ Refresh execution stays off until an operator turns the switch on.
 A Dash error has `ok` false, a stable `code`, and `message`.
 Read `message`.
 Do the next step that `message` names.
+The error codes are:
+
+- `not_found`
+- `invalid_request`
+- `schema_failed`
+- `forbidden`
+- `role_forbidden`
+- `schedule_invalid`
+- `refresh_disabled`
+- `rate_limited`
+- `schema_drift`
+- `credential_revoked`
+- `refresh_timeout`
+- `refresh_partial`
+- `refresh_failed`
+- `unauthenticated`
+- `scan_failed`
 Do not retry a `forbidden`, `role_forbidden`, or `refresh_disabled` error as if it were a timeout.
 
 ## Secrets

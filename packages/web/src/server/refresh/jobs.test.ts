@@ -141,6 +141,34 @@ describe("refresh jobs", () => {
     });
     expect(await (await refreshJobsV2()).countDocuments({ workspaceId })).toBe(0);
     expect(await claimNextRefreshJob("owner")).toBeNull();
+    expect(await drainRefreshJobs(workspaceId, 1)).toBe(0);
+  });
+
+  it("does not apply rows when the switch turns off after a claim", async () => {
+    const admin = await createUser({ email: "off-lease@example.com", name: "Admin", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const { datasetId } = await seedPostgres(admin.id, workspaceId);
+    await enableSwitch();
+    const before = await readCurrentDatasetRows(workspaceId, datasetId);
+    await enqueueRefreshJobInsert({
+      workspaceId,
+      datasetId,
+      kind: "refresh_dataset",
+      trigger: "manual",
+      slot: "off-lease-1",
+    });
+    const claimed = await claimNextRefreshJob("owner", workspaceId);
+    expect(claimed).toBeTruthy();
+    delete process.env.DASH_REFRESH_EXECUTION;
+    const result = await runClaimedRefreshJob(claimed!);
+    expect(result).toMatchObject({ ok: false, code: "refresh_disabled" });
+    expect(await readCurrentDatasetRows(workspaceId, datasetId)).toEqual(before);
+    expect(await readDatasetRows(datasetViewer(authFor(admin, workspaceId)), datasetId)).toEqual([{ account_id: "keep" }]);
+    const stored = await (await refreshJobsV2()).findOne({ _id: claimed!._id });
+    expect(stored?.status).toBe("queued");
+    expect(stored?.errorCode).toBe("refresh_disabled");
+    expect(await claimNextRefreshJob("owner", workspaceId)).toBeNull();
+    expect(await drainRefreshJobs(workspaceId, 1)).toBe(0);
   });
 
   it("returns the same job for a repeated slot", async () => {

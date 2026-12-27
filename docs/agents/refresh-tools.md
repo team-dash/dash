@@ -53,24 +53,30 @@ Data Analyst and Data Management can call each read tool.
 List data sources in this workspace.
 
 MCP input: none.
+The registered MCP tool has no input schema and no output schema.
 
 REST: `GET /api/refresh/data-sources`
+REST success: `{ok:true, sources}`.
 
 ### list_datasets
 
 List datasets that the caller can see in this workspace.
-Each row has `id`, `workspaceId`, `name`, `autoRefreshOnSourceUpdate`, and `rowCount`.
 
 MCP input: none.
+Registered input schema: empty object.
+Registered success schema: `{ok:true, datasets}`.
+Each row has `id`, `workspaceId`, `name`, `autoRefreshOnSourceUpdate`, and `rowCount`.
 
 REST: `GET /api/refresh/datasets`
 
 ### list_charts
 
 List widgets in this workspace.
-Each row has `id`, `dashboardId`, `title`, `type`, and `live`.
 
 MCP input: none.
+Registered input schema: empty object.
+Registered success schema: `{ok:true, charts}`.
+Each row has `id`, `dashboardId`, `title`, `type`, and `live`.
 
 REST: `GET /api/refresh/charts`
 
@@ -82,7 +88,7 @@ Read the schema of one data source.
 | --- | --- | --- |
 | `dataSourceId` | string | yes |
 
-Success: `{ok:true, schema}`
+Registered success schema: `{ok:true, schema}`.
 
 REST: `GET /api/refresh/inspect-schema?dataSourceId=`
 
@@ -97,7 +103,7 @@ Do not give both.
 | `dataSourceId` | string | one of the two ids |
 | `datasetId` | string | one of the two ids |
 
-Success fields: `subjectKind`, `subjectId`, `workspaceId`, `schemaHash`, `previousHash`, `sampleBased`, `truncated`, `changed`.
+Registered success fields: `ok`, `subjectKind`, `subjectId`, `workspaceId`, `schemaHash`, `previousHash`, `sampleBased`, `truncated`, `changed`.
 
 REST: `GET /api/refresh/schema-hash`
 
@@ -112,7 +118,7 @@ List dependency edges in this workspace.
 | `toKind` | `source`, `dataset`, `chart`, or `dashboard` | no |
 | `toId` | string | no |
 
-Success: `{ok:true, edges}`
+Registered success schema: `{ok:true, edges}`.
 
 REST: `GET /api/refresh/dependencies`
 
@@ -121,8 +127,9 @@ REST: `GET /api/refresh/dependencies`
 Check that each edge in this workspace still resolves.
 
 MCP input: none.
-
-Success: `{ok:true, valid, issues}`
+Registered input schema: empty object.
+Registered success schema: `{ok:true, valid, issues}`.
+Each issue has `edge` and `reason`.
 
 REST: `POST /api/refresh/validate-dependencies`
 
@@ -135,6 +142,9 @@ Return refresh policy for one dataset or for each visible dataset.
 | `datasetId` | string | no |
 
 A missing `auto_refresh_on_source_update` field reads as false.
+Registered success schema: `{ok:true, policies}`.
+Each policy has `workspaceId`, `datasetId`, `autoRefreshOnSourceUpdate`, `watermarkColumn`, `schemaHash`, `dataHash`, `definitionHash`, `currentSnapshotId`, and `schedule`.
+A schedule object has `kind`, `timezone`, `cron`, `enabled`, `groupId`, and `nextRunAt`.
 
 REST: `GET /api/refresh/policies`
 
@@ -145,6 +155,11 @@ Return policy, schedule, and the current job for one dataset.
 | Input | Type | Required |
 | --- | --- | --- |
 | `datasetId` | string | yes |
+
+Registered success schema: `{ok:true}`.
+The service also returns `policy`, `schedule`, and `job`.
+A schedule object has `timezone`, `cron`, `enabled`, `nextRunAt`, and `lastRunAt`.
+A job object has `id`, `status`, `trigger`, and `kind`.
 
 REST: `GET /api/refresh/status?datasetId=`
 
@@ -157,6 +172,9 @@ One read returns at most 100 rows.
 | --- | --- | --- |
 | `datasetId` | string | no |
 
+Registered success schema: `{ok:true, history}`.
+Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, and `createdAt`.
+
 REST: `GET /api/refresh/history`
 
 ### get_refresh_audit
@@ -166,6 +184,10 @@ Return append-only audit rows.
 | Input | Type | Required |
 | --- | --- | --- |
 | `datasetId` | string | no |
+
+Registered success fields: `ok`, `audit`, `page`, `pageSize`, `total`.
+Each audit row has `id`, `actorUserId`, `credentialId`, `action`, `targetKind`, `targetId`, `result`, `code`, and `createdAt`.
+The MCP input schema has only `datasetId`.
 
 REST: `GET /api/refresh/audit`
 Optional REST query values are `page` and `pageSize`.
@@ -183,7 +205,8 @@ Do not start a job.
 | `targetId` | string | no |
 | `message` | string | no |
 
-Success: `{ok:true, recorded:true}`
+Registered success schema: `{ok:true, recorded}`.
+A success result sets `recorded` to true.
 
 REST: `POST /api/refresh/issues`
 
@@ -203,6 +226,8 @@ Set the auto refresh flag or the watermark column.
 | `watermarkColumn` | string or null | no |
 
 Give at least one of the two optional fields.
+Registered success schema: `{ok:true, policy}`.
+The policy object uses the same fields as `get_refresh_policies`.
 
 REST: `POST /api/refresh/dataset-settings`
 
@@ -230,6 +255,8 @@ A missing time zone uses UTC.
 Kinds are `every_n_minutes`, `hourly`, `daily`, `weekly`, `monthly`, `custom`, and `manual`.
 A custom cron field accepts `*`, `*/N`, one integer, or a comma list of integers.
 `groupId` is a label only.
+Registered success schema: `{ok:true, schedule}`.
+The schedule object has `datasetId`, `timezone`, `cron`, `kind`, `enabled`, `groupId`, and `nextRunAt`.
 
 REST: `POST /api/refresh/schedule`
 
@@ -241,6 +268,9 @@ The call queues no job while the switch is off.
 | Input | Type | Required |
 | --- | --- | --- |
 | `dataSourceId` | string | yes |
+
+Registered success schema: `{ok:true}`.
+The service also returns `queuedDatasetIds` and `skippedDatasetIds`.
 
 REST: `POST /api/refresh/trigger-source`
 
@@ -254,7 +284,8 @@ The call queues no job while the switch is off.
 | --- | --- | --- |
 | `datasetId` | string | yes |
 
-Success: `{ok:true, queued:true, jobId}`
+Registered success schema: `{ok:true, queued, jobId}`.
+A success result sets `queued` to true.
 
 REST: `POST /api/refresh/trigger-dataset`
 
