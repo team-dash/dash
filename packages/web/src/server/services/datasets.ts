@@ -765,6 +765,14 @@ export async function getDataset(viewer: DatasetViewer, id: string): Promise<Dat
   return row ? toRecord(row, viewer) : undefined;
 }
 
+/** Dataset rows in the viewer workspace that the viewer can see. One query. */
+export async function listVisibleWorkspaceDatasets(viewer: DatasetViewer): Promise<DatasetDoc[]> {
+  return (await datasets())
+    .find({ $and: [{ workspaceId: viewer.workspaceId }, visibleTo(viewer)] })
+    .sort({ createdAt: -1 })
+    .toArray();
+}
+
 /** Every stored row, in import order. Export reads this list. */
 export async function readDatasetRows(
   viewer: DatasetViewer,

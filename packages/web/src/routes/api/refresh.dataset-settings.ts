@@ -1,3 +1,4 @@
+import { refreshAuthFailure } from "~/server/refresh/rest";
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { json } from "~/server/http";
@@ -8,7 +9,7 @@ export const Route = createFileRoute("/api/refresh/dataset-settings")({
     handlers: {
       POST: async ({ request }) => {
         const auth = await requireWorkspace(request, "write");
-        if (isResponse(auth)) return auth;
+        if (isResponse(auth)) return refreshAuthFailure(auth);
         let body: unknown;
         try {
           body = await request.json();

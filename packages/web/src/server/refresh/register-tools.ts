@@ -211,13 +211,21 @@ export function registerRefreshReadTools(server: McpServer, auth: WorkspaceAuthC
     {
       description:
         role === "data_management"
-          ? "Store a dataset schedule. The interval must be at least 15 minutes. The result is JSON."
+          ? "Store a dataset schedule. The interval must be at least 15 minutes. A custom cron field accepts *, */N, one integer, or a comma list of integers. The result is JSON."
           : "Unavailable for the Data Analyst role. The call returns role_forbidden.",
       inputSchema: z.object({
         datasetId: z.string(),
-        timezone: z.string(),
-        cron: z.string(),
+        timezone: z.string().optional(),
+        cron: z.string().optional(),
         enabled: z.boolean().optional(),
+        kind: z.enum(["every_n_minutes", "hourly", "daily", "weekly", "monthly", "custom", "manual"]).optional(),
+        intervalMinutes: z.number().optional(),
+        hour: z.number().optional(),
+        minute: z.number().optional(),
+        weekday: z.number().optional(),
+        monthDay: z.number().optional(),
+        paused: z.boolean().optional(),
+        groupId: z.string().optional(),
       }),
       outputSchema: z.union([z.object({ ok: z.literal(true), schedule: z.unknown() }), failureSchema]),
     },

@@ -172,15 +172,76 @@ paths:
       responses:
         "200":
           description: The audit row is stored.
+  /api/refresh/tick:
+    post:
+      operationId: refresh_tick
+      summary: Scan due schedules for the caller workspace. The call needs the Data Management role and write scope.
+      responses:
+        "200":
+          description: The scan result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TickSuccess"
+        "401":
+          description: The call has no valid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+        "403":
+          description: The caller is a Data Analyst, a viewer, or cannot write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+        "500":
+          description: The scan failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
   /api/refresh/schedule:
     post:
       operationId: set_refresh_schedule
       summary: Store a dataset schedule with a minimum interval of 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleWrite"
       responses:
         "200":
           description: The schedule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleSuccess"
+        "400":
+          description: The schedule is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+        "401":
+          description: The call has no valid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
         "403":
           description: The role cannot set a schedule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+        "404":
+          description: The dataset is missing or not available in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
   /api/refresh/trigger-source:
     post:
       operationId: trigger_source_refresh
@@ -338,6 +399,64 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RefreshPolicy"
+    TickSuccess:
+      type: object
+      required: [ok, due, queued, advanced, executionAllowed, skipped]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        due:
+          type: integer
+        queued:
+          type: integer
+        advanced:
+          type: integer
+        executionAllowed:
+          type: boolean
+        skipped:
+          type: boolean
+    ScheduleWrite:
+      type: object
+      required: [datasetId]
+      properties:
+        datasetId:
+          type: string
+        kind:
+          type: string
+          enum: [every_n_minutes, hourly, daily, weekly, monthly, custom, manual]
+        timezone:
+          type: string
+        cron:
+          type: string
+          description: A 5-field cron. Each field accepts *, */N, one integer, or a comma list of integers.
+        intervalMinutes:
+          type: integer
+          minimum: 15
+          maximum: 1440
+        hour:
+          type: integer
+        minute:
+          type: integer
+        weekday:
+          type: integer
+        monthDay:
+          type: integer
+        enabled:
+          type: boolean
+        paused:
+          type: boolean
+        groupId:
+          type: string
+    ScheduleSuccess:
+      type: object
+      required: [ok, schedule]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        schedule:
+          type: object
     PolicySuccess:
       type: object
       required: [ok, policy]

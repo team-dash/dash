@@ -32,7 +32,7 @@ export default defineConfig({
     viteReact(),
     nitro({
       // Close database clients on SIGTERM so the process exits after the listener stops.
-      plugins: ["./src/server/plugins/shutdown.ts"],
+      plugins: ["./src/server/plugins/shutdown.ts", "./src/server/plugins/refresh-scan.ts"],
       // Leave ibm_db external. A bundle cannot find odbc_bindings.node.
       rollupConfig: {
         external: ["ibm_db", "@duckdb/node-api"],

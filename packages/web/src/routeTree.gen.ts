@@ -74,6 +74,7 @@ import { Route as ApiRefreshPoliciesRouteImport } from './routes/api/refresh.pol
 import { Route as ApiRefreshScheduleRouteImport } from './routes/api/refresh.schedule'
 import { Route as ApiRefreshSchemaHashRouteImport } from './routes/api/refresh.schema-hash'
 import { Route as ApiRefreshStatusRouteImport } from './routes/api/refresh.status'
+import { Route as ApiRefreshTickRouteImport } from './routes/api/refresh.tick'
 import { Route as ApiRefreshTriggerDatasetRouteImport } from './routes/api/refresh.trigger-dataset'
 import { Route as ApiRefreshTriggerSourceRouteImport } from './routes/api/refresh.trigger-source'
 import { Route as ApiRefreshValidateDependenciesRouteImport } from './routes/api/refresh.validate-dependencies'
@@ -422,6 +423,11 @@ const ApiRefreshStatusRoute = ApiRefreshStatusRouteImport.update({
   path: '/api/refresh/status',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRefreshTickRoute = ApiRefreshTickRouteImport.update({
+  id: '/api/refresh/tick',
+  path: '/api/refresh/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRefreshTriggerDatasetRoute =
   ApiRefreshTriggerDatasetRouteImport.update({
     id: '/api/refresh/trigger-dataset',
@@ -576,6 +582,7 @@ export interface FileRoutesByFullPath {
   '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
   '/api/refresh/status': typeof ApiRefreshStatusRoute
+  '/api/refresh/tick': typeof ApiRefreshTickRoute
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
@@ -660,6 +667,7 @@ export interface FileRoutesByTo {
   '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
   '/api/refresh/status': typeof ApiRefreshStatusRoute
+  '/api/refresh/tick': typeof ApiRefreshTickRoute
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
@@ -746,6 +754,7 @@ export interface FileRoutesById {
   '/api/refresh/schedule': typeof ApiRefreshScheduleRoute
   '/api/refresh/schema-hash': typeof ApiRefreshSchemaHashRoute
   '/api/refresh/status': typeof ApiRefreshStatusRoute
+  '/api/refresh/tick': typeof ApiRefreshTickRoute
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
@@ -832,6 +841,7 @@ export interface FileRouteTypes {
     | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
     | '/api/refresh/status'
+    | '/api/refresh/tick'
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
@@ -916,6 +926,7 @@ export interface FileRouteTypes {
     | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
     | '/api/refresh/status'
+    | '/api/refresh/tick'
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
@@ -1001,6 +1012,7 @@ export interface FileRouteTypes {
     | '/api/refresh/schedule'
     | '/api/refresh/schema-hash'
     | '/api/refresh/status'
+    | '/api/refresh/tick'
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
@@ -1075,6 +1087,7 @@ export interface RootRouteChildren {
   ApiRefreshScheduleRoute: typeof ApiRefreshScheduleRoute
   ApiRefreshSchemaHashRoute: typeof ApiRefreshSchemaHashRoute
   ApiRefreshStatusRoute: typeof ApiRefreshStatusRoute
+  ApiRefreshTickRoute: typeof ApiRefreshTickRoute
   ApiRefreshTriggerDatasetRoute: typeof ApiRefreshTriggerDatasetRoute
   ApiRefreshTriggerSourceRoute: typeof ApiRefreshTriggerSourceRoute
   ApiRefreshValidateDependenciesRoute: typeof ApiRefreshValidateDependenciesRoute
@@ -1548,6 +1561,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRefreshStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/refresh/tick': {
+      id: '/api/refresh/tick'
+      path: '/api/refresh/tick'
+      fullPath: '/api/refresh/tick'
+      preLoaderRoute: typeof ApiRefreshTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/refresh/trigger-dataset': {
       id: '/api/refresh/trigger-dataset'
       path: '/api/refresh/trigger-dataset'
@@ -1842,6 +1862,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRefreshScheduleRoute: ApiRefreshScheduleRoute,
   ApiRefreshSchemaHashRoute: ApiRefreshSchemaHashRoute,
   ApiRefreshStatusRoute: ApiRefreshStatusRoute,
+  ApiRefreshTickRoute: ApiRefreshTickRoute,
   ApiRefreshTriggerDatasetRoute: ApiRefreshTriggerDatasetRoute,
   ApiRefreshTriggerSourceRoute: ApiRefreshTriggerSourceRoute,
   ApiRefreshValidateDependenciesRoute: ApiRefreshValidateDependenciesRoute,

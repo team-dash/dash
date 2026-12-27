@@ -1,14 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { reportRefreshIssue } from "~/server/refresh/actions";
-import { readJsonBody, refreshJson } from "~/server/refresh/rest";
+import { readJsonBody, refreshJson, refreshAuthFailure } from "~/server/refresh/rest";
 
 export const Route = createFileRoute("/api/refresh/issues")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         const auth = await requireWorkspace(request, "read");
-        if (isResponse(auth)) return auth;
+        if (isResponse(auth)) return refreshAuthFailure(auth);
         const body = await readJsonBody(request);
         return refreshJson(
           await reportRefreshIssue(auth, {
