@@ -27,7 +27,9 @@ export function cronFieldValues(field: string, min: number, max: number): number
     return [value];
   }
   if (field.includes(",")) {
-    const values = field.split(",").map((item) => Number(item));
+    const items = field.split(",");
+    if (items.some((item) => !/^\d+$/.test(item))) return null;
+    const values = items.map((item) => Number(item));
     if (values.some((value) => !Number.isInteger(value) || value < min || value > max)) return null;
     return [...new Set(values)].sort((a, b) => a - b);
   }

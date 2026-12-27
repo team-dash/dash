@@ -44,6 +44,21 @@ A later role gate can refuse a caller who does not have the Data Management role
 
 REST: `POST /api/refresh/dataset-settings`
 
+## set_refresh_schedule
+
+Store one dataset schedule.
+A custom cron field accepts `*`, `*/N`, one integer, or a comma list of integers.
+A range, a name, or an empty list item is `schedule_invalid`.
+The minimum interval is 15 minutes.
+
+REST: `POST /api/refresh/schedule`
+
+## Tick
+
+`POST /api/refresh/tick` scans due schedules in the caller workspace.
+The call needs the Data Management role and write scope.
+A Data Analyst or a viewer gets `role_forbidden`.
+
 ## Errors
 
 | Code | Meaning |

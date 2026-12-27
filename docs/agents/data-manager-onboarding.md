@@ -37,7 +37,11 @@ A missing time zone uses UTC.
 A paused schedule does not become due.
 A group id can mark schedules that belong together.
 
+A custom cron field accepts `*`, `*/N`, one integer, or a comma list of integers.
+A range, a name, or an empty list item is not valid.
+
 `POST /api/refresh/tick` runs the due-schedule scan for the caller workspace.
-The call needs a valid credential.
+The call needs the Data Management role and write scope.
+A Data Analyst or a viewer gets `role_forbidden`.
 While the container is awake, an in-process scan runs the same check.
 Refresh execution stays off until an operator turns the switch on.

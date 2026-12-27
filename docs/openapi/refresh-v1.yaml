@@ -175,7 +175,7 @@ paths:
   /api/refresh/tick:
     post:
       operationId: refresh_tick
-      summary: Scan due schedules for the caller workspace.
+      summary: Scan due schedules for the caller workspace. The call needs the Data Management role and write scope.
       responses:
         "200":
           description: The scan result.
@@ -190,7 +190,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Failure"
         "403":
-          description: The credential cannot read this workspace.
+          description: The caller is a Data Analyst, a viewer, or cannot write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Failure"
+        "500":
+          description: The scan failed.
           content:
             application/json:
               schema:
@@ -423,6 +429,7 @@ components:
           type: string
         cron:
           type: string
+          description: A 5-field cron. Each field accepts *, */N, one integer, or a comma list of integers.
         intervalMinutes:
           type: integer
           minimum: 15
