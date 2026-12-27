@@ -19,6 +19,12 @@ This project adds no paid scheduler.
 - A missing time zone uses UTC.
 - `nextRunAt` is UTC.
 - A monthly day past the month length runs on the last day of that month.
+- A custom cron minute step or minute list must keep every gap at 15 minutes or more, including the wrap to the next hour.
+- An every-N-minutes schedule stores `intervalMinutes` from 15 to 1440. The next run is the next epoch-aligned slot.
+- Weekday 7 means Sunday.
+- A cron with no next run in 8 years is `schedule_invalid`.
+- `groupId` is a label only. Group execution is left to a later phase.
+- The scan sets `lastRunAt` when it consumes a due slot.
 - A DST gap moves to the next valid minute.
 - A repeated DST hour runs once.
 - Missed due times coalesce into one due event.

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSession, createUser, issueApiToken } from "../auth.ts";
-import { refreshJobsV2, refreshSchedules } from "../db.ts";
+import { refreshExecutionControl, refreshJobsV2, refreshSchedules } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
@@ -10,7 +10,8 @@ import type { WorkspaceAuthContext } from "../http.ts";
 import { setRefreshSchedule } from "./actions.ts";
 import { onSourceDataChange } from "./admit.ts";
 import { getRefreshPolicies } from "./policies.ts";
-import { nextScheduleRun, parseScheduleSpec } from "./schedule-math.ts";
+import { nextIntervalRun, nextScheduleRun, parseScheduleSpec } from "./schedule-math.ts";
+import { cronMeetsMinimumInterval } from "./schedule.ts";
 import { scanDueSchedules } from "./scan.ts";
 import { Route as Tick } from "../../routes/api/refresh.tick.ts";
 import { Route as Schedule } from "../../routes/api/refresh.schedule.ts";
@@ -156,6 +157,86 @@ describe("refresh schedules", () => {
     expect(await (await refreshJobsV2()).countDocuments({ datasetId })).toBe(0);
     const stored = await (await refreshSchedules()).findOne({ workspaceId, datasetId });
     expect(stored?.nextRunAt && stored.nextRunAt > "2026-12-24T12:00:00.000Z").toBe(true);
+    expect(stored?.lastRunAt).toBe("2026-12-24T12:00:00.000Z");
+  });
+
+  it("rejects a cron wrap gap and accepts a safe minute step", () => {
+    expect(cronMeetsMinimumInterval("*/16 * * * *")).toBe(false);
+    expect(cronMeetsMinimumInterval("*/25 * * * *")).toBe(false);
+    expect(cronMeetsMinimumInterval("*/15 * * * *")).toBe(true);
+    expect(cronMeetsMinimumInterval("*/20 * * * *")).toBe(true);
+    expect(cronMeetsMinimumInterval("*/30 * * * *")).toBe(true);
+    expect(parseScheduleSpec({ kind: "every_n_minutes", intervalMinutes: 16 })).toMatchObject({ intervalMinutes: 16 });
+  });
+
+  it("computes epoch-aligned runs for intervals above 60 minutes", () => {
+    const after = new Date("2026-01-01T00:10:00.000Z");
+    expect(nextIntervalRun(90, after).toISOString()).toBe("2026-01-01T01:30:00.000Z");
+    expect(nextIntervalRun(120, after).toISOString()).toBe("2026-01-01T02:00:00.000Z");
+  });
+
+  it("finds Feb 29 in a leap year, treats weekday 7 as Sunday, and rejects a dead cron", async () => {
+    expect(nextScheduleRun("0 9 29 2 *", "UTC", new Date("2027-01-20T00:00:00.000Z"))?.toISOString()).toBe(
+      "2028-02-29T09:00:00.000Z",
+    );
+    expect(nextScheduleRun("0 6 * * 7", "UTC", new Date("2026-12-24T00:00:00.000Z"))?.toISOString()).toBe(
+      "2026-12-27T06:00:00.000Z",
+    );
+    const admin = await createUser({ email: "dead-cron@example.com", name: "Admin", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const { datasetId } = await seed(admin.id, workspaceId);
+    const dead = await setRefreshSchedule(authFor(admin, workspaceId), {
+      datasetId,
+      kind: "custom",
+      cron: "0 9 31 2 *",
+      timezone: "UTC",
+    });
+    expect(dead).toMatchObject({ ok: false, code: "schedule_invalid" });
+    const bad = await setRefreshSchedule(authFor(admin, workspaceId), {
+      datasetId,
+      kind: "custom",
+      cron: "0 9 * *",
+      timezone: "UTC",
+    });
+    expect(bad).toMatchObject({ ok: false, code: "schedule_invalid" });
+  });
+
+  it("keeps a tick inside the caller workspace and skips a paused schedule", async () => {
+    const owner = await createUser({ email: "tick-owner@example.com", name: "Owner", password: "password123", role: "admin" });
+    const other = await createUser({ email: "tick-other@example.com", name: "Other", password: "password123", role: "member" });
+    const ownerWs = await ensurePersonalWorkspace(owner.id);
+    const otherWs = await ensurePersonalWorkspace(other.id);
+    const owned = await seed(owner.id, ownerWs);
+    const foreign = await seed(other.id, otherWs);
+    await setRefreshSchedule(authFor(owner, ownerWs), { datasetId: owned.datasetId, kind: "hourly", minute: 0 });
+    await setRefreshSchedule(authFor(other, otherWs), { datasetId: foreign.datasetId, kind: "hourly", minute: 0 });
+    await (await refreshSchedules()).updateOne({ workspaceId: ownerWs, datasetId: owned.datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    await (await refreshSchedules()).updateOne({ workspaceId: otherWs, datasetId: foreign.datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    await scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), ownerWs);
+    const foreignStored = await (await refreshSchedules()).findOne({ workspaceId: otherWs, datasetId: foreign.datasetId });
+    expect(foreignStored?.nextRunAt).toBe("2020-01-01T00:00:00.000Z");
+    await setRefreshSchedule(authFor(owner, ownerWs), { datasetId: owned.datasetId, kind: "hourly", minute: 0, paused: true });
+    await (await refreshSchedules()).updateOne({ workspaceId: ownerWs, datasetId: owned.datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z", enabled: false } });
+    const paused = await scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), ownerWs);
+    expect(paused.due).toBe(0);
+  });
+
+  it("enqueues one job for two scans of the same slot and skips an overlapping scan", async () => {
+    const admin = await createUser({ email: "slot@example.com", name: "Admin", password: "password123", role: "admin" });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const { datasetId } = await seed(admin.id, workspaceId);
+    await setRefreshSchedule(authFor(admin, workspaceId), { datasetId, kind: "hourly", minute: 0 });
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshSchedules()).updateOne({ workspaceId, datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    const first = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), workspaceId);
+    const overlap = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), workspaceId);
+    const [done, skipped] = await Promise.all([first, overlap]);
+    expect(done.skipped).toBe(false);
+    expect(skipped.skipped).toBe(true);
+    await (await refreshSchedules()).updateOne({ workspaceId, datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
+    await scanDueSchedules(new Date("2026-12-24T12:05:00.000Z"), workspaceId);
+    expect(await (await refreshJobsV2()).countDocuments({ datasetId, trigger: "schedule" })).toBe(1);
   });
 
   it("does not queue a dataset with auto refresh off after a source event", async () => {
@@ -253,6 +334,7 @@ describe("refresh schedules", () => {
     const handlers = Tick.options.server!.handlers as { POST: (input: { request: Request }) => Promise<Response> };
     const denied = await handlers.POST({ request: new Request("http://localhost/api/refresh/tick", { method: "POST" }) });
     expect(denied.status).toBe(401);
+    expect(await denied.json()).toMatchObject({ ok: false, code: "unauthenticated" });
     const admin = await createUser({ email: "schema@example.com", name: "Admin", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(admin.id);
     const listed = await mcpHandler.fetch(

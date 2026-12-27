@@ -17,7 +17,7 @@ import { listDependencyEdges } from "./edges.ts";
 import { getRefreshPolicies } from "./policies.ts";
 import { refreshActor, refreshSettingsWriteGate, refreshToolGate } from "./permissions.ts";
 import { isIanaTimeZone } from "./schedule.ts";
-import { nextScheduleRun, parseScheduleSpec } from "./schedule-math.ts";
+import { nextIntervalRun, nextScheduleRun, parseScheduleSpec } from "./schedule-math.ts";
 import type { RefreshFailure, RefreshSuccess } from "./tools.ts";
 import { refreshViewer } from "./tools.ts";
 
@@ -189,7 +189,17 @@ export async function setRefreshSchedule(
     const now = nowIso();
     const paused = input.paused === true;
     const enabled = paused ? false : input.enabled === undefined ? true : input.enabled === true;
-    const next = enabled && spec.cron ? nextScheduleRun(spec.cron, spec.timezone, new Date(), { clampMonthDay: spec.kind === "monthly" }) : null;
+    const next =
+      !enabled || spec.kind === "manual"
+        ? null
+        : spec.kind === "every_n_minutes" && spec.intervalMinutes
+          ? nextIntervalRun(spec.intervalMinutes, new Date())
+          : spec.cron
+            ? nextScheduleRun(spec.cron, spec.timezone, new Date(), { clampMonthDay: spec.kind === "monthly" })
+            : null;
+    if (enabled && spec.kind !== "manual" && !next) {
+      return { ok: false as const, code: "schedule_invalid", message: "The schedule has no next run." };
+    }
     const groupId = typeof input.groupId === "string" && input.groupId.trim() ? input.groupId.trim() : null;
     await (await refreshSchedules()).updateOne(
       { workspaceId: auth.workspace.id, datasetId },

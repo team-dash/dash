@@ -124,11 +124,15 @@ export async function getRefreshPolicies(
     return { ok: true, policies: [viewOf(row, await loadPolicy(auth.workspace.id, datasetId), await loadSchedule(auth.workspace.id, datasetId))] };
   }
   const rows = await (await datasets()).find({ workspaceId: auth.workspace.id }).sort({ createdAt: -1 }).toArray();
+  const policies = await (await refreshPolicies()).find({ workspaceId: auth.workspace.id }).toArray();
+  const schedules = await (await refreshSchedules()).find({ workspaceId: auth.workspace.id }).toArray();
+  const policyByDataset = new Map(policies.map((policy) => [policy.datasetId, policy]));
+  const scheduleByDataset = new Map(schedules.map((schedule) => [schedule.datasetId, schedule]));
   const visible: RefreshPolicyView[] = [];
   for (const row of rows) {
     const dataset = await getDataset(viewer, row._id);
     if (!dataset) continue;
-    visible.push(viewOf(row, await loadPolicy(auth.workspace.id, row._id), await loadSchedule(auth.workspace.id, row._id)));
+    visible.push(viewOf(row, policyByDataset.get(row._id) ?? null, scheduleByDataset.get(row._id) ?? null));
   }
   return { ok: true, policies: visible };
 }

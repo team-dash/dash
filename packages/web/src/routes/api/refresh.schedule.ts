@@ -2,14 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { isResponse, requireWorkspace } from "~/server/guard";
 import { setRefreshSchedule } from "~/server/refresh/actions";
 import { refreshToolGate } from "~/server/refresh/permissions";
-import { readJsonBody, refreshJson } from "~/server/refresh/rest";
+import { readJsonBody, refreshJson, refreshAuthFailure } from "~/server/refresh/rest";
 
 export const Route = createFileRoute("/api/refresh/schedule")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         const auth = await requireWorkspace(request, "write");
-        if (isResponse(auth)) return auth;
+        if (isResponse(auth)) return refreshAuthFailure(auth);
         const denied = await refreshToolGate(auth, "set_refresh_schedule");
         if (denied) return refreshJson(denied);
         const body = await readJsonBody(request);

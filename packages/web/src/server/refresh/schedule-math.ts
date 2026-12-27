@@ -1,4 +1,10 @@
-import { cronMeetsMinimumInterval, isIanaTimeZone } from "./schedule.ts";
+import {
+  cronMeetsMinimumInterval,
+  intervalMeetsMinimum,
+  isIanaTimeZone,
+  parseCron,
+  type ParsedCron,
+} from "./schedule.ts";
 
 export const SCHEDULE_KINDS = [
   "every_n_minutes",
@@ -24,6 +30,7 @@ export interface ScheduleSpec {
 }
 
 const KIND_SET = new Set<string>(SCHEDULE_KINDS);
+const SEARCH_DAYS = 8 * 366;
 
 export function isScheduleKind(value: unknown): value is ScheduleKind {
   return typeof value === "string" && KIND_SET.has(value);
@@ -40,7 +47,7 @@ function intIn(value: unknown, min: number, max: number, fallback: number): numb
   return value;
 }
 
-/** Build a stored schedule from the tool input. A bad field returns null. */
+/** Build a stored schedule from the tool input. A bad field returns an error. */
 export function parseScheduleSpec(input: {
   kind?: unknown;
   timezone?: unknown;
@@ -56,7 +63,8 @@ export function parseScheduleSpec(input: {
   if (!isScheduleKind(kind)) return { error: "Give a known schedule kind." };
   const minute = intIn(input.minute, 0, 59, 0);
   const hour = intIn(input.hour, 0, 23, 0);
-  const weekday = intIn(input.weekday, 0, 6, 1);
+  const weekdayRaw = intIn(input.weekday, 0, 7, 1);
+  const weekday = weekdayRaw === 7 ? 0 : weekdayRaw;
   const monthDay = intIn(input.monthDay, 1, 31, 1);
   if (minute === null || hour === null || weekday === null || monthDay === null) {
     return { error: "A schedule time field is not valid." };
@@ -66,15 +74,13 @@ export function parseScheduleSpec(input: {
   }
   if (kind === "every_n_minutes") {
     const interval = typeof input.intervalMinutes === "number" ? input.intervalMinutes : NaN;
-    if (!Number.isInteger(interval) || interval < 15) return { error: "The schedule interval must be at least 15 minutes." };
-    const cron = `*/${interval} * * * *`;
-    if (interval < 15) return { error: "The schedule interval must be at least 15 minutes." };
-    if (60 % interval !== 0 && interval < 60) {
-      // A step that does not divide 60 can leave a short gap at the hour boundary, for example */20 then minute 0.
-      const gap = 60 % interval;
-      if (gap > 0 && gap < 15) return { error: "The schedule interval must be at least 15 minutes." };
+    if (!Number.isInteger(interval) || interval < 15) {
+      return { error: "The schedule interval must be at least 15 minutes." };
     }
-    return { kind, timezone, cron, intervalMinutes: interval, hour: null, minute: null, weekday: null, monthDay: null };
+    if (!intervalMeetsMinimum(interval)) {
+      return { error: "The schedule interval must be at most 1440 minutes." };
+    }
+    return { kind, timezone, cron: null, intervalMinutes: interval, hour: null, minute: null, weekday: null, monthDay: null };
   }
   if (kind === "hourly") {
     return { kind, timezone, cron: `${minute} * * * *`, intervalMinutes: 60, hour: null, minute, weekday: null, monthDay: null };
@@ -88,10 +94,29 @@ export function parseScheduleSpec(input: {
   if (kind === "monthly") {
     return { kind, timezone, cron: `${minute} ${hour} ${monthDay} * *`, intervalMinutes: null, hour, minute, weekday: null, monthDay };
   }
-  if (typeof input.cron !== "string" || !cronMeetsMinimumInterval(input.cron)) {
+  if (typeof input.cron !== "string") return { error: "The cron expression is not valid." };
+  const parsed = parseCron(input.cron);
+  if ("error" in parsed) return parsed;
+  if (!cronMeetsMinimumInterval(input.cron)) {
     return { error: "The schedule interval must be at least 15 minutes." };
   }
-  return { kind: "custom", timezone, cron: input.cron.trim(), intervalMinutes: null, hour: null, minute: null, weekday: null, monthDay: null };
+  return {
+    kind: "custom",
+    timezone,
+    cron: input.cron.trim(),
+    intervalMinutes: null,
+    hour: null,
+    minute: null,
+    weekday: null,
+    monthDay: null,
+  };
+}
+
+/** Next epoch-aligned slot strictly after `after`. */
+export function nextIntervalRun(intervalMinutes: number, after: Date): Date {
+  const slot = intervalMinutes * 60_000;
+  const next = Math.floor(after.getTime() / slot) * slot + slot;
+  return new Date(next);
 }
 
 interface ZonedParts {
@@ -141,36 +166,62 @@ function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function fieldMatch(field: string, value: number): boolean {
-  if (field === "*") return true;
-  const step = field.match(/^\*\/(\d+)$/);
-  if (step) return value % Number(step[1]) === 0;
-  return field.split(",").some((item) => Number(item) === value);
+function sameLocal(parts: ZonedParts, year: number, month: number, day: number, hour: number, minute: number): boolean {
+  return parts.year === year && parts.month === month && parts.day === day && parts.hour === hour && parts.minute === minute;
 }
 
-function cronMatches(cron: string, parts: ZonedParts, clampMonthDay: boolean): boolean {
-  const fields = cron.trim().split(/\s+/);
-  if (fields.length !== 5) return false;
-  const [minute, hour, dayOfMonth, month, weekday] = fields;
-  if (!fieldMatch(minute!, parts.minute) || !fieldMatch(hour!, parts.hour) || !fieldMatch(month!, parts.month)) return false;
-  const last = daysInMonth(parts.year, parts.month);
-  const dayField = dayOfMonth!;
-  const dayOk =
-    dayField === "*"
-      ? true
-      : clampMonthDay && Number(dayField) > last
-        ? parts.day === last
-        : fieldMatch(dayField, parts.day);
-  const weekdayOk = weekday === "*" ? true : fieldMatch(weekday!, parts.weekday);
-  if (dayField !== "*" && weekday !== "*") return dayOk || weekdayOk;
-  return dayOk && weekdayOk;
+/**
+ * UTC instant for one local stamp.
+ * A missing local time moves to the first valid minute after the gap.
+ * A repeated local time uses the first occurrence.
+ */
+function utcForLocal(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  zone: string,
+): Date {
+  const target = Date.UTC(year, month - 1, day, hour, minute);
+  let utc = target;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const parts = zonedParts(new Date(utc), zone);
+    const asLocal = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+    const delta = target - asLocal;
+    if (delta === 0) break;
+    utc += delta;
+  }
+  const matched = zonedParts(new Date(utc), zone);
+  if (sameLocal(matched, year, month, day, hour, minute)) {
+    const earlier = utc - 60 * 60_000;
+    const earlierParts = zonedParts(new Date(earlier), zone);
+    if (sameLocal(earlierParts, year, month, day, hour, minute)) return new Date(earlier);
+    return new Date(utc);
+  }
+  for (let step = 0; step <= 180; step += 1) {
+    const candidate = new Date(utc + step * 60_000);
+    const parts = zonedParts(candidate, zone);
+    const asLocal = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+    if (asLocal >= target) return candidate;
+  }
+  return new Date(utc);
+}
+
+function dayMatches(parsed: ParsedCron, year: number, month: number, day: number, weekday: number, clamp: boolean): boolean {
+  const last = daysInMonth(year, month);
+  const dayOk = parsed.dayOfMonth.some((value) => value === day || (clamp && value > last && day === last));
+  const weekdayOk = parsed.weekday.includes(weekday);
+  if (parsed.dayRestricted && parsed.weekdayRestricted) return dayOk || weekdayOk;
+  if (parsed.dayRestricted) return dayOk;
+  if (parsed.weekdayRestricted) return weekdayOk;
+  return true;
 }
 
 /**
  * Next UTC instant strictly after `after` that matches the cron in `timeZone`.
- * A missing local time during a DST spring-forward moves to the next valid minute.
- * A repeated local time during a DST fall-back runs once, at the first occurrence.
- * A monthly day past the month length runs on the last day of that month.
+ * The search skips by month, day, hour, and minute and covers 8 years.
+ * A monthly day past the month length runs on the last day of that month when clamp is on.
  */
 export function nextScheduleRun(
   cron: string | null,
@@ -179,58 +230,32 @@ export function nextScheduleRun(
   options: { clampMonthDay?: boolean } = {},
 ): Date | null {
   if (!cron) return null;
+  const parsed = parseCron(cron);
+  if ("error" in parsed) return null;
   const zone = resolveTimeZone(timeZone);
-  const start = new Date(after.getTime() + 60_000);
-  start.setUTCSeconds(0, 0);
-  const limit = start.getTime() + 400 * 24 * 60 * 60_000;
   const clamp = options.clampMonthDay === true;
-  let previous = zonedParts(new Date(start.getTime() - 60_000), zone);
-  for (let time = start.getTime(); time <= limit; time += 60_000) {
-    const candidate = new Date(time);
-    const parts = zonedParts(candidate, zone);
-    const jumped = localMinutes(parts) - localMinutes(previous);
-    if (jumped > 1 && jumped < 180) {
-      for (let skipped = 1; skipped < jumped; skipped += 1) {
-        const missing = addLocalMinutes(previous, skipped);
-        if (cronMatches(cron, missing, clamp) && !localStampSeen(candidate, missing, zone)) {
-          return candidate;
-        }
+  const start = zonedParts(after, zone);
+  let year = start.year;
+  let month = start.month;
+  let day = start.day;
+  let best: Date | null = null;
+  for (let offset = 0; offset <= SEARCH_DAYS; offset += 1) {
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    const dayParts = { year, month, day, weekday };
+    const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
+    year = nextDay.getUTCFullYear();
+    month = nextDay.getUTCMonth() + 1;
+    day = nextDay.getUTCDate();
+    if (!parsed.month.includes(dayParts.month)) continue;
+    if (!dayMatches(parsed, dayParts.year, dayParts.month, dayParts.day, dayParts.weekday, clamp)) continue;
+    for (const hour of parsed.hour) {
+      for (const minute of parsed.minute) {
+        const candidate = utcForLocal(dayParts.year, dayParts.month, dayParts.day, hour, minute, zone);
+        if (candidate.getTime() <= after.getTime()) continue;
+        if (!best || candidate.getTime() < best.getTime()) best = candidate;
       }
     }
-    if (cronMatches(cron, parts, clamp) && !localStampSeen(candidate, parts, zone)) {
-      return candidate;
-    }
-    previous = parts;
+    if (best) return best;
   }
   return null;
-}
-
-function localMinutes(parts: ZonedParts): number {
-  return parts.day * 24 * 60 + parts.hour * 60 + parts.minute;
-}
-
-function addLocalMinutes(parts: ZonedParts, delta: number): ZonedParts {
-  const total = parts.hour * 60 + parts.minute + delta;
-  return {
-    ...parts,
-    hour: Math.floor(total / 60) % 24,
-    minute: total % 60,
-  };
-}
-
-/** True when the same local stamp already occurred in the previous two hours. */
-function localStampSeen(date: Date, parts: ZonedParts, timeZone: string): boolean {
-  for (let back = 1; back <= 120; back += 1) {
-    const earlier = zonedParts(new Date(date.getTime() - back * 60_000), timeZone);
-    if (
-      earlier.year === parts.year &&
-      earlier.month === parts.month &&
-      earlier.day === parts.day &&
-      earlier.hour === parts.hour &&
-      earlier.minute === parts.minute
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
