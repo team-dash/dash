@@ -229,19 +229,26 @@ describe("refresh source access", () => {
       createdBy: admin.id,
       workspaceId: personal,
     });
-    await createDataSource({
-      name: "MySQL Demo Corp",
-      description: "",
-      config: dummyConfig(),
-      createdBy: admin.id,
-      workspaceId: fernway,
-    });
+    for (const name of ["Snowflake Demo Corp", "MySQL Demo Corp", "Oracle Demo Corp", "Neo4j Demo Corp"]) {
+      await createDataSource({
+        name,
+        description: "",
+        config: dummyConfig(),
+        createdBy: admin.id,
+        workspaceId: fernway,
+      });
+    }
     const fernwaySession = dataSourceAccess({ via: "session", user: admin, workspace: { id: fernway } });
     const fernwayToken = dataSourceAccess({ via: "token", user: admin, workspace: { id: fernway } });
     const personalSession = dataSourceAccess({ via: "session", user: admin, workspace: { id: personal } });
     expect(await getDataSourceConfig(fernwaySession, left.id)).toBeUndefined();
     expect(await getDataSourceConfig(fernwayToken, left.id)).toBeUndefined();
-    expect((await listDataSources(fernwaySession)).map((source) => source.name)).toEqual(["MySQL Demo Corp"]);
+    expect((await listDataSources(fernwaySession)).map((source) => source.name).sort()).toEqual([
+      "MySQL Demo Corp",
+      "Neo4j Demo Corp",
+      "Oracle Demo Corp",
+      "Snowflake Demo Corp",
+    ]);
     expect(await getDataSourceConfig(personalSession, left.id)).toBeTruthy();
     expect(await getDataSourceConfig(personalSession, right.id)).toBeTruthy();
     const built = await saveBuiltDataset({
@@ -302,6 +309,82 @@ describe("refresh source access", () => {
     });
     await (await datasets()).updateOne({ _id: built.id }, { $set: { createdBy: member.id, workspaceId: fernway } });
     const ran = await runQueuedRefresh(fernway, built.id, "fernway-member-1");
+    expect(ran.result).toMatchObject({ ok: false, code: "refresh_failed" });
+    expect(ran.job?.errorDetail).toBe("schema: Data source not found");
+  });
+
+  it("does not refresh an admin Fernway dataset from another user source", { timeout: 20_000 }, async () => {
+    const admin = await createUser({
+      email: "fernway-admin-foreign@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const other = await createUser({
+      email: "fernway-other-owner@example.com",
+      name: "Other",
+      password: "password123",
+      role: "member",
+    });
+    const fernway = (await createWorkspace(admin, "Fernway")).id;
+    const otherWorkspace = await ensurePersonalWorkspace(other.id);
+    const foreign = await createDataSource({
+      name: "Foreign",
+      description: "",
+      config: dummyConfig(),
+      createdBy: other.id,
+      workspaceId: otherWorkspace,
+    });
+    const personalSession = dataSourceAccess({
+      via: "session",
+      user: admin,
+      workspace: { id: await ensurePersonalWorkspace(admin.id) },
+    });
+    expect(await getDataSourceConfig(personalSession, foreign.id)).toBeUndefined();
+    const built = await importMergedDataset({
+      workspaceId: fernway,
+      createdBy: admin.id,
+      origin: "https://dash.example.com",
+      access: { workspaceId: otherWorkspace, includeUnowned: false },
+      payload: storedJoinPayload("Admin foreign", foreign.id, foreign.id),
+    });
+    const ran = await runQueuedRefresh(fernway, built.id, "fernway-admin-foreign-1");
+    expect(ran.result).toMatchObject({ ok: false, code: "refresh_failed" });
+    expect(ran.job?.errorDetail).toBe("schema: Data source not found");
+  });
+
+  it("does not refresh an admin Fernway dataset from another shared workspace source", { timeout: 20_000 }, async () => {
+    const admin = await createUser({
+      email: "fernway-admin-shared@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const fernway = (await createWorkspace(admin, "Fernway")).id;
+    const otherShared = (await createWorkspace(admin, "Other")).id;
+    const foreign = await createDataSource({
+      name: "Other shared",
+      description: "",
+      config: dummyConfig(),
+      createdBy: admin.id,
+      workspaceId: otherShared,
+    });
+    const otherAccess = dataSourceAccess({ via: "session", user: admin, workspace: { id: otherShared } });
+    const personalSession = dataSourceAccess({
+      via: "session",
+      user: admin,
+      workspace: { id: await ensurePersonalWorkspace(admin.id) },
+    });
+    expect(await getDataSourceConfig(otherAccess, foreign.id)).toBeTruthy();
+    expect(await getDataSourceConfig(personalSession, foreign.id)).toBeUndefined();
+    const built = await importMergedDataset({
+      workspaceId: fernway,
+      createdBy: admin.id,
+      origin: "https://dash.example.com",
+      access: otherAccess,
+      payload: storedJoinPayload("Admin other shared", foreign.id, foreign.id),
+    });
+    const ran = await runQueuedRefresh(fernway, built.id, "fernway-admin-shared-1");
     expect(ran.result).toMatchObject({ ok: false, code: "refresh_failed" });
     expect(ran.job?.errorDetail).toBe("schema: Data source not found");
   });

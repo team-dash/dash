@@ -37,7 +37,7 @@ export interface DataSourceAccess {
   includeUnowned: boolean;
   /**
    * Set only for a refresh job.
-   * The job may also use a source that this owner can query in the owner personal workspace.
+   * The job can also use a source that this owner can query in the owner personal workspace.
    */
   ownerUserId?: string;
   /** True when the refresh owner is an organization admin. */
@@ -58,8 +58,8 @@ export function dataSourceAccess(auth: {
 
 /**
  * Source access for a refresh of one dataset.
- * The rules match an interactive query by the dataset owner.
- * The job also uses a source that the owner can query in the owner personal workspace.
+ * The job uses the source rules of the dataset workspace.
+ * The job also uses the source rules of the owner personal workspace.
  * A token, a schedule, and a member job use those same rules.
  * A missing owner, a pending account, or a lost workspace returns no access.
  */

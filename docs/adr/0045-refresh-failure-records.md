@@ -25,18 +25,22 @@ An admin browser session in that admin personal workspace can query a source wit
 The refresh then failed with `Data source not found`.
 The dataset still showed stored rows in the app.
 
+A later demo job still failed with the same error.
+The dataset workspace list did not include the Demo Corp sources.
+The owner could query those sources in the owner personal workspace.
+
 ## Decision
 
 - A refresh derives the output schema from the live sources for validation.
 - The refresh keeps the stored dataset columns for later readers.
 - A refresh stops with `schema_drift` when a column name or type family changes.
 - The history row records the new schema hash on that drift.
-- A refresh uses the same source owner rules as a dataset query by the dataset owner.
+- A refresh uses the source rules of the dataset workspace.
+- A refresh also uses the source rules of the owner personal workspace.
 - The runner re-checks that owner at run time.
 - A missing owner, a pending account, or a lost workspace stops the job.
 - An admin personal workspace can use a source with no owner.
 - A shared workspace query cannot use a source with no owner.
-- A refresh can use a source that the dataset owner can query in the owner personal workspace.
 - The sample workspace can use a source that the sample record names.
 - A token still cannot use a source with no owner.
 - A token job and a member job cannot use a source that the dataset owner cannot query.
@@ -66,4 +70,6 @@ The dataset still showed stored rows in the app.
 - A failed build marks the job failed and leaves the queue.
 - A failed attempt does not move `lastRefreshAt`.
 - A workspace admin can see the demo switch change in the audit.
-- A refresh can use each source that the dataset owner can query.
+- A refresh can use a source from the dataset workspace.
+- A refresh can also use a source from the owner personal workspace.
+- An admin owner refresh can use a source with no owner.
