@@ -39,7 +39,7 @@ This project adds no paid scheduler.
 - The tick call needs the Data Management role and write scope.
 - A Data Analyst or a viewer gets `role_forbidden` on tick. The schedule stays unchanged.
 - When the execution switch is off, the scan advances the schedule and enqueues nothing.
-- Refresh execution stays off until an operator turns the switch on.
+- Local and non-demo hosts keep refresh execution off. The demo host switch is in ADR 0043.
 - `set_refresh_schedule` needs the Data Management role, write scope, and the creator or a workspace manager.
 
 ## Consequences

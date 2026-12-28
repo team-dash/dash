@@ -71,9 +71,9 @@ Dash still pays for the container time and the MongoDB store.
 | Audit page size | 100 | Literal at `packages/web/src/server/refresh/actions.ts:143`. Page route clamp at `packages/web/src/routes/api/refresh.page.ts:18`. |
 | History rows in one read | 100 | Literal at `packages/web/src/server/refresh/actions.ts:114`. |
 | Adapter query page | 10000 rows | `MAX_LIMIT` at `packages/core/src/query.ts:56`. |
-| Container instances | 1 | `max_instances` at `wrangler.jsonc:29`. |
-| Container memory | 1 GiB | Instance type `basic` at `wrangler.jsonc:30`. Memory at `docs/adr/0006-dev-workers-container.md:18`. |
-| Idle sleep | 1 hour | `sleepAfter` at `packages/container-worker/src/index.ts:25`. |
+| Container instances | 1 | `max_instances` at `wrangler.jsonc:30`. |
+| Container memory | 1 GiB | Instance type `basic` at `wrangler.jsonc:31`. Memory at `docs/adr/0006-dev-workers-container.md:18`. |
+| Idle sleep | 1 hour | `sleepAfter` at `packages/container-worker/src/index.ts:26`. |
 
 The workspace lease cap is the tightest concurrent bound for one workspace.
 The dataset lease cap and the source lease cap still apply.
@@ -142,6 +142,8 @@ A missed slot coalesces into one due event.
 One scan reads at most 100 due schedule rows.
 The in-process scan runs every 60 seconds while the container is awake.
 The scan stops when the container sleeps.
+Scheduled refreshes pause after one idle hour on the free path.
+This project adds no wake caller for that idle sleep.
 `POST /api/refresh/tick` wakes the container and scans the caller workspace.
 
 ### Storage growth
@@ -192,10 +194,10 @@ This note makes no recommendation that spends money.
 A cron or an Action needs a credential and a production config change.
 This phase does neither.
 
-## What this phase does not do
+## What this note does not do
 
-- This phase does not turn the refresh switch on.
-- This phase does not add a Cloudflare Cron Trigger.
-- This phase does not add a scheduled GitHub Action.
-- This phase does not run a load test against the demo.
-- This phase does not measure a live MongoDB bill.
+- This note does not add a Cloudflare Cron Trigger.
+- This note does not add a scheduled GitHub Action.
+- This note does not run a load test against the demo.
+- This note does not measure a live MongoDB bill.
+- The demo switch is in [ADR 0043](../adr/0043-demo-refresh-execution.md).

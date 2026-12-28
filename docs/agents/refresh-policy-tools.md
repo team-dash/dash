@@ -15,7 +15,9 @@ The Data Manager prompt is version 2 in [data-manager-prompt.md](data-manager-pr
 Onboarding is in [data-manager-onboarding.md](data-manager-onboarding.md).
 These tools do not start a refresh.
 These tools do not add a scheduler.
-Refresh execution stays off until an operator turns the switch on.
+Local and non-demo hosts keep refresh execution off.
+The demo host turns refresh execution on at boot.
+See [ADR 0043](../adr/0043-demo-refresh-execution.md).
 Job tools are in [refresh job tools](refresh-job-tools.md).
 
 ## get_refresh_policies

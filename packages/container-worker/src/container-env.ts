@@ -62,10 +62,12 @@ export function containerBlockedReason(env: {
 export function containerEnv(env: {
   DASH_SECRET?: string;
   DEMO_ENVIRONMENT?: string;
+  DASH_REFRESH_EXECUTION?: string;
   MONGODB_URI?: string;
 }): Record<string, string> {
   const demoEnvironment = env.DEMO_ENVIRONMENT?.trim().toLowerCase() === "true";
   const mongoUri = env.MONGODB_URI?.trim();
+  const refreshExecution = env.DASH_REFRESH_EXECUTION;
   return {
     NODE_ENV: "production",
     HOST: "0.0.0.0",
@@ -75,5 +77,8 @@ export function containerEnv(env: {
     ...(env.DASH_SECRET !== undefined ? { DASH_SECRET: env.DASH_SECRET } : {}),
     ...(mongoUri ? { MONGODB_URI: mongoUri } : {}),
     DEMO_ENVIRONMENT: demoEnvironment ? "true" : "false",
+    ...(refreshExecution === "1" || refreshExecution === "true"
+      ? { DASH_REFRESH_EXECUTION: refreshExecution }
+      : {}),
   };
 }

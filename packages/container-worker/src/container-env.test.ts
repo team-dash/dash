@@ -23,6 +23,21 @@ describe("containerEnv", () => {
     expect(env.MONGODB_URI).toBe("mongodb://user:pass@db.example.net/dash");
     expect(env.DASH_SECRET).toBe("a-real-secret");
     expect(env.DEMO_ENVIRONMENT).toBe("false");
+    expect(env.DASH_REFRESH_EXECUTION).toBeUndefined();
+  });
+
+  it("forwards the refresh execution var only for 1 or true", () => {
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: "true" }).DASH_REFRESH_EXECUTION).toBe("true");
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: "1" }).DASH_REFRESH_EXECUTION).toBe("1");
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: "TRUE" }).DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: "false" }).DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: "yes" }).DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: "" }).DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(containerEnv({ DASH_REFRESH_EXECUTION: " true " }).DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(containerEnv({}).DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(
+      containerEnv({ DEMO_ENVIRONMENT: "false", DASH_REFRESH_EXECUTION: "true" }).DASH_REFRESH_EXECUTION,
+    ).toBe("true");
   });
 
   it("enables the demo environment only when the Worker var is true", () => {

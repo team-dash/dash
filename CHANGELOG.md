@@ -18,6 +18,10 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- The demo Worker `dash-development` sets `DASH_REFRESH_EXECUTION` to `true`.
+- At boot, the demo host upserts `settings` document `refresh_execution`.
+- The boot write stores one audit row with actor `system`.
+- Local and non-demo hosts keep the switch off. See [ADR 0043](docs/adr/0043-demo-refresh-execution.md).
 - `docs/refresh/operating-cost-assessment.md` separates agent costs from platform costs. Platform-funded AI inference is zero. The free tick stays the default scheduler path.
 - The cost note cites each code limit with a file and a line.
 - The lease note states the workspace cap, the dataset cap, and the source cap.

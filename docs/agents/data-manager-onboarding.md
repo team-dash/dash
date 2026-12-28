@@ -45,4 +45,6 @@ A range, a name, or an empty list item is not valid.
 The call needs the Data Management role and write scope.
 A Data Analyst or a viewer gets `role_forbidden`.
 While the container is awake, an in-process scan runs the same check.
-Refresh execution stays off until an operator turns the switch on.
+Local and non-demo hosts keep refresh execution off.
+The demo host turns refresh execution on at boot.
+See [ADR 0043](../adr/0043-demo-refresh-execution.md).

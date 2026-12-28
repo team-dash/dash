@@ -14,7 +14,8 @@
     }
   },
   "vars": {
-    "DEMO_ENVIRONMENT": "true"
+    "DEMO_ENVIRONMENT": "true",
+    "DASH_REFRESH_EXECUTION": "true"
   },
   "routes": [
     {
