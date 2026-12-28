@@ -15,6 +15,10 @@ All notable changes to Dash are documented here.
   Dash Cloud uses Cloudflare Containers only.
   Each instance host is a generated slug under `DASH_CLOUD_BASE_DOMAIN`.
 - ADR 0038, ADR 0039, ADR 0040, ADR 0042, and the validation summary mark the Cloud Run, Cloud NAT, custom-domain, and Cloudflare for SaaS notes as superseded.
+- The demo Worker `dash-development` sets `DASH_REFRESH_EXECUTION` to `true`.
+- At boot, the demo host upserts `settings` document `refresh_execution`.
+- The boot write stores one audit row with actor `system`.
+- Local and non-demo hosts keep the switch off. See [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
 
 ### Fixed
 

@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { getDb, refreshAudit, refreshExecutionControl } from "../db.ts";
+import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import {
+  DEMO_REFRESH_AUDIT_ACTION,
+  DEMO_REFRESH_AUDIT_WORKSPACE,
+  demoEnvironmentAllowsRefresh,
+  enableDemoRefreshExecution,
+  startDemoRefreshBoot,
+} from "./demo-execution.ts";
+import { envAllowsRefreshExecution, holdRefreshChecksUntil, refreshExecutionAllowed } from "./switch.ts";
+
+const previous = {
+  demo: process.env.DEMO_ENVIRONMENT,
+  execution: process.env.DASH_REFRESH_EXECUTION,
+};
+
+const DEMO_VALUES: Array<string | undefined> = [undefined, "", "false", "true", " TRUE ", "TRUE", "1", "yes"];
+const EXECUTION_VALUES: Array<string | undefined> = [undefined, "", "1", "true", "false", "TRUE", "yes", " true "];
+
+function restoreEnv(): void {
+  if (previous.demo === undefined) delete process.env.DEMO_ENVIRONMENT;
+  else process.env.DEMO_ENVIRONMENT = previous.demo;
+  if (previous.execution === undefined) delete process.env.DASH_REFRESH_EXECUTION;
+  else process.env.DASH_REFRESH_EXECUTION = previous.execution;
+}
+
+function setGate(name: "DEMO_ENVIRONMENT" | "DASH_REFRESH_EXECUTION", value: string | undefined): void {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
+
+async function settingsDoc() {
+  return (await refreshExecutionControl()).findOne({ _id: "refresh_execution" });
+}
+
+async function auditRows() {
+  return (await refreshAudit())
+    .find({ action: DEMO_REFRESH_AUDIT_ACTION, actorUserId: "system" })
+    .toArray();
+}
+
+async function leftoverControl() {
+  return (await getDb()).collection<{ _id: string; enabled: boolean }>("refresh_control").findOne({ _id: "global" });
+}
+
+describe("demo refresh execution boot", () => {
+  beforeEach(async () => {
+    await useFreshAppDatabase();
+    delete process.env.DEMO_ENVIRONMENT;
+    delete process.env.DASH_REFRESH_EXECUTION;
+    holdRefreshChecksUntil(Promise.resolve());
+  });
+  afterEach(async () => {
+    holdRefreshChecksUntil(Promise.resolve());
+    restoreEnv();
+    await destroyAppDatabase();
+  });
+
+  it("registers the boot plugin on the web server", () => {
+    const vite = readFileSync(new URL("../../../vite.config.ts", import.meta.url), "utf8");
+    const plugin = readFileSync(new URL("../plugins/demo-refresh-execution.ts", import.meta.url), "utf8");
+    expect(vite).toContain("./src/server/plugins/demo-refresh-execution.ts");
+    expect(plugin).toContain("startDemoRefreshBoot");
+  });
+
+  it.each(DEMO_VALUES.flatMap((demo) => EXECUTION_VALUES.map((execution) => ({ demo, execution }))))(
+    "writes the settings document only when demo is $demo and execution is $execution",
+    async ({ demo, execution }) => {
+      setGate("DEMO_ENVIRONMENT", demo);
+      setGate("DASH_REFRESH_EXECUTION", execution);
+      const allowed = demoEnvironmentAllowsRefresh(demo) && envAllowsRefreshExecution(execution);
+      expect(await enableDemoRefreshExecution()).toBe(allowed);
+      if (allowed) {
+        expect(await settingsDoc()).toMatchObject({ _id: "refresh_execution", enabled: true });
+        expect(await auditRows()).toHaveLength(1);
+        expect(await refreshExecutionAllowed()).toBe(true);
+      } else {
+        expect(await settingsDoc()).toBeNull();
+        expect(await auditRows()).toEqual([]);
+        expect(await refreshExecutionAllowed()).toBe(false);
+      }
+    },
+  );
+
+  it("never writes the settings document when DEMO_ENVIRONMENT is false", async () => {
+    process.env.DEMO_ENVIRONMENT = "false";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: false });
+    expect(await enableDemoRefreshExecution()).toBe(false);
+    expect(await settingsDoc()).toMatchObject({ enabled: false });
+    expect(await auditRows()).toEqual([]);
+  });
+
+  it("leaves an enabled settings document unchanged when DEMO_ENVIRONMENT is false", async () => {
+    process.env.DEMO_ENVIRONMENT = "false";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    expect(await enableDemoRefreshExecution()).toBe(false);
+    expect(await settingsDoc()).toMatchObject({ enabled: true });
+    expect(await auditRows()).toEqual([]);
+    expect(await refreshExecutionAllowed()).toBe(true);
+  });
+
+  it("keeps one settings document and one audit row after a second boot", async () => {
+    process.env.DEMO_ENVIRONMENT = "true";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    expect(await enableDemoRefreshExecution()).toBe(true);
+    expect(await enableDemoRefreshExecution()).toBe(true);
+    expect(await (await refreshExecutionControl()).countDocuments({ _id: "refresh_execution" })).toBe(1);
+    expect(await auditRows()).toHaveLength(1);
+    const rows = await auditRows();
+    expect(rows[0]).toMatchObject({
+      workspaceId: DEMO_REFRESH_AUDIT_WORKSPACE,
+      actorUserId: "system",
+      action: DEMO_REFRESH_AUDIT_ACTION,
+      targetKind: "settings",
+      targetId: "refresh_execution",
+      result: "ok",
+    });
+  });
+
+  it("turns an existing disabled document on and does not touch refresh_control", async () => {
+    process.env.DEMO_ENVIRONMENT = "true";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: false });
+    await (await getDb()).collection<{ _id: string; enabled: boolean }>("refresh_control").insertOne({
+      _id: "global",
+      enabled: false,
+    });
+    expect(await enableDemoRefreshExecution()).toBe(true);
+    expect(await settingsDoc()).toMatchObject({ enabled: true });
+    expect(await leftoverControl()).toMatchObject({ _id: "global", enabled: false });
+  });
+
+  it("makes the first refresh check wait for the boot write", async () => {
+    process.env.DEMO_ENVIRONMENT = "true";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    let release: (() => void) | undefined;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    holdRefreshChecksUntil(
+      delayed.then(async () => {
+        await enableDemoRefreshExecution();
+      }),
+    );
+    const pending = refreshExecutionAllowed();
+    expect(await settingsDoc()).toBeNull();
+    release?.();
+    expect(await pending).toBe(true);
+    expect(await settingsDoc()).toMatchObject({ enabled: true });
+  });
+
+  it("starts the boot write from the plugin entry", async () => {
+    process.env.DEMO_ENVIRONMENT = "true";
+    process.env.DASH_REFRESH_EXECUTION = "1";
+    startDemoRefreshBoot();
+    expect(await refreshExecutionAllowed()).toBe(true);
+    expect(await settingsDoc()).toMatchObject({ enabled: true });
+    expect(await auditRows()).toHaveLength(1);
+  });
+});

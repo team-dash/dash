@@ -18,6 +18,7 @@ export interface Env {
   DASH_CONTAINER: DurableObjectNamespace<DashContainer>;
   DASH_SECRET?: string;
   DEMO_ENVIRONMENT?: string;
+  DASH_REFRESH_EXECUTION?: string;
   MONGODB_URI?: string;
   DASH_CLOUD_INSTANCES?: string;
   DASH_CLOUD_BASE_DOMAIN?: string;

@@ -70,7 +70,7 @@ A snapshot-backed chart reads stored rows.
 Do not tell the user that a live chart refreshed from a dataset snapshot.
 
 A trigger only queues a job.
-Refresh execution stays off until an operator turns the switch on.
+If Dash returns `refresh_disabled`, the refresh switch is off.
 
 ## Errors
 
