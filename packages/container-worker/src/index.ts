@@ -23,6 +23,8 @@ export interface Env {
   DASH_CLOUD_INSTANCES?: string;
   DASH_CLOUD_BASE_DOMAIN?: string;
   CLOUD_REGISTRY_ORIGIN?: string;
+  DASH_CLOUD_GATEWAY?: string;
+  DASH_CLOUD_GATEWAY_SECRET?: string;
 }
 
 export class DashContainer extends Container<Env> {

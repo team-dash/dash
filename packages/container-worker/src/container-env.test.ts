@@ -24,6 +24,19 @@ describe("containerEnv", () => {
     expect(env.DASH_SECRET).toBe("a-real-secret");
     expect(env.DEMO_ENVIRONMENT).toBe("false");
     expect(env.DASH_REFRESH_EXECUTION).toBeUndefined();
+    expect(env.DASH_CLOUD_GATEWAY).toBeUndefined();
+    expect(env.DASH_CLOUD_GATEWAY_SECRET).toBeUndefined();
+  });
+
+  it("forwards the gateway switch and secret only when the operator sets them", () => {
+    const env = containerEnv({
+      DASH_CLOUD_GATEWAY: "true",
+      DASH_CLOUD_GATEWAY_SECRET: " gateway-secret-value-32bytes-min ",
+    });
+    expect(env.DASH_CLOUD_GATEWAY).toBe("true");
+    expect(env.DASH_CLOUD_GATEWAY_SECRET).toBe("gateway-secret-value-32bytes-min");
+    expect(containerEnv({ DASH_CLOUD_GATEWAY: "TRUE" }).DASH_CLOUD_GATEWAY).toBe("true");
+    expect(containerEnv({ DASH_CLOUD_GATEWAY: "false" }).DASH_CLOUD_GATEWAY).toBeUndefined();
   });
 
   it("forwards the refresh execution var only for 1 or true", () => {

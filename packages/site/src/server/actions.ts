@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { safeLoginPath } from "~/lib/login-next";
 import {
   createAccount,
   EmailTakenError,
@@ -122,7 +123,7 @@ export async function loginAction(
     }
     return { error: unavailable(error), values };
   }
-  redirect("/account/");
+  redirect(safeLoginPath(text(formData, "next")));
 }
 
 export async function signOutAction(): Promise<void> {

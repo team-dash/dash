@@ -121,6 +121,32 @@ describe("loginAction and signOutAction", () => {
     expect(next.jar.size).toBe(0);
   });
 
+  test("sign-in can return to the consent page", async () => {
+    await createAccount(signUp);
+    await expect(
+      loginAction(
+        {},
+        form({
+          email: signUp.email,
+          password: signUp.password,
+          next: "/cloud/oauth/authorize/?client_id=abc",
+        }),
+      ),
+    ).rejects.toMatchObject({ url: "/cloud/oauth/authorize/?client_id=abc" });
+    await expect(
+      loginAction(
+        {},
+        form({
+          email: signUp.email,
+          password: signUp.password,
+          next: "/cloud/oauth/authorize/?redirect_uri=https%3A%2F%2Fchatgpt.com%2Fconnector_platform_oauth_redirect",
+        }),
+      ),
+    ).rejects.toMatchObject({
+      url: "/cloud/oauth/authorize/?redirect_uri=https%3A%2F%2Fchatgpt.com%2Fconnector_platform_oauth_redirect",
+    });
+  });
+
   test("sign-in opens /account/, and sign-out ends the session", async () => {
     await createAccount(signUp);
     await expect(

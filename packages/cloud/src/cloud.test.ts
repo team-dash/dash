@@ -16,7 +16,7 @@ import {
 } from "./provision.ts";
 import { HostnameTakenError, MemoryInstanceRegistry } from "./registry.ts";
 import { routeHostname } from "./routing.ts";
-import { cloudInstancesEnabled } from "./switch.ts";
+import { cloudGatewayEnabled, cloudGatewayPathEnabled, cloudInstancesEnabled } from "./switch.ts";
 
 const baseDomain = "example.test";
 
@@ -37,6 +37,14 @@ describe("cloud instance switch", () => {
     expect(cloudInstancesEnabled("")).toBe(false);
     expect(cloudInstancesEnabled("false")).toBe(false);
     expect(cloudInstancesEnabled("TRUE")).toBe(true);
+  });
+
+  it("keeps the gateway off unless both switches are true", () => {
+    expect(cloudGatewayEnabled(undefined)).toBe(false);
+    expect(cloudGatewayEnabled("true")).toBe(true);
+    expect(cloudGatewayPathEnabled("true", undefined)).toBe(false);
+    expect(cloudGatewayPathEnabled(undefined, "true")).toBe(false);
+    expect(cloudGatewayPathEnabled("true", "true")).toBe(true);
   });
 });
 
