@@ -21,6 +21,17 @@ const nextConfig: NextConfig = {
       { source: "/privacy/", destination: "/privacy-policy/", permanent: true },
     ];
   },
+  async headers() {
+    return [
+      {
+        source: "/cloud/oauth/authorize/",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

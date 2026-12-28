@@ -36,4 +36,8 @@ export const sitePaths = ["/", "/pricing/", "/open-source/", "/privacy-policy/"]
 export const accountPaths = [cta.signIn.href, cta.cloud.href] as const;
 
 /** Pages for a signed-in Dash Cloud account. Search engines do not index them. */
-export const signedInPaths = ["/account/", "/account/instances/"] as const;
+export const signedInPaths = [
+  "/account/",
+  "/account/instances/",
+  "/cloud/oauth/authorize/",
+] as const;

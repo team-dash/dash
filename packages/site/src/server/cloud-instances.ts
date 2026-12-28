@@ -182,6 +182,14 @@ export async function installOwnerInviteOnInstance(instance: CloudInstance): Pro
         },
         { upsert: true },
       );
+    await client
+      .db(instance.databaseName)
+      .collection<{ _id: string; instanceId: string }>("settings")
+      .updateOne(
+        { _id: "cloud_instance" },
+        { $set: { instanceId: instance.instanceId } },
+        { upsert: true },
+      );
   } finally {
     await client.close();
   }

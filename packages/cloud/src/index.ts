@@ -93,7 +93,83 @@ export {
   r2BackupConfigured,
   type BackupStore,
 } from "./storage.ts";
-export { cloudInstancesEnabled, managedInstanceEnabled } from "./switch.ts";
+export {
+  cloudGatewayEnabled,
+  cloudGatewayPathEnabled,
+  cloudInstancesEnabled,
+  managedInstanceEnabled,
+} from "./switch.ts";
+export {
+  GATEWAY_CREDENTIAL_PREFIX,
+  GATEWAY_CREDENTIAL_TTL_MS,
+  credentialInstanceScopes,
+  gatewaySecretConfigured,
+  isGatewayAccessToken,
+  isGatewayCredential,
+  mintGatewayCredential,
+  verifyGatewayCredential,
+} from "./gateway-credential.ts";
+export {
+  GATEWAY_SCOPES,
+  hasGatewayScope,
+  instanceScopesForGateway,
+  isGatewayScope,
+  parseGatewayScopes,
+  type GatewayScope,
+} from "./gateway-scopes.ts";
+export {
+  GATEWAY_INSTANCE_TOOLS,
+  GATEWAY_LOCAL_TOOLS,
+  GATEWAY_MCP_TOOLS,
+  gatewayMcpTool,
+  gatewayToolAllowed,
+  gatewayToolsForScopes,
+  type GatewayMcpTool,
+} from "./gateway-tools.ts";
+export {
+  GATEWAY_ACCESS_TTL_SECONDS,
+  GATEWAY_CODE_TTL_MS,
+  GATEWAY_GRANT_TTL_MS,
+  GATEWAY_MCP_PATH,
+  GATEWAY_OAUTH_CORS,
+  approveGatewayAuthorization,
+  checkGatewayAuthorizationRequest,
+  denyGatewayAuthorization,
+  gatewayAuthorizationServerMetadata,
+  gatewayMcpResource,
+  gatewayOauthPreflight,
+  gatewayOauthResponse,
+  gatewayProtectedResourceMetadata,
+  gatewayRevokeRequest,
+  gatewayTokenRequest,
+  parseGatewayRedirectUri,
+  registerGatewayClient,
+  resolveGatewayAccessToken,
+  type GatewayAuthorizationRequest,
+  type GatewayGrant,
+  type GatewayOAuthClient,
+  type GatewayOAuthCode,
+  type GatewayOAuthStore,
+} from "./gateway-oauth.ts";
+export {
+  handleGatewayMcp,
+  type GatewayAuditRecord,
+  type GatewayAuditStore,
+  type GatewayDeps,
+  type GatewayMembership,
+  type GatewayTransport,
+} from "./gateway.ts";
+export {
+  GATEWAY_RATE_LIMIT,
+  GATEWAY_RATE_WINDOW_MS,
+  MemoryGatewayRateLimiter,
+  type GatewayRateLimiter,
+  type GatewayRateLimitResult,
+} from "./gateway-rate-limit.ts";
+export {
+  MemoryGatewayMembership,
+  MemoryGatewayOAuthStore,
+} from "./gateway-memory.ts";
 export type {
   CloudAuditAction,
   CloudAuditRecord,

@@ -20,6 +20,8 @@ export function siteContainerEnv(env: {
   BETTER_AUTH_SECRET?: string;
   DASH_CLOUD_INSTANCES?: string;
   DASH_CLOUD_BASE_DOMAIN?: string;
+  DASH_CLOUD_GATEWAY?: string;
+  DASH_CLOUD_GATEWAY_SECRET?: string;
 }): Record<string, string> {
   const mongoUri = trimmed(env.DASH_CLOUD_MONGODB_URI);
   if (mongoUri && mongoUriDisablesTlsVerification(mongoUri)) {
@@ -43,6 +45,12 @@ export function siteContainerEnv(env: {
       : {}),
     ...(env.DASH_CLOUD_BASE_DOMAIN?.trim()
       ? { DASH_CLOUD_BASE_DOMAIN: env.DASH_CLOUD_BASE_DOMAIN.trim() }
+      : {}),
+    ...((env.DASH_CLOUD_GATEWAY ?? "").trim().toLowerCase() === "true"
+      ? { DASH_CLOUD_GATEWAY: "true" }
+      : {}),
+    ...(env.DASH_CLOUD_GATEWAY_SECRET?.trim()
+      ? { DASH_CLOUD_GATEWAY_SECRET: env.DASH_CLOUD_GATEWAY_SECRET.trim() }
       : {}),
   };
 }

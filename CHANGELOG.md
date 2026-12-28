@@ -6,6 +6,13 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- ADR 0047 records the Cloud MCP gateway for Phase 3.
+  The gateway MCP URL is `/api/cloud/gateway/mcp/` on the Cloud site.
+  The gateway stays off unless `DASH_CLOUD_INSTANCES` and `DASH_CLOUD_GATEWAY` are both `true`.
+  An MCP client uses OAuth 2.1 with PKCE S256.
+  Each grant binds one instance and one workspace.
+  The gateway never forwards the Cloud access token to a customer container.
+  See [ADR 0047](docs/adr/0047-cloud-mcp-gateway.md) and [Cloud gateway for agents](docs/agents/cloud-gateway.md).
 - ADR 0046 records Cloud instance operations for Phase 2.
   The owner page `/account/instances/` lists each instance when `DASH_CLOUD_INSTANCES` is `true`.
   One organization can own more than one instance, up to `DASH_CLOUD_MAX_INSTANCES_PER_ORG`.

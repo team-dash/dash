@@ -42,6 +42,18 @@ describe("siteContainerEnv", () => {
     expect(siteContainerEnv({ AUTH_PASSWORDLESS: "false" })).not.toHaveProperty("AUTH_PASSWORDLESS");
     expect(siteContainerEnv({ RESEND_API_KEY: "  " })).not.toHaveProperty("RESEND_API_KEY");
   });
+
+  it("forwards the gateway switch and secret only when the operator sets them", () => {
+    expect(siteContainerEnv({})).not.toHaveProperty("DASH_CLOUD_GATEWAY");
+    expect(siteContainerEnv({ DASH_CLOUD_GATEWAY: "false" })).not.toHaveProperty("DASH_CLOUD_GATEWAY");
+    expect(siteContainerEnv({ DASH_CLOUD_GATEWAY: "TRUE" }).DASH_CLOUD_GATEWAY).toBe("true");
+    const env = siteContainerEnv({
+      DASH_CLOUD_GATEWAY: "true",
+      DASH_CLOUD_GATEWAY_SECRET: " gateway-secret-value-32bytes-min ",
+    });
+    expect(env.DASH_CLOUD_GATEWAY).toBe("true");
+    expect(env.DASH_CLOUD_GATEWAY_SECRET).toBe("gateway-secret-value-32bytes-min");
+  });
 });
 
 describe("withNoIndex", () => {

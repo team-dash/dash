@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type FormEvent, useActionState, useEffect, useState } from "react";
+import { safeLoginPath } from "~/lib/login-next";
 import { signInWithEmailCode } from "~/lib/passwordless-sign-in";
 import { cta } from "~/lib/site";
 import { type AuthFormState, loginAction } from "~/server/actions";
@@ -18,9 +19,16 @@ const initialState: AuthFormState = {};
  */
 export function LoginForm({ passwordless = false }: { passwordless?: boolean }) {
   const [state, formAction] = useActionState(loginAction, initialState);
+  const [next, setNext] = useState("");
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get("next") ?? "";
+    const path = safeLoginPath(value);
+    setNext(path === "/account/" ? "" : path);
+  }, []);
   return (
     <div className="flex flex-col gap-5">
       <form action={formAction} aria-label="Sign in" className="flex flex-col gap-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
         <FormError message={state.error} />
         <Field
           name="email"
@@ -47,12 +55,12 @@ export function LoginForm({ passwordless = false }: { passwordless?: boolean }) 
           </Link>
         </p>
       </form>
-      {passwordless ? <PasswordlessForm /> : null}
+      {passwordless ? <PasswordlessForm next={next} /> : null}
     </div>
   );
 }
 
-function PasswordlessForm() {
+function PasswordlessForm({ next }: { next: string }) {
   const [state, action] = useActionState(requestPasswordlessAction, {});
   const [linkError, setLinkError] = useState(false);
 
@@ -68,7 +76,7 @@ function PasswordlessForm() {
       </p>
       {linkError ? <FormError message="The sign-in link is not valid, or it expired." /> : null}
       {state.sent && state.email ? (
-        <PasswordlessCodeForm email={state.email} />
+        <PasswordlessCodeForm email={state.email} next={next} />
       ) : (
         <form action={action} aria-label="Email a sign-in link" className="flex flex-col gap-5">
           <FormError message={state.error} />
@@ -88,7 +96,7 @@ function PasswordlessForm() {
 }
 
 /** The code step. The person can also open the link in the same email. */
-export function PasswordlessCodeForm({ email }: { email: string }) {
+export function PasswordlessCodeForm({ email, next = "" }: { email: string; next?: string }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -99,7 +107,7 @@ export function PasswordlessCodeForm({ email }: { email: string }) {
     setError(null);
     try {
       await signInWithEmailCode(email, code.trim());
-      window.location.assign("/account/");
+      window.location.assign(safeLoginPath(next));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The sign-in did not complete.");
     } finally {

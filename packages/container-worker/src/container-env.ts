@@ -64,6 +64,8 @@ export function containerEnv(env: {
   DEMO_ENVIRONMENT?: string;
   DASH_REFRESH_EXECUTION?: string;
   MONGODB_URI?: string;
+  DASH_CLOUD_GATEWAY?: string;
+  DASH_CLOUD_GATEWAY_SECRET?: string;
 }): Record<string, string> {
   const demoEnvironment = env.DEMO_ENVIRONMENT?.trim().toLowerCase() === "true";
   const mongoUri = env.MONGODB_URI?.trim();
@@ -79,6 +81,12 @@ export function containerEnv(env: {
     DEMO_ENVIRONMENT: demoEnvironment ? "true" : "false",
     ...(refreshExecution === "1" || refreshExecution === "true"
       ? { DASH_REFRESH_EXECUTION: refreshExecution }
+      : {}),
+    ...((env.DASH_CLOUD_GATEWAY ?? "").trim().toLowerCase() === "true"
+      ? { DASH_CLOUD_GATEWAY: "true" }
+      : {}),
+    ...(env.DASH_CLOUD_GATEWAY_SECRET?.trim()
+      ? { DASH_CLOUD_GATEWAY_SECRET: env.DASH_CLOUD_GATEWAY_SECRET.trim() }
       : {}),
   };
 }

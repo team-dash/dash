@@ -65,6 +65,7 @@ describe("demo.dash.io deploy config", () => {
     expect(config.compatibility_date).toBe("2026-10-19");
     const raw = readRepo("wrangler.jsonc");
     expect(raw).not.toContain("DASH_CLOUD_INSTANCES");
+    expect(raw).not.toContain("DASH_CLOUD_GATEWAY");
     expect(raw).not.toContain("workflows");
     expect(raw).not.toContain("queues");
     expect(raw).not.toContain("r2_buckets");
@@ -156,6 +157,7 @@ describe("dev.dash.io deploy config", () => {
     expect(config.vars).toBeUndefined();
     const raw = readRepo("wrangler.site.jsonc");
     expect(raw).not.toContain("DASH_CLOUD_INSTANCES");
+    expect(raw).not.toContain("DASH_CLOUD_GATEWAY");
     expect(raw).not.toContain("workflows");
     expect(raw).not.toContain("queues");
     expect(raw).not.toContain("r2_buckets");

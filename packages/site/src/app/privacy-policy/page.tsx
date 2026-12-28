@@ -182,6 +182,14 @@ export default function PrivacyPolicyPage() {
             export of one instance database. The default backup store is the Cloud MongoDB database.
           </Para>
           <Para>
+            When `DASH_CLOUD_GATEWAY` is also on, an MCP client can connect to the Cloud gateway.
+            The Cloud database then stores OAuth clients, authorization codes, grants, token hashes,
+            rate-limit rows, and gateway audit rows. A grant stores the account id, the organization
+            id, the instance id, the workspace id, and the scopes. Dash stores a SHA-256 hash of
+            each access token and each refresh token. An access token lasts 1 hour. A grant lasts 90
+            days. The gateway does not send the Cloud access token to a customer container.
+          </Para>
+          <Para>
             The Dash application has a separate account system. It stores users in its own MongoDB
             database. The connection string is the secret <code>MONGODB_URI</code>. A user record
             stores the name, the email, the role, the scrypt password hash, and the account state.
