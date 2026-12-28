@@ -156,6 +156,7 @@ test("the privacy policy shows each missing legal fact and the storage mechanism
   expect(html).toContain("refresh_schedules");
   expect(html).toContain("refresh_jobs_v2");
   expect(html).toContain("schema_snapshots");
+  expect(html).toContain("whether a column can be null");
   expect(html).toContain("data_analyst");
   expect(html).toContain("data_management");
   expect(html).toContain("90 days");

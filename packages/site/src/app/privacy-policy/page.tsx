@@ -270,7 +270,10 @@ export default function PrivacyPolicyPage() {
             <li>
               Schema snapshots. The collection is <code>schema_snapshots</code>. The record stores
               the workspace id and the source id or the dataset id. It stores the schema hash and
-              the schema text. The schema text lists names and types. It does not store rows.
+              the schema text. The schema text lists column names, types, and whether a column can
+              be null. A source schema also lists resource names, namespaces, and kinds. The record
+              also stores whether the schema came from a sample, and whether the schema was
+              truncated. It does not store rows.
             </li>
           </Items>
           <Para>
@@ -635,8 +638,9 @@ export default function PrivacyPolicyPage() {
             delete the schema snapshots for that dataset.
           </Para>
           <Para>
-            A data source delete also deletes its dependency edges. It does not delete the schema
-            snapshots for that source. A dashboard delete also deletes its dependency edges.
+            A data source delete also deletes its dependency edges. It does not delete the refresh
+            jobs or the schema snapshots for that source. A dashboard delete also deletes its
+            dependency edges.
           </Para>
 
           <H2 id="security">Security Of Data</H2>
