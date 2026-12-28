@@ -9,6 +9,10 @@ All notable changes to Dash are documented here.
 - ADR 0038 through ADR 0042 record the Dash Cloud architecture validation.
   `docs/cloud/validation-summary.md` lists each plan assumption as confirmed, changed, or unknown.
   The README architecture list links to those notes.
+- The demo Worker `dash-development` sets `DASH_REFRESH_EXECUTION` to `true`.
+- At boot, the demo host upserts `settings` document `refresh_execution`.
+- The boot write stores one audit row with actor `system`.
+- Local and non-demo hosts keep the switch off. See [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
 
 ### Fixed
 
