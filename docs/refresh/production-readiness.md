@@ -80,12 +80,12 @@ You can also set `refresh_execution.enabled` to a value other than true.
 After the switch is off:
 
 - `claimNextRefreshJob` returns no job. The code is at `packages/web/src/server/refresh/queue.ts:224`.
-- `drainRefreshJobs` returns 0. The code is at `packages/web/src/server/refresh/runner.ts:261`.
+- `drainRefreshJobs` returns 0. The code is at `packages/web/src/server/refresh/runner.ts:268`.
 - A new trigger returns `refresh_disabled`.
 - The scan advances a due schedule and enqueues nothing.
 - A leased job that sees the switch off does not apply rows.
 - That job returns to the queue, or it fails after the attempt cap.
-- The code is at `packages/web/src/server/refresh/runner.ts:145`.
+- The code is at `packages/web/src/server/refresh/runner.ts:149`.
 - Dataset rows stay in place.
 - The last good snapshot stays in place. A failed snapshot write keeps the old pointer. The code is at `packages/web/src/server/refresh/snapshots-data.ts:29`.
 - History and audit rows stay in place.

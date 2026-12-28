@@ -1,10 +1,10 @@
 import { randomId } from "../crypto.ts";
 import { datasets, refreshHistory, refreshPolicies, refreshSchedules, schemaSnapshots } from "../db.ts";
 import { runDatasetSpec, storedSpecForRefresh } from "../services/dataset-build.ts";
-import { dataSourceAccessForWorkspace } from "../services/data-sources.ts";
+import { dataSourceAccessForDataset } from "../services/data-sources.ts";
 import { schemaForDataSource } from "../services/query.ts";
 import { writeRefreshAuditRecord } from "./audit.ts";
-import { refreshFailureDetail } from "./failure.ts";
+import { refreshFailureDetail, safeRefreshStage, sanitizeRefreshMessage } from "./failure.ts";
 import { autoRefreshOf } from "./policies.ts";
 import {
   JOB_HEARTBEAT_MS,
@@ -103,9 +103,13 @@ async function failJob(
   detail: string,
   stage: string,
 ): Promise<{ ok: false; code: string }> {
+  const safeStage = safeRefreshStage(stage);
+  const safeDetail = detail.startsWith(`${safeStage}:`)
+    ? `${safeStage}: ${sanitizeRefreshMessage(detail.slice(safeStage.length + 1))}`
+    : `${safeStage}: ${sanitizeRefreshMessage(detail)}`;
   const outcome = terminal
-    ? (await finishRefreshJob(job._id, "failed", code, new Date(), job.leaseOwner, undefined, detail, stage) ? "failed" : "lost")
-    : await retryOrFailRefreshJob(job, code, new Date(), Math.random, detail, stage);
+    ? (await finishRefreshJob(job._id, "failed", code, new Date(), job.leaseOwner, undefined, safeDetail, safeStage) ? "failed" : "lost")
+    : await retryOrFailRefreshJob(job, code, new Date(), Math.random, safeDetail, safeStage);
   if (outcome === "lost") return { ok: false, code: "refresh_timeout" };
   if (job.datasetId) {
     await writeHistory({
@@ -116,8 +120,8 @@ async function failJob(
       snapshotId: null,
       rowCount: null,
       schemaHash,
-      errorStage: stage,
-      errorDetail: detail,
+      errorStage: safeStage,
+      errorDetail: safeDetail,
     });
   }
   await writeRefreshAuditRecord({
@@ -129,7 +133,7 @@ async function failJob(
     targetId: job.datasetId ?? job._id,
     result: "error",
     code,
-    detail,
+    detail: safeDetail,
   });
   return { ok: false, code };
 }
@@ -163,7 +167,10 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
     await finishRefreshJob(job._id, "cancelled", "refresh_disabled", new Date(), job.leaseOwner);
     return { ok: false, code: "refresh_disabled" };
   }
-  const access = await dataSourceAccessForWorkspace(job.workspaceId);
+  const access = await dataSourceAccessForDataset({ workspaceId: row.workspaceId, createdBy: row.createdBy });
+  if (!access) {
+    return failJob(job, "not_found", null, true, "schema: The dataset owner cannot use this workspace.", "schema");
+  }
   const stopHeartbeat = startLeaseHeartbeat(job);
   let stage = "schema";
   try {

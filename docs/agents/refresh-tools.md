@@ -194,6 +194,7 @@ Each audit row has `id`, `actorUserId`, `credentialId`, `action`, `targetKind`, 
 A workspace read returns rows for that workspace.
 That read also returns the system boot row for `refresh_execution`.
 That system row holds no tenant data.
+A concurrent boot write keeps one row.
 A read for one dataset does not return the system boot row.
 The MCP input schema has only `datasetId`.
 

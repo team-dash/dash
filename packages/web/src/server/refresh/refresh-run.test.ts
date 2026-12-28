@@ -9,7 +9,7 @@ import { saveBuiltDataset } from "../services/dataset-build.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { getRefreshHistory, setRefreshSchedule } from "./actions.ts";
-import { sanitizeRefreshMessage } from "./failure.ts";
+import { safeRefreshStage, sanitizeRefreshMessage } from "./failure.ts";
 import { getRefreshPage } from "./page.ts";
 import { scanDueSchedules } from "./scan.ts";
 import { claimNextRefreshJob, enqueueRefreshJobInsert } from "./queue.ts";
@@ -99,6 +99,8 @@ describe("refresh run", () => {
     expect(text).not.toContain("row-secret");
     expect(text).not.toContain("a1");
     expect(text).toContain("[removed]");
+    expect(safeRefreshStage("mongodb://dash:s3cret@127.0.0.1:27017")).toBe("schema");
+    expect(safeRefreshStage("build")).toBe("build");
     expect(sanitizeRefreshMessage("Output column note must have type string and nullable false.")).toBe(
       "Output column note must have type string and nullable false.",
     );
@@ -369,6 +371,10 @@ describe("refresh run", () => {
     const history = await getRefreshHistory(authFor(admin, workspaceId), summary.id);
     const page = await getRefreshPage(authFor(admin, workspaceId));
     expect(job).toMatchObject({ status: "failed", errorCode: "refresh_failed", errorStage: "schema" });
+    expect(job?.errorStage).toBe("schema");
+    expect(job?.errorStage).not.toContain("s3cret");
+    expect(job?.errorStage).not.toContain("mongodb://");
+    expect(job?.errorStage).not.toContain("127.0.0.1");
     expect(job?.errorDetail).toMatch(/^schema: /);
     expect(job?.errorDetail).not.toContain("s3cret");
     expect(job?.errorDetail).not.toContain("mongodb://");

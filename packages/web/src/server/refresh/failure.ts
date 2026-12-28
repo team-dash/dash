@@ -30,8 +30,14 @@ export function sanitizeRefreshMessage(message: string): string {
   return cleaned.slice(0, 240);
 }
 
+/** Keep a failure stage inside the known stage names. */
+export function safeRefreshStage(stage: string | null | undefined): string {
+  if (stage === "build" || stage === "snapshot" || stage === "claim") return stage;
+  return "schema";
+}
+
 /** Build a safe stage and message for a failed refresh. */
 export function refreshFailureDetail(stage: string, error: unknown): string {
   const raw = error instanceof Error ? error.message : "The refresh failed.";
-  return `${stage}: ${sanitizeRefreshMessage(raw)}`;
+  return `${safeRefreshStage(stage)}: ${sanitizeRefreshMessage(raw)}`;
 }

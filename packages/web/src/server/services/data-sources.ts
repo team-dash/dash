@@ -22,10 +22,10 @@ import {
   type DataSourceKind,
   type DataSourceRecord,
 } from "@dash/core";
-import { assertUserExists, findUserById, getSecret } from "../auth.ts";
+import { assertUserExists, findUserById, getSecret, isActiveAccount } from "../auth.ts";
 import { decryptJson, encryptJson, randomId } from "../crypto.ts";
-import { dataSources, getDb, nowIso, workspaces, type DataSourceDoc } from "../db.ts";
-import { personalWorkspaceId } from "./workspaces.ts";
+import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
+import { getWorkspace, personalWorkspaceId } from "./workspaces.ts";
 
 /** The workspace a caller selected, and whether that caller may see a source with no owner. */
 export interface DataSourceAccess {
@@ -50,19 +50,34 @@ export function dataSourceAccess(auth: {
 }
 
 /**
- * Source access for a background job in one workspace.
- * The owner rules match a dataset query in that workspace.
- * An admin personal workspace can use a source with no owner.
- * A token still cannot. A shared workspace still cannot.
+ * Source access for a refresh of one dataset.
+ * The rules match an interactive query by the dataset owner.
+ * A token, a schedule, and a member job use those same rules.
+ * A missing owner, a pending account, or a lost workspace returns no access.
  */
-export async function dataSourceAccessForWorkspace(workspaceId: string): Promise<DataSourceAccess> {
-  const workspace = await (await workspaces()).findOne({ _id: workspaceId });
-  let includeUnowned = false;
-  if (workspace?.kind === "personal" && workspace.ownerId) {
-    const owner = await findUserById(workspace.ownerId);
-    includeUnowned = owner?.role === "admin" && workspaceId === personalWorkspaceId(owner._id);
+export async function dataSourceAccessForDataset(dataset: {
+  workspaceId: string;
+  createdBy: string;
+}): Promise<DataSourceAccess | undefined> {
+  const owner = await findUserById(dataset.createdBy);
+  if (!owner || !isActiveAccount(owner)) return undefined;
+  const user = {
+    id: owner._id,
+    email: owner.email,
+    name: owner.name,
+    role: owner.role,
+    createdAt: owner.createdAt,
+  };
+  try {
+    await getWorkspace(user, dataset.workspaceId);
+  } catch {
+    return undefined;
   }
-  return { workspaceId, includeUnowned };
+  return dataSourceAccess({
+    via: "session",
+    user,
+    workspace: { id: dataset.workspaceId },
+  });
 }
 
 function nonEmpty(value: unknown): string | null {

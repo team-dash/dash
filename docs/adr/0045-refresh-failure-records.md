@@ -31,11 +31,14 @@ The dataset still showed stored rows in the app.
 - The refresh keeps the stored dataset columns for later readers.
 - A refresh stops with `schema_drift` when a column name or type family changes.
 - The history row records the new schema hash on that drift.
-- A refresh uses the same source owner rules as a dataset query in that workspace.
+- A refresh uses the same source owner rules as a dataset query by the dataset owner.
+- The runner re-checks that owner at run time.
+- A missing owner, a pending account, or a lost workspace stops the job.
 - An admin personal workspace can use a source with no owner.
 - A shared workspace cannot use a source with no owner.
 - The sample workspace can use a source that the sample record names.
 - A token still cannot use a source with no owner.
+- A token job and a member job cannot use a source that the dataset owner cannot query.
 - A failed job stores `errorStage` and a safe message.
 - A failed history row stores the same `errorStage`.
 - The message has no host, URI, credential, or row value.
@@ -54,6 +57,7 @@ The dataset still showed stored rows in the app.
 - That read also returns the system boot row for `refresh_execution`.
 - That system row holds no tenant data.
 - A read for one dataset does not return the system boot row.
+- A concurrent boot write keeps one settings document and one audit row.
 
 ## Consequences
 
@@ -61,4 +65,4 @@ The dataset still showed stored rows in the app.
 - A failed build marks the job failed and leaves the queue.
 - A failed attempt does not move `lastRefreshAt`.
 - A workspace admin can see the demo switch change in the audit.
-- A refresh can use each source that a dataset query in that workspace can use.
+- A refresh can use each source that the dataset owner can query.

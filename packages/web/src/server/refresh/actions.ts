@@ -30,6 +30,52 @@ const NOT_FOUND: RefreshFailure = {
   message: "The id is missing or not available in this workspace.",
 };
 
+function publicAuditRow(row: {
+  _id: string;
+  workspaceId: string;
+  actorUserId: string;
+  credentialId: string | null;
+  action: string;
+  targetKind: string;
+  targetId: string;
+  result: string;
+  code: string | null;
+  detail?: string | null;
+  createdAt: string;
+}) {
+  if (
+    row._id === DEMO_REFRESH_AUDIT_ACTION &&
+    row.workspaceId === DEMO_REFRESH_AUDIT_WORKSPACE &&
+    row.actorUserId === "system" &&
+    row.action === DEMO_REFRESH_AUDIT_ACTION
+  ) {
+    return {
+      id: DEMO_REFRESH_AUDIT_ACTION,
+      actorUserId: "system",
+      credentialId: null,
+      action: DEMO_REFRESH_AUDIT_ACTION,
+      targetKind: "settings",
+      targetId: "refresh_execution",
+      result: "ok",
+      code: null,
+      detail: null,
+      createdAt: row.createdAt,
+    };
+  }
+  return {
+    id: row._id,
+    actorUserId: row.actorUserId,
+    credentialId: row.credentialId,
+    action: row.action,
+    targetKind: row.targetKind,
+    targetId: row.targetId,
+    result: row.result,
+    code: row.code,
+    detail: row.detail ?? null,
+    createdAt: row.createdAt,
+  };
+}
+
 async function gated<T>(
   auth: WorkspaceAuthContext,
   tool: string,
@@ -155,9 +201,11 @@ export async function getRefreshAudit(
           $or: [
             { workspaceId: auth.workspace.id },
             {
+              _id: DEMO_REFRESH_AUDIT_ACTION,
               workspaceId: DEMO_REFRESH_AUDIT_WORKSPACE,
               actorUserId: "system",
               action: DEMO_REFRESH_AUDIT_ACTION,
+              targetKind: "settings",
               targetId: "refresh_execution",
             },
           ],
@@ -178,18 +226,7 @@ export async function getRefreshAudit(
       page,
       pageSize,
       total,
-      audit: rows.map((row) => ({
-        id: row._id,
-        actorUserId: row.actorUserId,
-        credentialId: row.credentialId,
-        action: row.action,
-        targetKind: row.targetKind,
-        targetId: row.targetId,
-        result: row.result,
-        code: row.code,
-        detail: row.detail ?? null,
-        createdAt: row.createdAt,
-      })),
+      audit: rows.map((row) => publicAuditRow(row)),
     };
   });
 }
