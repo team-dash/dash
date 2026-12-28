@@ -152,6 +152,14 @@ test("the privacy policy shows each missing legal fact and the storage mechanism
   expect(html).toContain("Better Auth");
   expect(html).toContain("AUTH_PASSWORDLESS");
   expect(html).toContain("5 minutes");
+  expect(html).toContain("agent_credentials");
+  expect(html).toContain("refresh_schedules");
+  expect(html).toContain("refresh_jobs_v2");
+  expect(html).toContain("schema_snapshots");
+  expect(html).toContain("data_analyst");
+  expect(html).toContain("data_management");
+  expect(html).toContain("90 days");
+  expect(html).toContain("at most 3 versions");
   expect(html).not.toContain("Google Analytics");
 });
 

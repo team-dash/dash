@@ -4,6 +4,10 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Changed
+
+- The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.
+
 ### Fixed
 
 - Refresh list, schema hash, and dependency map reads now use the caller workspace visibility rules.
