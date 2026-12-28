@@ -22,6 +22,14 @@ This spike did not open a live TCP connection.
 This spike did not deploy a test container.
 The findings below come from the repository and from official documents.
 
+## Later decision
+
+On December 27, 2026, Cooper decided that Dash Cloud uses Cloudflare only.
+The Cloud Run and Cloud NAT parts of this ADR are superseded.
+See [ADR 0043](0043-cloud-instance-provisioning.md).
+Customers cannot get a fixed outbound IP for allowlists unless a later check confirms a Cloudflare option.
+Examples of such an option are Workers VPC and dedicated egress.
+
 [ADR 0006](0006-dev-workers-container.md) says that outbound network stays on so that warehouses can accept queries.
 The current `DashContainer` class does not set `enableInternet`.
 The migration guide says that the `Container` class allows internet access by default.

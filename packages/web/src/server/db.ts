@@ -404,6 +404,7 @@ async function ensureIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: "pending" },
       },
     ),
+    db.collection("owner_invites").createIndex({ tokenHash: 1 }, { unique: true, name: "owner_invites_hash" }),
   ]);
 }
 
