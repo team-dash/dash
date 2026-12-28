@@ -25,7 +25,7 @@ export async function enableDemoRefreshExecution(): Promise<boolean> {
   await (await refreshAudit()).updateOne(
     { _id: DEMO_REFRESH_AUDIT_ACTION },
     {
-      $setOnInsert: {
+      $set: {
         workspaceId: DEMO_REFRESH_AUDIT_WORKSPACE,
         actorUserId: "system",
         credentialId: null,
@@ -34,11 +34,18 @@ export async function enableDemoRefreshExecution(): Promise<boolean> {
         targetId: "refresh_execution",
         result: "ok",
         code: null,
+        detail: null,
+      },
+      $setOnInsert: {
         createdAt: nowIso(),
       },
     },
     { upsert: true },
   );
+  const audit = await (await refreshAudit()).findOne({ _id: DEMO_REFRESH_AUDIT_ACTION });
+  if (!audit || audit.actorUserId !== "system" || audit.action !== DEMO_REFRESH_AUDIT_ACTION) {
+    throw new Error("The demo refresh audit row is missing.");
+  }
   return true;
 }
 

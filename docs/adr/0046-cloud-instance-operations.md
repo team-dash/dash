@@ -1,4 +1,4 @@
-# ADR 0045: Cloud instance operations
+# ADR 0046: Cloud instance operations
 
 ## Status
 

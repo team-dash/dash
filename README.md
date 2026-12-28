@@ -580,7 +580,8 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0042](docs/adr/0042-cloud-cold-start-and-cost.md) — cold start and cost estimates
 - [ADR 0043](docs/adr/0043-cloud-instance-provisioning.md) — Cloud instance registry and provision
 - [ADR 0044](docs/adr/0044-demo-refresh-execution.md) — demo refresh execution
-- [ADR 0045](docs/adr/0045-cloud-instance-operations.md) — Cloud instance operations
+- [ADR 0045](docs/adr/0045-refresh-failure-records.md) — refresh failure records
+- [ADR 0046](docs/adr/0046-cloud-instance-operations.md) — Cloud instance operations
 - [Cloud instance tools](docs/agents/cloud-instance-tools.md) — MCP tools for Cloud instances
 - [Cloud Phase 2](docs/cloud/phase-2.md) — Phase 2 scope and production needs
 - [Cloud validation summary](docs/cloud/validation-summary.md) — plan assumptions and evidence

@@ -158,8 +158,8 @@ Return policy, schedule, and the current job for one dataset.
 
 Registered success schema: `{ok:true}`.
 The service also returns `policy`, `schedule`, and `job`.
-A schedule object has `timezone`, `cron`, `enabled`, `nextRunAt`, and `lastRunAt`.
-A job object has `id`, `status`, `trigger`, and `kind`.
+A schedule object has `timezone`, `cron`, `enabled`, `nextRunAt`, `lastRunAt`, and `lastRefreshAt`.
+A job object has `id`, `status`, `trigger`, `kind`, `errorCode`, and `errorDetail`.
 
 REST: `GET /api/refresh/status?datasetId=`
 
@@ -173,7 +173,10 @@ One read returns at most 100 rows.
 | `datasetId` | string | no |
 
 Registered success schema: `{ok:true, history}`.
-Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, and `createdAt`.
+Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, `errorDetail`, and `createdAt`.
+A failed row has `rowCount` null and `snapshotId` null.
+`errorDetail` is a stage and a safe message.
+The message has no host, URI, credential, or row value.
 
 REST: `GET /api/refresh/history`
 
@@ -186,7 +189,8 @@ Return append-only audit rows.
 | `datasetId` | string | no |
 
 Registered success fields: `ok`, `audit`, `page`, `pageSize`, `total`.
-Each audit row has `id`, `actorUserId`, `credentialId`, `action`, `targetKind`, `targetId`, `result`, `code`, and `createdAt`.
+Each audit row has `id`, `actorUserId`, `credentialId`, `action`, `targetKind`, `targetId`, `result`, `code`, `detail`, and `createdAt`.
+A workspace read returns only rows for that workspace.
 The MCP input schema has only `datasetId`.
 
 REST: `GET /api/refresh/audit`

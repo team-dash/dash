@@ -4,7 +4,7 @@ This note records what Phase 2 ships and what production still needs.
 The Cloud instance switch stays off unless `DASH_CLOUD_INSTANCES` is `true`.
 The Wrangler files do not set that switch.
 
-See [ADR 0045](../adr/0045-cloud-instance-operations.md).
+See [ADR 0046](../adr/0046-cloud-instance-operations.md).
 
 ## What this change ships
 

@@ -37,9 +37,12 @@ export function refreshIdempotencyKey(parts: {
   );
 }
 
-/** Delay after a failed attempt. Attempt 1 waits about 1 second, then the delay doubles. */
+/** The job runner polls every 15 seconds. The first retry waits longer than that poll. */
+export const JOB_BACKOFF_BASE_MS = 30_000;
+
+/** Delay after a failed attempt. Attempt 1 waits about 30 seconds, then the delay doubles. */
 export function retryDelayMs(attempt: number, random: () => number = Math.random): number {
-  const exp = Math.min(JOB_BACKOFF_CAP_MS, 1000 * 2 ** Math.max(0, attempt - 1));
+  const exp = Math.min(JOB_BACKOFF_CAP_MS, JOB_BACKOFF_BASE_MS * 2 ** Math.max(0, attempt - 1));
   const jitter = Math.floor(random() * Math.max(1, Math.floor(exp * 0.25)));
   return Math.min(JOB_BACKOFF_CAP_MS, exp + jitter);
 }
@@ -144,6 +147,7 @@ export async function enqueueRefreshJobInsert(input: {
     updatedAt: createdAt,
     finishedAt: null,
     errorCode: null,
+    errorDetail: null,
   };
   try {
     await collection.insertOne(job);
@@ -302,7 +306,9 @@ export async function finishRefreshJob(
   now = new Date(),
   owner?: string | null,
   requireStatus?: "queued" | "leased",
+  errorDetail: string | null = null,
 ): Promise<boolean> {
+  if (!owner && !requireStatus) return false;
   const filter: Record<string, unknown> = { _id: jobId };
   if (owner) {
     filter.status = "leased";
@@ -316,6 +322,7 @@ export async function finishRefreshJob(
       leaseOwner: null,
       leaseUntil: null,
       errorCode,
+      errorDetail,
       updatedAt: now.toISOString(),
       finishedAt: now.toISOString(),
     },
@@ -329,17 +336,15 @@ export async function retryOrFailRefreshJob(
   errorCode: string,
   now = new Date(),
   random: () => number = Math.random,
+  errorDetail: string | null = null,
 ): Promise<"queued" | "failed" | "lost"> {
+  if (!job.leaseOwner) return "lost";
   if (job.attempt >= JOB_MAX_ATTEMPTS) {
-    const finished = await finishRefreshJob(job._id, "failed", errorCode, now, job.leaseOwner);
+    const finished = await finishRefreshJob(job._id, "failed", errorCode, now, job.leaseOwner, undefined, errorDetail);
     return finished ? "failed" : "lost";
   }
   const nextAttemptAt = new Date(now.getTime() + retryDelayMs(job.attempt, random)).toISOString();
-  const filter: Record<string, unknown> = { _id: job._id };
-  if (job.leaseOwner) {
-    filter.status = "leased";
-    filter.leaseOwner = job.leaseOwner;
-  }
+  const filter: Record<string, unknown> = { _id: job._id, status: "leased", leaseOwner: job.leaseOwner };
   const updated = await (await refreshJobsV2()).updateOne(filter, {
     $set: {
       status: "queued",
@@ -347,6 +352,7 @@ export async function retryOrFailRefreshJob(
       leaseUntil: null,
       nextAttemptAt,
       errorCode,
+      errorDetail,
       updatedAt: now.toISOString(),
     },
   });

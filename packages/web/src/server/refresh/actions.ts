@@ -94,10 +94,18 @@ export async function getRefreshStatus(auth: WorkspaceAuthContext, datasetId: st
             enabled: schedule.enabled,
             nextRunAt: schedule.nextRunAt,
             lastRunAt: schedule.lastRunAt,
+            lastRefreshAt: schedule.lastRefreshAt ?? null,
           }
         : null,
       job: job
-        ? { id: job._id, status: job.status, trigger: job.trigger, kind: job.kind }
+        ? {
+            id: job._id,
+            status: job.status,
+            trigger: job.trigger,
+            kind: job.kind,
+            errorCode: job.errorCode ?? null,
+            errorDetail: job.errorDetail ?? null,
+          }
         : null,
     };
   });
@@ -121,6 +129,7 @@ export async function getRefreshHistory(auth: WorkspaceAuthContext, datasetId?: 
         status: row.status,
         snapshotId: row.snapshotId,
         rowCount: row.rowCount,
+        errorDetail: row.errorDetail ?? null,
         createdAt: row.createdAt,
       })),
     };
@@ -164,6 +173,7 @@ export async function getRefreshAudit(
         targetId: row.targetId,
         result: row.result,
         code: row.code,
+        detail: row.detail ?? null,
         createdAt: row.createdAt,
       })),
     };
@@ -264,6 +274,7 @@ export async function setRefreshSchedule(
           workspaceId: auth.workspace.id,
           datasetId,
           lastRunAt: null,
+          lastRefreshAt: null,
           createdBy: auth.user.id,
           createdAt: now,
         },

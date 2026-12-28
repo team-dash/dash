@@ -32,6 +32,7 @@ This project adds no paid scheduler.
 - A cron with no next run in 8 years is `schedule_invalid`.
 - `groupId` is a label only. Group execution is left to a later phase.
 - The scan sets `lastRunAt` when it consumes a due slot.
+- A successful refresh sets `lastRefreshAt`. See ADR 0045.
 - A DST gap moves to the next valid minute.
 - A repeated DST hour runs once.
 - Missed due times coalesce into one due event.
