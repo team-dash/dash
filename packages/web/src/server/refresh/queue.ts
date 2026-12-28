@@ -308,6 +308,7 @@ export async function finishRefreshJob(
   requireStatus?: "queued" | "leased",
   errorDetail: string | null = null,
 ): Promise<boolean> {
+  if (!owner && !requireStatus) return false;
   const filter: Record<string, unknown> = { _id: jobId };
   if (owner) {
     filter.status = "leased";
@@ -337,16 +338,13 @@ export async function retryOrFailRefreshJob(
   random: () => number = Math.random,
   errorDetail: string | null = null,
 ): Promise<"queued" | "failed" | "lost"> {
+  if (!job.leaseOwner) return "lost";
   if (job.attempt >= JOB_MAX_ATTEMPTS) {
     const finished = await finishRefreshJob(job._id, "failed", errorCode, now, job.leaseOwner, undefined, errorDetail);
     return finished ? "failed" : "lost";
   }
   const nextAttemptAt = new Date(now.getTime() + retryDelayMs(job.attempt, random)).toISOString();
-  const filter: Record<string, unknown> = { _id: job._id };
-  if (job.leaseOwner) {
-    filter.status = "leased";
-    filter.leaseOwner = job.leaseOwner;
-  }
+  const filter: Record<string, unknown> = { _id: job._id, status: "leased", leaseOwner: job.leaseOwner };
   const updated = await (await refreshJobsV2()).updateOne(filter, {
     $set: {
       status: "queued",

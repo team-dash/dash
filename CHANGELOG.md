@@ -27,11 +27,12 @@ All notable changes to Dash are documented here.
 ### Fixed
 
 - A multi-source refresh succeeds when the stored output schema and the live source sample disagree on a nullable flag.
-- A failed refresh stores a safe stage and message on the job, the history row, and the audit row.
+- A refresh keeps the stored dataset columns. A name or type family change stops with `schema_drift`.
+- A failed refresh stores a safe stage and message on the job, the history row, and the audit row. The message has no host, URI, credential, or row value.
 - A failed refresh job ends in `failed`. A timeout retry waits at least 30 seconds.
 - `lastRefreshAt` moves only after a successful refresh. `lastRunAt` still records the schedule attempt.
 - A failed history row has `rowCount` null and `snapshotId` null. A successful row stores both values.
-- The workspace audit read includes the demo boot row with actor `system`.
+- The boot write stores one audit row with actor `system`. A workspace audit read stays in that workspace.
 - Refresh list, schema hash, and dependency map reads now use the caller workspace visibility rules.
 - Security: `mysql2` is 3.27.0 in place of 3.24.6. Release 3.25.0 fixes CVE-2026-139877. The flaw is SQL injection when the server uses `NO_BACKSLASH_ESCAPES`. `@dash/export`, `@dash/adapter-mysql`, `@dash/web`, `@dash/merge`, and `@dash/seed` now depend on the new release. npm published 3.27.0 on 2026-12-15, and the 7-day cooldown applies. This change adds no exclude.
 - `add_chart_widget` and the dashboard REST writes refuse a data source from another workspace. The result is the same as a missing source.

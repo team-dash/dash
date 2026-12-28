@@ -660,7 +660,7 @@ export interface RefreshJobDoc {
   updatedAt: string;
   finishedAt: string | null;
   errorCode?: string | null;
-  /** Safe stage and message. The text has no credential and no connection string. */
+  /** Safe stage and message. The text has no host, URI, credential, or row value. */
   errorDetail?: string | null;
 }
 

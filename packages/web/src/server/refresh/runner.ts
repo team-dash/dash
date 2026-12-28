@@ -34,26 +34,13 @@ async function latestSourceHash(workspaceId: string, sourceId: string): Promise<
   return row?.schemaHash ?? null;
 }
 
-/** True when two schemas name the same columns and type families. */
-function sameDatasetShape(left: readonly MergeOutputColumn[], right: readonly MergeOutputColumn[]): boolean {
-  if (left.length !== right.length) return false;
-  const order = (columns: readonly MergeOutputColumn[]) =>
-    [...columns].sort((a, b) => a.name.localeCompare(b.name));
-  const first = order(left);
-  const second = order(right);
-  return first.every((column, index) => {
-    const other = second[index]!;
-    return column.name === other.name && columnTypeFamily(column.type) === columnTypeFamily(other.type);
+/** Return true when the rebuilt columns differ from the stored dataset contract. */
+function datasetContractChanged(stored: readonly MergeOutputColumn[], built: readonly MergeOutputColumn[]): boolean {
+  if (stored.length !== built.length) return true;
+  return stored.some((column, index) => {
+    const other = built[index];
+    return !other || column.name !== other.name || columnTypeFamily(column.type) !== columnTypeFamily(other.type);
   });
-}
-
-async function latestDatasetHash(workspaceId: string, datasetId: string): Promise<string | null> {
-  const row = await (await schemaSnapshots())
-    .find({ workspaceId, subjectKind: "dataset", datasetId })
-    .sort({ createdAt: -1 })
-    .limit(1)
-    .next();
-  return row?.schemaHash ?? null;
 }
 
 async function writeHistory(input: {
@@ -197,12 +184,8 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
       return failJob(job, "refresh_partial", null, true, "build: The refresh reached the row cap.");
     }
     const outputHash = hashDatasetSchema(built.schema);
-    const storedDatasetHash = await latestDatasetHash(job.workspaceId, job.datasetId);
-    const schemaChanged = storedDatasetHash
-      ? storedDatasetHash !== outputHash
-      : hashDatasetSchema(row.schema) !== outputHash && !sameDatasetShape(row.schema, built.schema);
-    if (schemaChanged) {
-      return failJob(job, "schema_drift", outputHash, true, "schema: The dataset schema hash changed.");
+    if (datasetContractChanged(row.schema, built.schema)) {
+      return failJob(job, "schema_drift", outputHash, true, "schema: The dataset schema changed.");
     }
     if (!(await credentialAllowsClaim(job.credentialId))) {
       return failJob(job, "credential_revoked", null, true, "claim: The credential is revoked.");
@@ -216,13 +199,13 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
       workspaceId: job.workspaceId,
       datasetId: job.datasetId,
       rows: built.rows,
-      schema: built.schema,
+      schema: row.schema,
       truncated: built.truncated,
     });
-    await recordDatasetSchema(job.workspaceId, job.datasetId, built.schema);
+    await recordDatasetSchema(job.workspaceId, job.datasetId, row.schema);
     await (await refreshPolicies()).updateOne(
       { workspaceId: job.workspaceId, datasetId: job.datasetId },
-      { $set: { currentSnapshotId: written.snapshotId, schemaHash: outputHash, updatedAt: new Date().toISOString() } },
+      { $set: { currentSnapshotId: written.snapshotId, schemaHash: hashDatasetSchema(row.schema), updatedAt: new Date().toISOString() } },
     );
     const finishedAt = new Date();
     const finished = await finishRefreshJob(job._id, "succeeded", null, finishedAt, job.leaseOwner);
@@ -238,7 +221,7 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
       status: "succeeded",
       snapshotId: written.snapshotId,
       rowCount: built.rows.length,
-      schemaHash: outputHash,
+      schemaHash: hashDatasetSchema(row.schema),
     });
     await writeRefreshAuditRecord({
       workspaceId: job.workspaceId,

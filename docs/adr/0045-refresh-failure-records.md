@@ -22,10 +22,12 @@ The workspace audit read filtered that row out.
 
 ## Decision
 
-- A refresh derives the output schema from the live sources.
-- The refresh uses the live source schema for the output columns.
+- A refresh derives the output schema from the live sources for validation.
+- The refresh keeps the stored dataset columns for later readers.
+- A refresh stops with `schema_drift` when a column name or type family changes.
+- The history row records the new schema hash on that drift.
 - A failed job stores a stage and a safe message.
-- The message has no credential and no connection string.
+- The message has no host, URI, credential, or row value.
 - The same text goes on the job, the history row, and the audit row.
 - A build failure marks the job `failed` on that attempt.
 - A timeout can retry. The first retry waits at least 30 seconds. The attempt cap stays 8.
@@ -35,7 +37,8 @@ The workspace audit read filtered that row out.
 - One history row records one attempt.
 - A failed history row has `rowCount` null and `snapshotId` null.
 - A successful history row stores the new `rowCount` and `snapshotId`.
-- The workspace audit read includes the demo boot row with actor `system`.
+- The boot write stores one audit row in workspace `system`.
+- A workspace audit read returns only rows for that workspace.
 
 ## Consequences
 

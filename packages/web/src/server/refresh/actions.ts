@@ -146,14 +146,8 @@ export async function getRefreshAudit(
       const dataset = await getDataset(datasetViewer(auth), datasetId);
       if (!dataset || dataset.workspaceId !== auth.workspace.id) return NOT_FOUND;
     }
-    const filter: Record<string, unknown> = datasetId
-      ? { workspaceId: auth.workspace.id, targetId: datasetId }
-      : {
-          $or: [
-            { workspaceId: auth.workspace.id },
-            { workspaceId: "system", action: "enable_demo_refresh_execution" },
-          ],
-        };
+    const filter: Record<string, string> = { workspaceId: auth.workspace.id };
+    if (datasetId) filter.targetId = datasetId;
     const paginate = input.page !== undefined || input.pageSize !== undefined;
     const pageSize = paginate ? Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 20))) : 100;
     const page = paginate ? Math.max(1, Math.floor(input.page ?? 1)) : 1;

@@ -88,11 +88,20 @@ describe("refresh run", () => {
     await destroyAppDatabase();
   });
 
-  it("removes a connection string from a failure message", () => {
-    const text = sanitizeRefreshMessage("connect failed mongodb://dash:s3cret@127.0.0.1:27029/fernway password=s3cret");
+  it("removes hosts, URIs, credentials, and row values from a failure message", () => {
+    const text = sanitizeRefreshMessage(
+      'connect failed mongodb://dash:s3cret@127.0.0.1:27029/fernway password=s3cret host=db.internal value "row-secret" dup key: { account_id: "a1" }',
+    );
     expect(text).not.toContain("s3cret");
     expect(text).not.toContain("mongodb://");
+    expect(text).not.toContain("127.0.0.1");
+    expect(text).not.toContain("db.internal");
+    expect(text).not.toContain("row-secret");
+    expect(text).not.toContain("a1");
     expect(text).toContain("[removed]");
+    expect(sanitizeRefreshMessage("Output column note must have type string and nullable false.")).toBe(
+      "Output column note must have type string and nullable false.",
+    );
   });
 
   it("refreshes a Postgres and Mongo dataset when the Mongo sample misses a null", { timeout: 30_000 }, async () => {
@@ -174,6 +183,21 @@ describe("refresh run", () => {
     const job = await (await refreshJobsV2()).findOne({ _id: claimed!._id });
     const history = await (await refreshHistory()).find({ datasetId: built.id }).toArray();
     const refreshed = await (await datasets()).findOne({ _id: built.id });
+    await setRefreshSchedule(authFor(admin, workspaceId), {
+      datasetId: built.id,
+      kind: "every_n_minutes",
+      intervalMinutes: 15,
+    });
+    await enqueueRefreshJobInsert({
+      workspaceId,
+      datasetId: built.id,
+      kind: "refresh_dataset",
+      trigger: "manual",
+      slot: "multi-2",
+    });
+    const claimedAgain = await claimNextRefreshJob("owner", workspaceId);
+    const second = await runClaimedRefreshJob(claimedAgain!);
+    const schedule = await (await refreshSchedules()).findOne({ workspaceId, datasetId: built.id });
     await mongo.db(mongoName).dropDatabase();
     await mongo.close();
     await dropPostgres(pgName);
@@ -183,6 +207,96 @@ describe("refresh run", () => {
     expect(history[0]).toMatchObject({ status: "succeeded", rowCount: 60 });
     expect(history[0]?.snapshotId).toBe(refreshed?.currentSnapshotId);
     expect(refreshed?.rowCount).toBe(60);
+    expect(refreshed?.schema).toEqual(stored?.schema);
+    expect(second).toEqual({ ok: true });
+    expect(schedule?.lastRunAt).toBeNull();
+    expect(schedule?.lastRefreshAt).toBeTruthy();
+  });
+
+  it("stops a refresh when the rebuilt columns differ from the stored dataset schema", { timeout: 30_000 }, async () => {
+    const admin = await createUser({
+      email: "drift-columns@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const pgName = `dash_pg_${admin.id.slice(0, 8)}`;
+    const mongoName = `dash_mg_${admin.id.slice(0, 8)}`;
+    const pgAdmin = new pg.Client({ ...postgresEndpoint(), database: "postgres" });
+    await pgAdmin.connect();
+    await pgAdmin.query(`DROP DATABASE IF EXISTS ${pgName}`);
+    await pgAdmin.query(`CREATE DATABASE ${pgName}`);
+    await pgAdmin.end();
+    const pgDb = new pg.Client({ ...postgresEndpoint(), database: pgName });
+    await pgDb.connect();
+    await pgDb.query("CREATE TABLE mart_revenue (account_id text primary key, revenue integer not null)");
+    await pgDb.query("INSERT INTO mart_revenue VALUES ('a1', 10)");
+    await pgDb.end();
+    const mongo = new MongoClient(mongoUri(mongoName));
+    await mongo.connect();
+    await mongo.db(mongoName).collection("tickets").insertOne({ account_id: "a1", note: "seen" });
+    const left = await createDataSource({
+      name: "Postgres Demo Corp",
+      description: "",
+      config: { kind: "postgres", ...postgresEndpoint(), database: pgName },
+      createdBy: admin.id,
+      workspaceId,
+    });
+    const right = await createDataSource({
+      name: "Mongo Demo Corp",
+      description: "",
+      config: { kind: "mongodb", ...mongoEndpoint(), database: mongoName },
+      createdBy: admin.id,
+      workspaceId,
+    });
+    const built = await saveBuiltDataset({
+      viewer: { userId: admin.id, workspaceId, canEdit: true, canManage: true },
+      access: { workspaceId, includeUnowned: false },
+      origin: "https://dash.example.com",
+      name: "Revenue drift",
+      spec: {
+        sourceA: { dataSourceId: left.id, resource: "mart_revenue" },
+        sourceB: { dataSourceId: right.id, resource: "tickets" },
+        joinType: "inner",
+        keys: [{ left: "account_id", right: "account_id" }],
+        columns: [
+          { output: "account_id", source: "a", column: "account_id" },
+          { output: "revenue", source: "a", column: "revenue" },
+        ],
+        keyCoercion: "strict",
+      },
+    });
+    const before = await (await datasets()).findOne({ _id: built.id });
+    await (await datasets()).updateOne(
+      { _id: built.id },
+      { $set: { schema: [{ name: "account_id", type: "string", nullable: false }] } },
+    );
+    await enableSwitch();
+    await enqueueRefreshJobInsert({
+      workspaceId,
+      datasetId: built.id,
+      kind: "refresh_dataset",
+      trigger: "manual",
+      slot: "drift-columns-1",
+    });
+    const claimed = await claimNextRefreshJob("owner", workspaceId);
+    const result = await runClaimedRefreshJob(claimed!);
+    const job = await (await refreshJobsV2()).findOne({ _id: claimed!._id });
+    const history = await (await refreshHistory()).find({ datasetId: built.id }).toArray();
+    const after = await (await datasets()).findOne({ _id: built.id });
+    await mongo.db(mongoName).dropDatabase();
+    await mongo.close();
+    await dropPostgres(pgName);
+    expect(result).toMatchObject({ ok: false, code: "schema_drift" });
+    expect(job?.status).toBe("failed");
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ status: "failed", rowCount: null, snapshotId: null });
+    expect(history[0]?.schemaHash).toBeTruthy();
+    expect(history[0]?.errorDetail).toBe("schema: The dataset schema changed.");
+    expect(after?.schema).toEqual([{ name: "account_id", type: "string", nullable: false }]);
+    expect(after?.currentSnapshotId).toBe(before?.currentSnapshotId);
+    expect(after?.rowCount).toBe(before?.rowCount);
   });
 
   it("marks a failed job failed and keeps lastRefreshAt on the last success", { timeout: 20_000 }, async () => {
@@ -257,6 +371,7 @@ describe("refresh run", () => {
     expect(job?.errorDetail).toMatch(/^schema: /);
     expect(job?.errorDetail).not.toContain("s3cret");
     expect(job?.errorDetail).not.toContain("mongodb://");
+    expect(job?.errorDetail).not.toContain("127.0.0.1");
     expect(await claimNextRefreshJob("owner", workspaceId, new Date(Date.now() + 15_000))).toBeNull();
     expect(schedule?.lastRunAt).toBe("2026-12-24T12:00:00.000Z");
     expect(schedule?.lastRefreshAt).toBe("2026-01-01T00:00:00.000Z");

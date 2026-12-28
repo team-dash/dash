@@ -1,9 +1,31 @@
-const SECRET_TEXT =
-  /(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqp):\/\/\S+|(?:password|passwd|pwd|secret|token)\s*[=:]\s*\S+|\/\/[^/\s:]+:[^/\s@]+@/gi;
+const URI = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const USERINFO = /\b[^\s:/@]+:[^\s/@]+@/g;
+const SECRET_ASSIGN =
+  /\b(?:password|passwd|pwd|secret|token|api[_-]?key|user|username|host|hostname|server)\s*[=:]\s*\S+/gi;
+const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g;
+const IPV6 =
+  /\b(?:[0-9a-f]{1,4}:){1,7}:[0-9a-f:]{0,}|[0-9a-f]{0,4}::[0-9a-f:]{0,}|(?=[0-9a-f:]*[a-f])(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi;
+const HOSTNAME = /\b(?:localhost|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})(?::\d{1,5})?\b/gi;
+const HOSTPORT = /\blocalhost:\d{1,5}\b/gi;
+const QUOTED = /(["'])(?:\\.|(?!\1).)*\1/g;
+const BRACED = /\{[^{}]{0,200}\}/g;
+const ROW_CLAUSE = /\b(?:failing row contains|duplicate key|dup key|key)\b[^.]{0,120}/gi;
 
-/** Remove credentials and connection strings from a refresh error. */
+/** Remove hosts, URIs, credentials, and row values from a refresh error. */
 export function sanitizeRefreshMessage(message: string): string {
-  const cleaned = message.replace(SECRET_TEXT, "[removed]").replace(/\s+/g, " ").trim();
+  const cleaned = message
+    .replace(URI, "[removed]")
+    .replace(USERINFO, "[removed]")
+    .replace(SECRET_ASSIGN, "[removed]")
+    .replace(IPV4, "[removed]")
+    .replace(IPV6, "[removed]")
+    .replace(HOSTNAME, "[removed]")
+    .replace(HOSTPORT, "[removed]")
+    .replace(QUOTED, "[removed]")
+    .replace(BRACED, "[removed]")
+    .replace(ROW_CLAUSE, "[removed]")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!cleaned) return "The refresh failed.";
   return cleaned.slice(0, 240);
 }
