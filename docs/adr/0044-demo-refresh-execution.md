@@ -29,8 +29,11 @@ This change adds no new wake caller.
 - `wrangler.site.jsonc` does not set `DASH_REFRESH_EXECUTION`.
 - At container boot, Dash writes the database control only when `DEMO_ENVIRONMENT` is true and `DASH_REFRESH_EXECUTION` is `1` or `true`.
 - Nitro does not await plugins. The first refresh check waits for the boot write.
+- The first refresh check writes the boot row when the demo gates hold.
 - The boot write upserts `settings` document `_id: "refresh_execution"` with `enabled` true.
 - The boot write stores one audit row. The actor is `system`. A second boot writes no second row.
+- A concurrent boot write keeps one settings document and one audit row.
+- A workspace audit read includes that system row. The row holds no tenant data.
 - The boot write does not run when `DEMO_ENVIRONMENT` is false.
 - The boot write does not read or write `refresh_control`.
 - The boot write does not change leftover stored data.

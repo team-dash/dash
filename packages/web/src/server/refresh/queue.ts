@@ -147,6 +147,7 @@ export async function enqueueRefreshJobInsert(input: {
     updatedAt: createdAt,
     finishedAt: null,
     errorCode: null,
+    errorStage: null,
     errorDetail: null,
   };
   try {
@@ -307,6 +308,7 @@ export async function finishRefreshJob(
   owner?: string | null,
   requireStatus?: "queued" | "leased",
   errorDetail: string | null = null,
+  errorStage: string | null = null,
 ): Promise<boolean> {
   if (!owner && !requireStatus) return false;
   const filter: Record<string, unknown> = { _id: jobId };
@@ -322,6 +324,7 @@ export async function finishRefreshJob(
       leaseOwner: null,
       leaseUntil: null,
       errorCode,
+      errorStage,
       errorDetail,
       updatedAt: now.toISOString(),
       finishedAt: now.toISOString(),
@@ -337,10 +340,20 @@ export async function retryOrFailRefreshJob(
   now = new Date(),
   random: () => number = Math.random,
   errorDetail: string | null = null,
+  errorStage: string | null = null,
 ): Promise<"queued" | "failed" | "lost"> {
   if (!job.leaseOwner) return "lost";
   if (job.attempt >= JOB_MAX_ATTEMPTS) {
-    const finished = await finishRefreshJob(job._id, "failed", errorCode, now, job.leaseOwner, undefined, errorDetail);
+    const finished = await finishRefreshJob(
+      job._id,
+      "failed",
+      errorCode,
+      now,
+      job.leaseOwner,
+      undefined,
+      errorDetail,
+      errorStage,
+    );
     return finished ? "failed" : "lost";
   }
   const nextAttemptAt = new Date(now.getTime() + retryDelayMs(job.attempt, random)).toISOString();
@@ -352,6 +365,7 @@ export async function retryOrFailRefreshJob(
       leaseUntil: null,
       nextAttemptAt,
       errorCode,
+      errorStage,
       errorDetail,
       updatedAt: now.toISOString(),
     },

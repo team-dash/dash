@@ -195,6 +195,7 @@ export async function saveBuiltDataset(input: {
     workspaceId: input.viewer.workspaceId,
     createdBy: input.viewer.userId,
     origin: input.origin,
+    access: input.access,
     quality: result.quality,
     payload: {
       name,

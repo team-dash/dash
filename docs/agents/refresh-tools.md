@@ -159,7 +159,7 @@ Return policy, schedule, and the current job for one dataset.
 Registered success schema: `{ok:true}`.
 The service also returns `policy`, `schedule`, and `job`.
 A schedule object has `timezone`, `cron`, `enabled`, `nextRunAt`, `lastRunAt`, and `lastRefreshAt`.
-A job object has `id`, `status`, `trigger`, `kind`, `errorCode`, and `errorDetail`.
+A job object has `id`, `status`, `trigger`, `kind`, `errorCode`, `errorStage`, and `errorDetail`.
 
 REST: `GET /api/refresh/status?datasetId=`
 
@@ -173,8 +173,9 @@ One read returns at most 100 rows.
 | `datasetId` | string | no |
 
 Registered success schema: `{ok:true, history}`.
-Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, `errorDetail`, and `createdAt`.
+Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, `errorStage`, `errorDetail`, and `createdAt`.
 A failed row has `rowCount` null and `snapshotId` null.
+`errorStage` is the failure stage.
 `errorDetail` is a stage and a safe message.
 The message has no host, URI, credential, or row value.
 
@@ -190,7 +191,11 @@ Return append-only audit rows.
 
 Registered success fields: `ok`, `audit`, `page`, `pageSize`, `total`.
 Each audit row has `id`, `actorUserId`, `credentialId`, `action`, `targetKind`, `targetId`, `result`, `code`, `detail`, and `createdAt`.
-A workspace read returns only rows for that workspace.
+A workspace read returns rows for that workspace.
+That read also returns the system boot row for `refresh_execution`.
+That system row holds no tenant data.
+A concurrent boot write keeps one row.
+A read for one dataset does not return the system boot row.
 The MCP input schema has only `datasetId`.
 
 REST: `GET /api/refresh/audit`

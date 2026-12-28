@@ -262,6 +262,7 @@ describe("refresh definition of done", () => {
     if (history.ok) {
       const failed = history.history.find((row) => row.datasetId === datasetId && row.status === "failed");
       expect(failed).toMatchObject({ status: "failed", rowCount: null, snapshotId: null });
+      expect(failed?.errorStage).toMatch(/^(schema|build|snapshot)$/);
       expect(failed?.errorDetail).toMatch(/^(schema|build|snapshot): /);
     }
   });

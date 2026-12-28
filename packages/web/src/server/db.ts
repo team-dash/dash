@@ -660,6 +660,8 @@ export interface RefreshJobDoc {
   updatedAt: string;
   finishedAt: string | null;
   errorCode?: string | null;
+  /** Failure stage. An older document has no value. */
+  errorStage?: string | null;
   /** Safe stage and message. The text has no host, URI, credential, or row value. */
   errorDetail?: string | null;
 }
@@ -743,6 +745,8 @@ export interface RefreshHistoryDoc {
   rowCount: number | null;
   status: string;
   createdAt: string;
+  /** Failure stage. An older document has no value. */
+  errorStage?: string | null;
   errorDetail?: string | null;
 }
 
