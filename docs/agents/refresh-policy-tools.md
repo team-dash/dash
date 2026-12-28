@@ -17,7 +17,7 @@ These tools do not start a refresh.
 These tools do not add a scheduler.
 Local and non-demo hosts keep refresh execution off.
 The demo host turns refresh execution on at boot.
-See [ADR 0043](../adr/0043-demo-refresh-execution.md).
+See [ADR 0044](../adr/0044-demo-refresh-execution.md).
 Job tools are in [refresh job tools](refresh-job-tools.md).
 
 ## get_refresh_policies

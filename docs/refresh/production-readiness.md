@@ -58,7 +58,7 @@ Watch these codes:
 
 ## Demo switch
 
-See [ADR 0043](../adr/0043-demo-refresh-execution.md).
+See [ADR 0044](../adr/0044-demo-refresh-execution.md).
 `wrangler.jsonc` sets `DASH_REFRESH_EXECUTION` to `true` on Worker `dash-development`.
 `containerEnv` copies that var only when the value is `1` or `true`.
 At boot, the demo host writes the database control only when both gates allow it.

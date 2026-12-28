@@ -12,7 +12,7 @@ All notable changes to Dash are documented here.
 - The demo Worker `dash-development` sets `DASH_REFRESH_EXECUTION` to `true`.
 - At boot, the demo host upserts `settings` document `refresh_execution`.
 - The boot write stores one audit row with actor `system`.
-- Local and non-demo hosts keep the switch off. See [ADR 0043](docs/adr/0043-demo-refresh-execution.md).
+- Local and non-demo hosts keep the switch off. See [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
 
 ### Fixed
 

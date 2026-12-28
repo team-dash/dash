@@ -5,7 +5,7 @@
 Accepted. This change implements the dataset auto refresh flag from [ADR 0030](0030-agent-refresh-architecture.md).
 It does not add a scheduler.
 Local and non-demo hosts keep refresh execution off.
-The demo host switch is in ADR 0043.
+The demo host switch is in ADR 0044.
 
 ## Final code
 

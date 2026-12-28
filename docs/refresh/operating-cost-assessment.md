@@ -200,4 +200,4 @@ This phase does neither.
 - This note does not add a scheduled GitHub Action.
 - This note does not run a load test against the demo.
 - This note does not measure a live MongoDB bill.
-- The demo switch is in [ADR 0043](../adr/0043-demo-refresh-execution.md).
+- The demo switch is in [ADR 0044](../adr/0044-demo-refresh-execution.md).

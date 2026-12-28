@@ -20,7 +20,7 @@ These design parts are superseded by the final code:
 - The design names a cancel action. The current tools have no cancel tool.
 
 Local and non-demo hosts still keep the switch off.
-The demo host switch is a separate decision in ADR 0043.
+The demo host switch is a separate decision in ADR 0044.
 That sentence is current status.
 It is not a superseded design part.
 
@@ -176,5 +176,5 @@ A later phase can change a default when a test shows a host limit.
 - Later phases can implement from this ADR and the design document.
 - Later refresh work assumes workspace-owned sources.
 - Current live charts and current dataset reads stay as they are until a later phase says otherwise.
-- Local and non-demo hosts keep refresh execution off. The demo host switch is in ADR 0043.
+- Local and non-demo hosts keep refresh execution off. The demo host switch is in ADR 0044.
 - The owner still decides the default time zone, and whether `trigger_source_refresh` refreshes only datasets with the auto flag.
