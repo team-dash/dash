@@ -20,4 +20,9 @@ export interface ComputeProvider {
   stop(instanceId: string): Promise<void>;
   health(instanceId: string): Promise<ComputeHealth>;
   wake(instanceId: string): Promise<void>;
+  /**
+   * Apply a size and image, then start the instance.
+   * A provider that cannot select size or image for one instance still records the request.
+   */
+  applySpec(instanceId: string, spec: ComputeSpec): Promise<void>;
 }

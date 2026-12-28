@@ -1,4 +1,5 @@
 import { Building2, LogOut, UserRound } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOutAction } from "~/server/actions";
 
@@ -14,6 +15,7 @@ export type AccountOverviewProps = {
     /** For example "a month". */
     priceUnit: string;
   };
+  instancesHref?: string;
 };
 
 type DetailProps = {
@@ -63,7 +65,13 @@ function formatMemberSince(date: Date): string {
 }
 
 /** The signed-in view of a Dash Cloud account. */
-export function AccountOverview({ name, email, memberSince, organization }: AccountOverviewProps) {
+export function AccountOverview({
+  name,
+  email,
+  memberSince,
+  organization,
+  instancesHref,
+}: AccountOverviewProps) {
   return (
     <section aria-labelledby="account-title">
       <div className="container-x pt-12 pb-20 sm:pt-16 sm:pb-28">
@@ -80,12 +88,19 @@ export function AccountOverview({ name, email, memberSince, organization }: Acco
               Welcome, {name}. You are the owner of this organization on Dash Cloud.
             </p>
           </div>
-          <form action={signOutAction} className="shrink-0">
-            <button type="submit" className="btn">
-              <LogOut className="size-4 shrink-0" aria-hidden="true" />
-              <span>Sign out</span>
-            </button>
-          </form>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {instancesHref ? (
+              <Link href={instancesHref} className="btn btn-primary">
+                Instances
+              </Link>
+            ) : null}
+            <form action={signOutAction}>
+              <button type="submit" className="btn">
+                <LogOut className="size-4 shrink-0" aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            </form>
+          </div>
         </header>
 
         <div className="mt-8 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">

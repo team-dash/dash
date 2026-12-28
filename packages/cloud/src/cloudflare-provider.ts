@@ -37,6 +37,13 @@ export class CloudflareContainersProvider implements ComputeProvider {
   async wake(instanceId: string): Promise<void> {
     await this.runtime.start(instanceId);
   }
+
+  async applySpec(instanceId: string, _spec: ComputeSpec): Promise<void> {
+    // Per-instance image and size selection is beta on Cloudflare.
+    // This provider records the request on the caller side and restarts the deployed application.
+    await this.runtime.stop(instanceId);
+    await this.runtime.start(instanceId);
+  }
 }
 
 /** Runtime that records names for the already deployed application. */
