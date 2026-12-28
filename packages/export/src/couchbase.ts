@@ -18,7 +18,7 @@ import { fieldNameMismatch } from "./search-index.ts";
 import { batchSizes, prepareDataset, type PreparedColumn, type PreparedDataset } from "./values.ts";
 
 const DEFAULT_BATCH_ROWS = 200;
-const PREPARE_WAIT_MS = 20_000;
+const PREPARE_WAIT_MS = 45_000;
 
 /** Couchbase calls for one export. Tests can pass a fake. */
 export interface CouchbaseExportOps {
