@@ -573,6 +573,12 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [Refresh Definition of Done matrix](docs/refresh/dod-test-matrix.md) — each Definition of Done item and its test
 - [ADR 0030](docs/adr/0030-agent-refresh-architecture.md) — agent refresh architecture
 - [ADR 0037](docs/adr/0037-refresh-page.md) — Refresh page
+- [ADR 0038](docs/adr/0038-cloud-compute-provider.md) — compute for each Cloud instance
+- [ADR 0039](docs/adr/0039-cloud-outbound-networking.md) — outbound network for Cloud compute
+- [ADR 0040](docs/adr/0040-cloud-control-plane.md) — control plane for Cloud instances
+- [ADR 0041](docs/adr/0041-cloud-mcp-gateway.md) — ChatGPT plugin and MCP gateway
+- [ADR 0042](docs/adr/0042-cloud-cold-start-and-cost.md) — cold start and cost estimates
+- [Cloud validation summary](docs/cloud/validation-summary.md) — plan assumptions and evidence
 
 ## Deploys
 

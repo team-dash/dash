@@ -4,6 +4,12 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Added
+
+- ADR 0038 through ADR 0042 record the Dash Cloud architecture validation.
+  `docs/cloud/validation-summary.md` lists each plan assumption as confirmed, changed, or unknown.
+  The README architecture list links to those notes.
+
 ### Fixed
 
 - Refresh list, schema hash, and dependency map reads now use the caller workspace visibility rules.
