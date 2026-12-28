@@ -193,7 +193,9 @@ export default function PrivacyPolicyPage() {
           <Items>
             <li>
               API tokens. The record stores a prefix of the token in clear text, a SHA-256 hash of
-              the token, the scopes, and an optional expiry. The full token is shown once.
+              the token, the scopes, and an optional expiry. An MCP token also stores the role{" "}
+              <code>data_analyst</code> or <code>data_management</code>. An MCP token with no role
+              reads as <code>data_analyst</code>. The full token is shown once.
             </li>
             <li>
               OAuth clients. The record stores the client name, the redirect URIs, and a SHA-256
@@ -206,6 +208,8 @@ export default function PrivacyPolicyPage() {
             <li>
               OAuth agent tokens. The record stores a SHA-256 hash of the refresh token. An access
               token lasts 1 hour. The agent record lasts 90 days. A refresh moves that time forward.
+              The record also stores the role <code>data_analyst</code> or{" "}
+              <code>data_management</code>.
             </li>
             <li>
               Invitations. The record stores the email, the role, and a SHA-256 hash of the link
@@ -217,7 +221,74 @@ export default function PrivacyPolicyPage() {
               switch, and the allowed email domains.
             </li>
             <li>Workspaces and members. The records store names, roles, and user ids.</li>
+            <li>
+              Agent credentials. The collection is <code>agent_credentials</code>. The record stores
+              the workspace id, the user id, and the name. It stores a prefix of the secret in clear
+              text and a SHA-256 hash of the secret. It stores the tool scopes and the role. The
+              role is <code>data_analyst</code> or <code>data_management</code>. It stores the
+              expiry, the revoke time, the last-used time, and the creation time.
+            </li>
+            <li>
+              Refresh schedules. The collection is <code>refresh_schedules</code>. The record stores
+              the workspace id, the dataset id, the time zone, and the schedule kind. It stores the
+              cron expression or the interval in minutes. It stores the enabled state and the group
+              label. It stores the next run time, the last due time, and the last run time. It
+              stores the user id of the creator.
+            </li>
+            <li>
+              Refresh policies. The collection is <code>refresh_policies</code>. The record stores
+              the workspace id and the dataset id. It stores the auto-refresh switch and the
+              watermark column name. It stores the schema hash, the data hash, the definition hash,
+              and the chart hashes. It stores the current snapshot id. It stores the user id of the
+              actor who last changed the record.
+            </li>
+            <li>
+              Dependency edges. The collection is <code>dependency_edges</code>. The record stores
+              the workspace id, the kind and the id of each end, the resource name, and the update
+              time. An end is a source, a dataset, a chart, or a dashboard.
+            </li>
+            <li>
+              Refresh jobs. The collection is <code>refresh_jobs_v2</code>. The record stores the
+              workspace id. It stores the dataset id, and it can store the source id or the widget
+              id. It stores the job kind, the status, the trigger, and the attempt count. It stores
+              the lease owner, the lease end time, an error code, and the user id of the actor. It
+              stores the id of the token or the agent credential when a credential asked.
+            </li>
+            <li>
+              Refresh history. The collection is <code>refresh_history</code>. The record stores the
+              workspace id, the dataset id, and the job id. It stores the schema hash, the data
+              hash, the definition hash, the snapshot id, and the row count. It stores the status
+              and the time.
+            </li>
+            <li>
+              Refresh audit log. The collection is <code>refresh_audit</code>. The record stores the
+              workspace id. It stores the user id of the actor, or the text system for a background
+              job. It stores the credential id, the action, the target kind, the target id, the
+              result, a code, and the time. The Refresh page and the audit tool show these rows to
+              members of the workspace.
+            </li>
+            <li>
+              Schema snapshots. The collection is <code>schema_snapshots</code>. The record stores
+              the workspace id and the source id or the dataset id. It stores the schema hash and
+              the schema text. The schema text lists column names, types, and whether a column can
+              be null. A source schema also lists resource names, namespaces, and kinds. The record
+              also stores whether the schema came from a sample, and whether the schema was
+              truncated. It does not store rows.
+            </li>
           </Items>
+          <Para>
+            The full agent secret is shown once. A new credential expires 90 days after the issue. A
+            revoke stores the revoke time. The record stays after the expiry or the revoke.
+          </Para>
+          <Para>
+            The role <code>data_analyst</code> can read refresh data. That role can also report a
+            refresh issue. The role <code>data_management</code> can also set a schedule, change
+            refresh settings, and ask for a refresh.
+          </Para>
+          <Para>
+            A session uses the Data Management role for the refresh tools. Workspace write rules
+            still apply. A token with no role reads as <code>data_analyst</code>.
+          </Para>
 
           <H4 id="data-sources">Connected data sources</H4>
           <Para>
@@ -288,9 +359,12 @@ export default function PrivacyPolicyPage() {
           </Para>
           <Para>
             A live query runs on your data source. The application returns the rows to the caller.
-            It does not write those rows to MongoDB. A schema read also runs on your source. The
-            application does not write that schema to MongoDB, except for the schema that a saved
-            dataset keeps.
+            It does not write those rows to MongoDB. A schema read also runs on your source.
+          </Para>
+          <Para>
+            The application does not write that schema to MongoDB, except in two cases. A saved
+            dataset keeps its schema. A dataset save, a schema-hash read, or a refresh job can also
+            record a schema snapshot.
           </Para>
           <Para>
             The application keeps an open adapter in memory for a data source. That cache holds the
@@ -300,10 +374,12 @@ export default function PrivacyPolicyPage() {
           <Para>The application writes query rows only in these cases:</Para>
           <Items>
             <li>
-              A merged dataset stores the schema, the row count, the merge spec, the source names,
-              and an optional prompt in the collection <code>datasets</code>. The rows are in{" "}
-              <code>dataset_rows</code>, in groups of 200. One dataset can hold 100,000 rows. One
-              string cell can hold 1,000 characters. A delete removes the dataset and its rows.
+              A merged dataset stores the schema, the row count, the merge spec, and the source
+              names in the collection <code>datasets</code>. It can store a prompt. It stores the
+              auto-refresh switch, the current snapshot id, and the snapshot id list. The rows are
+              in <code>dataset_rows</code>, in groups of 200, and a new row group stores a snapshot
+              id. One dataset can hold 100,000 rows, and one string cell can hold 1,000 characters.
+              A delete removes the dataset, its rows, and its dependency edges.
             </li>
             <li>
               A snapshot widget stores up to 1,000 rows on the dashboard document. Those rows do not
@@ -318,6 +394,10 @@ export default function PrivacyPolicyPage() {
               rows after you confirm the import.
             </li>
           </Items>
+          <Para>
+            When a refresh writes new dataset rows, the application keeps at most 3 versions of a
+            dataset. It deletes the older versions.
+          </Para>
           <Para>
             An export writes dataset rows to a data source that the workspace selects. The
             preference stores the data source id and the target name on the workspace. The
@@ -424,6 +504,10 @@ export default function PrivacyPolicyPage() {
               Dash connects a data source that you configure and runs a query that you request.
             </li>
             <li>Dash saves a dashboard, a dataset, or a snapshot that you save.</li>
+            <li>
+              Dash stores refresh schedules, refresh policies, dependency edges, schema snapshots,
+              and a refresh audit log for a workspace.
+            </li>
             <li>Dash writes sample data into a source when an administrator starts a seed.</li>
             <li>Dash returns names, schemas, and rows to an MCP client that you connect.</li>
             <li>Dash exports rows to a data source that the workspace selects.</li>
@@ -486,7 +570,8 @@ export default function PrivacyPolicyPage() {
           </Para>
           <Para>
             An MCP client that you connect can receive source names, schemas, up to five sample
-            rows, query rows, a merge preview, and dataset links. Dash does not choose the AI
+            rows, query rows, a merge preview, and dataset links. A refresh tool can also return
+            refresh status, history, audit rows, and dependency edges. Dash does not choose the AI
             product that runs that client.
           </Para>
 
@@ -521,27 +606,49 @@ export default function PrivacyPolicyPage() {
             <li>An OAuth code expires after 5 minutes. A TTL index deletes it.</li>
             <li>An OAuth access token expires after 1 hour.</li>
             <li>An OAuth agent record expires after 90 days unless a refresh extends it.</li>
+            <li>An agent credential expires 90 days after the issue. The record stays.</li>
+            <li>
+              A schema snapshot expires 90 days after it is written. A TTL index then deletes it.
+            </li>
           </Items>
           <Para>
             The code does not set a retention period for accounts, organizations, data sources,
-            dashboards, datasets, or host logs. The product has no control that deletes a Dash Cloud
-            account.
+            dashboards, datasets, or host logs.
           </Para>
+          <Para>
+            The code does not set a retention period for agent credentials, refresh schedules,
+            refresh policies, or dependency edges.
+          </Para>
+          <Para>
+            The code does not set a retention period for refresh jobs, refresh history, or the
+            refresh audit log.
+          </Para>
+          <Para>The product has no control that deletes a Dash Cloud account.</Para>
           <Para>
             The account period is <Blank>[ACCOUNT RETENTION]</Blank>. The dataset period is{" "}
             <Blank>[DATASET RETENTION]</Blank>.
           </Para>
           <Para>
             You can delete a data source, a dashboard, or a dataset in the application. A dataset
-            delete also deletes its rows.
+            delete also deletes its rows and its dependency edges.
+          </Para>
+          <Para>
+            A dataset delete does not delete the refresh schedule or the refresh policy. It does not
+            delete the refresh jobs, the refresh history, or the refresh audit rows. It does not
+            delete the schema snapshots for that dataset.
+          </Para>
+          <Para>
+            A data source delete also deletes its dependency edges. It does not delete the refresh
+            jobs or the schema snapshots for that source. A dashboard delete also deletes its
+            dependency edges.
           </Para>
 
           <H2 id="security">Security Of Data</H2>
           <Para>
-            The Service protects passwords with scrypt. It protects session tokens, API tokens, and
-            invitation tokens with SHA-256. It protects data-source secrets with AES-256-GCM.
-            Session cookies are HttpOnly. A MongoDB connection string cannot turn off TLS
-            verification. Website sign-in stops after 10 failures in 15 minutes.
+            The Service protects passwords with scrypt. It protects session tokens, API tokens,
+            agent credentials, and invitation tokens with SHA-256. It protects data-source secrets
+            with AES-256-GCM. Session cookies are HttpOnly. A MongoDB connection string cannot turn
+            off TLS verification. Website sign-in stops after 10 failures in 15 minutes.
           </Para>
           <Para>
             No method of transmission or storage is completely secure.{" "}

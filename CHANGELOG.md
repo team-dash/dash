@@ -4,6 +4,10 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Changed
+
+- The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.
+
 ### Added
 
 - ADR 0038 through ADR 0042 record the Dash Cloud architecture validation.
