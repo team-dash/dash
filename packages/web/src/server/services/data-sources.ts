@@ -35,6 +35,13 @@ export interface DataSourceAccess {
    * A token never sets this flag.
    */
   includeUnowned: boolean;
+  /**
+   * Set only for a refresh job.
+   * The job may also use a source that this owner can query in the owner personal workspace.
+   */
+  ownerUserId?: string;
+  /** True when the refresh owner is an organization admin. */
+  ownerIsAdmin?: boolean;
 }
 
 export function dataSourceAccess(auth: {
@@ -52,6 +59,7 @@ export function dataSourceAccess(auth: {
 /**
  * Source access for a refresh of one dataset.
  * The rules match an interactive query by the dataset owner.
+ * The job also uses a source that the owner can query in the owner personal workspace.
  * A token, a schedule, and a member job use those same rules.
  * A missing owner, a pending account, or a lost workspace returns no access.
  */
@@ -73,11 +81,15 @@ export async function dataSourceAccessForDataset(dataset: {
   } catch {
     return undefined;
   }
-  return dataSourceAccess({
-    via: "session",
-    user,
-    workspace: { id: dataset.workspaceId },
-  });
+  return {
+    ...dataSourceAccess({
+      via: "session",
+      user,
+      workspace: { id: dataset.workspaceId },
+    }),
+    ownerUserId: owner._id,
+    ownerIsAdmin: owner.role === "admin",
+  };
 }
 
 function nonEmpty(value: unknown): string | null {
@@ -107,7 +119,11 @@ export function sourceReadable(
   const owner = ownerWorkspaceId(row);
   if (owner !== null && owner === access.workspaceId) return true;
   if (sampleWorkspaceId !== null && sampleWorkspaceId === access.workspaceId) return true;
-  return owner === null && access.includeUnowned;
+  if (owner === null && access.includeUnowned) return true;
+  if (!access.ownerUserId) return false;
+  const personal = personalWorkspaceId(access.ownerUserId);
+  if (owner !== null && owner === personal) return true;
+  return owner === null && access.ownerIsAdmin === true;
 }
 
 interface SampleSeedDoc {

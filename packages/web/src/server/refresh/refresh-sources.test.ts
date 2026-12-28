@@ -4,7 +4,7 @@ import pg from "pg";
 import { createUser, issueApiToken } from "../auth.ts";
 import { closeAdapters } from "../adapters/registry.ts";
 import { dataSources, datasets, getDb, refreshExecutionControl, refreshHistory, refreshJobsV2, users } from "../db.ts";
-import { createDataSource, dataSourceAccess, dataSourceAccessForDataset, getDataSourceConfig } from "../services/data-sources.ts";
+import { createDataSource, dataSourceAccess, dataSourceAccessForDataset, getDataSourceConfig, listDataSources } from "../services/data-sources.ts";
 import { saveBuiltDataset } from "../services/dataset-build.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "../services/workspaces.ts";
@@ -184,7 +184,12 @@ describe("refresh source access", () => {
       spec: joinSpec(left.id, right.id),
     });
     const jobAccess = await dataSourceAccessForDataset({ workspaceId, createdBy: admin.id });
-    expect(jobAccess).toEqual({ workspaceId, includeUnowned: true });
+    expect(jobAccess).toEqual({
+      workspaceId,
+      includeUnowned: true,
+      ownerUserId: admin.id,
+      ownerIsAdmin: true,
+    });
     expect(await getDataSourceConfig(jobAccess!, left.id)).toBeTruthy();
     const token = await issueApiToken({
       userId: admin.id,
@@ -200,7 +205,108 @@ describe("refresh source access", () => {
     expect(ran.job?.status).toBe("succeeded");
   });
 
-  it("does not refresh a shared workspace dataset from a source with no owner", { timeout: 20_000 }, async () => {
+  it("refreshes a Fernway dataset from Demo Corp sources the owner can query", { timeout: 30_000 }, async () => {
+    const admin = await createUser({
+      email: "fernway-demo@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const personal = await ensurePersonalWorkspace(admin.id);
+    const fernway = (await createWorkspace(admin, "Fernway")).id;
+    const stores = await seedJoinStores(admin.id);
+    const left = await createDataSource({
+      name: "Postgres Demo Corp",
+      description: "",
+      config: { kind: "postgres", ...postgresEndpoint(), database: stores.pgName },
+      createdBy: admin.id,
+      workspaceId: personal,
+    });
+    const right = await createDataSource({
+      name: "Mongo Demo Corp",
+      description: "",
+      config: { kind: "mongodb", ...mongoEndpoint(), database: stores.mongoName },
+      createdBy: admin.id,
+      workspaceId: personal,
+    });
+    await createDataSource({
+      name: "MySQL Demo Corp",
+      description: "",
+      config: dummyConfig(),
+      createdBy: admin.id,
+      workspaceId: fernway,
+    });
+    const fernwaySession = dataSourceAccess({ via: "session", user: admin, workspace: { id: fernway } });
+    const fernwayToken = dataSourceAccess({ via: "token", user: admin, workspace: { id: fernway } });
+    const personalSession = dataSourceAccess({ via: "session", user: admin, workspace: { id: personal } });
+    expect(await getDataSourceConfig(fernwaySession, left.id)).toBeUndefined();
+    expect(await getDataSourceConfig(fernwayToken, left.id)).toBeUndefined();
+    expect((await listDataSources(fernwaySession)).map((source) => source.name)).toEqual(["MySQL Demo Corp"]);
+    expect(await getDataSourceConfig(personalSession, left.id)).toBeTruthy();
+    expect(await getDataSourceConfig(personalSession, right.id)).toBeTruthy();
+    const built = await saveBuiltDataset({
+      viewer: { userId: admin.id, workspaceId: personal, canEdit: true, canManage: true },
+      access: personalSession,
+      origin: "https://dash.example.com",
+      name: "Late-Stage Sales Opportunities with Support SLA Breaches",
+      spec: joinSpec(left.id, right.id),
+    });
+    await (await datasets()).updateOne({ _id: built.id }, { $set: { workspaceId: fernway } });
+    const jobAccess = await dataSourceAccessForDataset({ workspaceId: fernway, createdBy: admin.id });
+    expect(await getDataSourceConfig(jobAccess!, left.id)).toBeTruthy();
+    expect(await getDataSourceConfig(jobAccess!, right.id)).toBeTruthy();
+    const ran = await runQueuedRefresh(fernway, built.id, "fernway-demo-1");
+    await dropJoinStores(stores.pgName, stores.mongoName, stores.mongo);
+    expect(ran.result, `${ran.job?.errorStage ?? ""} ${ran.job?.errorDetail ?? ""}`).toEqual({ ok: true });
+    expect(ran.job?.status).toBe("succeeded");
+  });
+
+  it("does not refresh a member Fernway dataset from an admin personal source", { timeout: 20_000 }, async () => {
+    const admin = await createUser({
+      email: "fernway-member-admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const member = await createUser({
+      email: "fernway-member@example.com",
+      name: "Member",
+      password: "password123",
+      role: "member",
+    });
+    const personal = await ensurePersonalWorkspace(admin.id);
+    const fernway = (await createWorkspace(admin, "Fernway")).id;
+    await setWorkspaceMember(admin, fernway, member.id, "editor");
+    const left = await createDataSource({
+      name: "Postgres Demo Corp",
+      description: "",
+      config: dummyConfig(),
+      createdBy: admin.id,
+      workspaceId: personal,
+    });
+    const right = await createDataSource({
+      name: "Mongo Demo Corp",
+      description: "",
+      config: dummyConfig(),
+      createdBy: admin.id,
+      workspaceId: personal,
+    });
+    const memberAccess = dataSourceAccess({ via: "session", user: member, workspace: { id: fernway } });
+    expect(await getDataSourceConfig(memberAccess, left.id)).toBeUndefined();
+    const built = await importMergedDataset({
+      workspaceId: fernway,
+      createdBy: member.id,
+      origin: "https://dash.example.com",
+      access: { workspaceId: personal, includeUnowned: false },
+      payload: storedJoinPayload("Member Fernway", left.id, right.id),
+    });
+    await (await datasets()).updateOne({ _id: built.id }, { $set: { createdBy: member.id, workspaceId: fernway } });
+    const ran = await runQueuedRefresh(fernway, built.id, "fernway-member-1");
+    expect(ran.result).toMatchObject({ ok: false, code: "refresh_failed" });
+    expect(ran.job?.errorDetail).toBe("schema: Data source not found");
+  });
+
+  it("refreshes a shared workspace dataset when the admin owner can query a source with no owner", { timeout: 30_000 }, async () => {
     const admin = await createUser({
       email: "unowned-shared@example.com",
       name: "Admin",
@@ -229,49 +335,21 @@ describe("refresh source access", () => {
       { $unset: { workspaceId: "", createdBy: "" } },
     );
     const sessionAccess = dataSourceAccess({ via: "session", user: admin, workspace: { id: personal } });
-    const built = await importMergedDataset({
-      workspaceId: personal,
-      createdBy: admin.id,
-      origin: "https://dash.example.com",
+    const built = await saveBuiltDataset({
+      viewer: { userId: admin.id, workspaceId: personal, canEdit: true, canManage: true },
       access: sessionAccess,
-      payload: {
-        name: "Shared unowned",
-        schema: [
-          { name: "account_id", type: "string", nullable: false },
-          { name: "revenue", type: "integer", nullable: false },
-          { name: "note", type: "string", nullable: true },
-        ],
-        rows: [{ account_id: "a1", revenue: 10, note: "seen" }],
-        spec: {
-          ...joinSpec(left.id, right.id),
-          filters: [],
-          dedupe: "all",
-          outputSchema: [
-            { name: "account_id", type: "string", nullable: false },
-            { name: "revenue", type: "integer", nullable: false },
-            { name: "note", type: "string", nullable: true },
-          ],
-        },
-      },
+      origin: "https://dash.example.com",
+      name: "Shared unowned",
+      spec: joinSpec(left.id, right.id),
     });
     await (await datasets()).updateOne({ _id: built.id }, { $set: { workspaceId: shared } });
-    await enableSwitch();
-    await enqueueRefreshJobInsert({
-      workspaceId: shared,
-      datasetId: built.id,
-      kind: "refresh_dataset",
-      trigger: "manual",
-      slot: "unowned-shared-1",
-    });
-    const claimed = await claimNextRefreshJob("owner", shared);
-    const result = await runClaimedRefreshJob(claimed!);
-    const job = await (await refreshJobsV2()).findOne({ _id: claimed!._id });
-    const history = await (await refreshHistory()).find({ datasetId: built.id }).toArray();
+    const fernwaySession = dataSourceAccess({ via: "session", user: admin, workspace: { id: shared } });
+    expect(await getDataSourceConfig(fernwaySession, left.id)).toBeUndefined();
+    expect(await getDataSourceConfig(sessionAccess, left.id)).toBeTruthy();
+    const ran = await runQueuedRefresh(shared, built.id, "unowned-shared-1");
     await dropJoinStores(stores.pgName, stores.mongoName, stores.mongo);
-    expect(result).toMatchObject({ ok: false, code: "refresh_failed" });
-    expect(job).toMatchObject({ status: "failed", errorStage: "schema" });
-    expect(job?.errorDetail).toBe("schema: Data source not found");
-    expect(history[0]).toMatchObject({ status: "failed", errorStage: "schema" });
+    expect(ran.result, `${ran.job?.errorStage ?? ""} ${ran.job?.errorDetail ?? ""}`).toEqual({ ok: true });
+    expect(ran.job?.status).toBe("succeeded");
   });
 
   it("refreshes a sample workspace dataset when the sample record names the sources", { timeout: 30_000 }, async () => {
@@ -544,6 +622,8 @@ describe("refresh source access", () => {
     expect(await dataSourceAccessForDataset({ workspaceId, createdBy: admin.id })).toEqual({
       workspaceId,
       includeUnowned: false,
+      ownerUserId: admin.id,
+      ownerIsAdmin: false,
     });
     const ran = await runQueuedRefresh(workspaceId, built.id, "demoted-1");
     expect(ran.result).toMatchObject({ ok: false, code: "refresh_failed" });

@@ -35,7 +35,8 @@ The dataset still showed stored rows in the app.
 - The runner re-checks that owner at run time.
 - A missing owner, a pending account, or a lost workspace stops the job.
 - An admin personal workspace can use a source with no owner.
-- A shared workspace cannot use a source with no owner.
+- A shared workspace query cannot use a source with no owner.
+- A refresh can use a source that the dataset owner can query in the owner personal workspace.
 - The sample workspace can use a source that the sample record names.
 - A token still cannot use a source with no owner.
 - A token job and a member job cannot use a source that the dataset owner cannot query.
