@@ -175,8 +175,11 @@ export default function PrivacyPolicyPage() {
             allows 3 wrong tries.
           </Para>
           <Para>
-            A Dash Cloud account does not open a workspace. The account page shows the account and
-            the organization.
+            When `DASH_CLOUD_INSTANCES` is off, a Dash Cloud account does not open a workspace. The
+            account page shows the account and the organization. When the switch is on, the owner
+            can open `/account/instances/`. The Cloud database then stores instance records,
+            hostname records, audit rows, backup records, and owner token hashes. A backup stores an
+            export of one instance database. The default backup store is the Cloud MongoDB database.
           </Para>
           <Para>
             The Dash application has a separate account system. It stores users in its own MongoDB

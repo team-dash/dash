@@ -6,6 +6,7 @@ import {
 } from "./hostname.ts";
 import { databaseNameForInstance, newInstanceId } from "./ids.ts";
 import { hashOwnerInviteToken, newOwnerInviteToken, OWNER_INVITE_TTL_MS } from "./invite.ts";
+import { cloudAppVersion, DEFAULT_MAX_INSTANCES_PER_ORG } from "./limits.ts";
 import type { ComputeProvider } from "./provider.ts";
 import {
   HostnameTakenError,
@@ -54,6 +55,8 @@ export type ProvisionInput = {
   plan?: CloudInstance["plan"];
   size?: ComputeSize;
   image?: string;
+  appVersion?: string;
+  maxInstances?: number;
 };
 
 export type ProvisionResult = {
@@ -156,7 +159,11 @@ export async function provisionInstance(
   const requestedSlug = input.slug?.trim().toLowerCase();
   const prior = requestedSlug
     ? (await deps.registry.listByOrganization(input.organizationId)).find(
-        (row) => !row.hostnameReleasedAt && row.slug === requestedSlug,
+        (row) =>
+          !row.hostnameReleasedAt &&
+          row.slug === requestedSlug &&
+          row.observedStatus !== "deleting" &&
+          row.observedStatus !== "deleted",
       )
     : undefined;
   const instanceId = prior?.instanceId ?? newInstanceId();
@@ -172,6 +179,9 @@ export async function provisionInstance(
     if (!instance || instance.organizationId !== input.organizationId) {
       throw new ProvisionError("not_found", "The instance is missing.");
     }
+    if (instance.observedStatus === "deleting" || instance.observedStatus === "deleted") {
+      throw new HostnameTakenError();
+    }
     return { instance, ownerInviteToken: null };
   }
 
@@ -184,6 +194,18 @@ export async function provisionInstance(
     throw new HostnameTakenError();
   }
   if (reserved?.releasedAt) throw new HostnameTakenError();
+  const retrying = Boolean(runForHost) || Boolean(prior);
+  let reservedSlot = false;
+  if (!retrying) {
+    const limit = input.maxInstances ?? DEFAULT_MAX_INSTANCES_PER_ORG;
+    reservedSlot = await deps.registry.tryReserveSlot(input.organizationId, limit);
+    if (!reservedSlot) {
+      throw new ProvisionError(
+        "instance_limit",
+        "The organization already has the maximum number of instances.",
+      );
+    }
+  }
 
   const createdAt = stamp(now());
   const run: ProvisionRun = runForHost ?? {
@@ -243,6 +265,10 @@ export async function provisionInstance(
               provider: deps.provider.name,
               size: input.size ?? "basic",
               image: input.image ?? "dash-web",
+              appVersion: cloudAppVersion(input.appVersion),
+              previousSize: null,
+              previousImage: null,
+              previousAppVersion: null,
               databaseName: "",
               secretRef: `secret:${run.instanceId}`,
               desiredStatus: "provisioning",
@@ -252,6 +278,10 @@ export async function provisionInstance(
               ownerInviteHash: null,
               ownerInviteExpiresAt: null,
               ownerInviteUsedAt: null,
+              lastActiveAt: null,
+              deletedAt: null,
+              deleteAfter: null,
+              deleteClaimedAt: null,
               createdAt: stamp(now()),
               updatedAt: stamp(now()),
             };
@@ -310,6 +340,7 @@ export async function provisionInstance(
           if (!current) throw new ProvisionError("not_found", "The instance is missing.");
           current.size = input.size ?? current.size;
           current.image = input.image ?? current.image;
+          current.appVersion = cloudAppVersion(input.appVersion ?? current.appVersion);
           current.provider = deps.provider.name;
           current.updatedAt = stamp(now());
           await deps.registry.update(current);
@@ -343,6 +374,10 @@ export async function provisionInstance(
     await compensate(run, deps, now);
     run.status = "failed";
     await saveRun();
+    if (reservedSlot) {
+      const created = await deps.registry.get(run.instanceId);
+      if (!created) await deps.registry.releaseSlot(input.organizationId);
+    }
     if (error instanceof HostnameTakenError || error instanceof ProvisionError) throw error;
     throw new ProvisionError("provision_failed", "The instance provision failed.");
   }
@@ -378,4 +413,7 @@ export async function releaseInstanceHostname(
   }
   const releasedAt = stamp(now());
   await registry.releaseHostname(current.hostname, releasedAt);
+  if (!current.hostnameReleasedAt) {
+    await registry.releaseSlot(organizationId);
+  }
 }

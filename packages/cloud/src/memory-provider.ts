@@ -32,4 +32,9 @@ export class MemoryComputeProvider implements ComputeProvider {
     }
     current.running = true;
   }
+
+  async applySpec(instanceId: string, spec: ComputeSpec): Promise<void> {
+    await this.stop(instanceId);
+    await this.start(instanceId, spec);
+  }
 }

@@ -9,3 +9,8 @@ export function newInstanceId(): string {
 export function databaseNameForInstance(instanceId: string): string {
   return `dash_${instanceId}`.slice(0, 38);
 }
+
+/** True when the name is an instance database that this process created. */
+export function isInstanceDatabaseName(name: string): boolean {
+  return /^dash_[0-9a-f]{32}$/.test(name);
+}

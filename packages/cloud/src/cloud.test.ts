@@ -258,5 +258,7 @@ describe("cloudflare containers provider", () => {
     expect(await provider.health("inst_a")).toEqual({ ok: true });
     await provider.stop("inst_a");
     expect(await provider.health("inst_a")).toEqual({ ok: false });
+    await provider.applySpec("inst_a", { size: "standard-1", image: "dash-web" });
+    expect(await provider.health("inst_a")).toEqual({ ok: true });
   });
 });

@@ -1,32 +1,14 @@
-import { cloudInstancesEnabled } from "@dash/cloud";
-import { NextResponse } from "next/server";
-import { cloudSwitchValue, instanceForSession, publicInstance } from "~/server/cloud-instances";
-import { getCurrentAccount } from "~/server/current-account";
+import { opResponse, requireCloudOwner } from "~/server/cloud-http";
+import { getInstanceOp } from "~/server/cloud-instances";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ instanceId: string }> },
 ): Promise<Response> {
-  if (!cloudInstancesEnabled(cloudSwitchValue())) {
-    return NextResponse.json(
-      { error: { code: "not_found", message: "Not found." } },
-      { status: 404 },
-    );
-  }
-  const current = await getCurrentAccount();
-  if (!current) {
-    return NextResponse.json(
-      { error: { code: "unauthorized", message: "Sign in is required." } },
-      { status: 401 },
-    );
-  }
+  const auth = await requireCloudOwner(request);
+  if (auth.error) return auth.error;
   const { instanceId } = await context.params;
-  const instance = await instanceForSession(current.organization._id, instanceId);
-  if (!instance) {
-    return NextResponse.json(
-      { error: { code: "not_found", message: "Not found." } },
-      { status: 404 },
-    );
-  }
-  return NextResponse.json({ instance: publicInstance(instance) });
+  return opResponse(
+    await getInstanceOp(auth.current.organization._id, auth.current.account._id, instanceId),
+  );
 }

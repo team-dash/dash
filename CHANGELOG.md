@@ -4,9 +4,26 @@ All notable changes to Dash are documented here.
 
 ## Unreleased
 
+### Added
+
+- ADR 0046 records Cloud instance operations for Phase 2.
+  The owner page `/account/instances/` lists each instance when `DASH_CLOUD_INSTANCES` is `true`.
+  One organization can own more than one instance, up to `DASH_CLOUD_MAX_INSTANCES_PER_ORG`.
+  Delete is a soft delete with a typed hostname and a grace period.
+  A released hostname stays unavailable.
+  Backup and restore use a storage interface with an integrity check.
+  The R2 adapter stays off unless each R2 value is set.
+  Upgrade and rollback go through the provider interface.
+  Cloud MCP tools live at `POST /api/cloud/mcp/`.
+  See [ADR 0046](docs/adr/0046-cloud-instance-operations.md) and [Cloud instance tools](docs/agents/cloud-instance-tools.md).
+
 ### Changed
 
 - The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.
+
+### Fixed
+
+- Couchbase export waits up to 45 seconds for the index. The previous wait of 20 seconds failed on a loaded CI runner.
 
 ### Added
 
