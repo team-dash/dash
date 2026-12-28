@@ -14,6 +14,7 @@ import {
   revisePendingAccount,
 } from "../auth.ts";
 import { getSettings } from "./settings.ts";
+import { managedInstanceOn } from "./owner-invite.ts";
 
 export const EMAIL_DOMAIN_NOT_ALLOWED_MESSAGE = "This email domain cannot create an account.";
 
@@ -25,7 +26,7 @@ export class EmailDomainNotAllowedError extends Error {
 }
 
 export type RegistrationDenial = {
-  code: "registration_closed" | "domain_not_allowed";
+  code: "registration_closed" | "domain_not_allowed" | "managed_owner_required";
   message: string;
 };
 
@@ -59,6 +60,15 @@ export async function registrationPolicy(email: string): Promise<{
 }> {
   const userCount = await countUsers();
   if (userCount === 0) {
+    if (managedInstanceOn()) {
+      return {
+        userCount,
+        denial: {
+          code: "managed_owner_required",
+          message: "This instance needs an owner invite.",
+        },
+      };
+    }
     return { userCount };
   }
   const denial = await laterAccountDenial(email);

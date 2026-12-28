@@ -7,6 +7,13 @@ Cooper must approve each item that needs new spend.
 
 Date of the official document check: December 28, 2026.
 
+## Later decision
+
+On December 27, 2026, Cooper decided that Dash Cloud uses Cloudflare only.
+The Cloud Run parts of this ADR are superseded.
+See [ADR 0043](0043-cloud-instance-provisioning.md).
+Customers cannot get a fixed outbound IP for allowlists unless a later check confirms a Cloudflare option.
+
 ## Context
 
 The architecture plan uses Cloudflare Containers as the first compute provider.

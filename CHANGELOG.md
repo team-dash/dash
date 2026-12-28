@@ -9,6 +9,12 @@ All notable changes to Dash are documented here.
 - ADR 0038 through ADR 0042 record the Dash Cloud architecture validation.
   `docs/cloud/validation-summary.md` lists each plan assumption as confirmed, changed, or unknown.
   The README architecture list links to those notes.
+- ADR 0043 records the Phase 1 Cloud instance registry, provision runner, and owner invite.
+  `DASH_CLOUD_INSTANCES` stays off by default.
+  A managed instance uses a single-use owner invite in place of public first-admin registration.
+  Dash Cloud uses Cloudflare Containers only.
+  Each instance host is a generated slug under `DASH_CLOUD_BASE_DOMAIN`.
+- ADR 0038, ADR 0039, ADR 0040, ADR 0042, and the validation summary mark the Cloud Run, Cloud NAT, custom-domain, and Cloudflare for SaaS notes as superseded.
 - The demo Worker `dash-development` sets `DASH_REFRESH_EXECUTION` to `true`.
 - At boot, the demo host upserts `settings` document `refresh_execution`.
 - The boot write stores one audit row with actor `system`.

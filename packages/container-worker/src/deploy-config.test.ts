@@ -63,6 +63,11 @@ describe("demo.dash.io deploy config", () => {
     expect(config.vars.DASH_REFRESH_EXECUTION).toBe("true");
     expect(config.secrets).toBeUndefined();
     expect(config.compatibility_date).toBe("2026-10-19");
+    const raw = readRepo("wrangler.jsonc");
+    expect(raw).not.toContain("DASH_CLOUD_INSTANCES");
+    expect(raw).not.toContain("workflows");
+    expect(raw).not.toContain("queues");
+    expect(raw).not.toContain("r2_buckets");
   });
 
   it("turns on Workers Logs for the Worker and logs for the container", () => {
@@ -149,7 +154,12 @@ describe("dev.dash.io deploy config", () => {
     expect(config.exports.SiteContainer).toEqual({ type: "durable-object", storage: "sqlite" });
     // The database URI is a Worker secret. It must not be a plain var in this file.
     expect(config.vars).toBeUndefined();
-    expect(readRepo("wrangler.site.jsonc")).not.toContain("DASH_REFRESH_EXECUTION");
+    const raw = readRepo("wrangler.site.jsonc");
+    expect(raw).not.toContain("DASH_CLOUD_INSTANCES");
+    expect(raw).not.toContain("workflows");
+    expect(raw).not.toContain("queues");
+    expect(raw).not.toContain("r2_buckets");
+    expect(raw).not.toContain("DASH_REFRESH_EXECUTION");
 
     const worker = readRepo(config.main);
     expect(worker).toContain("export class SiteContainer ");

@@ -578,6 +578,7 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0040](docs/adr/0040-cloud-control-plane.md) — control plane for Cloud instances
 - [ADR 0041](docs/adr/0041-cloud-mcp-gateway.md) — ChatGPT plugin and MCP gateway
 - [ADR 0042](docs/adr/0042-cloud-cold-start-and-cost.md) — cold start and cost estimates
+- [ADR 0043](docs/adr/0043-cloud-instance-provisioning.md) — Cloud instance registry and provision
 - [ADR 0044](docs/adr/0044-demo-refresh-execution.md) — demo refresh execution
 - [Cloud validation summary](docs/cloud/validation-summary.md) — plan assumptions and evidence
 

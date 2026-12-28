@@ -12,6 +12,7 @@ import {
   requestBlockedLog,
   writeLog,
 } from "./logs.ts";
+import { routeContainerInstance } from "./route-instance.ts";
 
 export interface Env {
   DASH_CONTAINER: DurableObjectNamespace<DashContainer>;
@@ -19,6 +20,9 @@ export interface Env {
   DEMO_ENVIRONMENT?: string;
   DASH_REFRESH_EXECUTION?: string;
   MONGODB_URI?: string;
+  DASH_CLOUD_INSTANCES?: string;
+  DASH_CLOUD_BASE_DOMAIN?: string;
+  CLOUD_REGISTRY_ORIGIN?: string;
 }
 
 export class DashContainer extends Container<Env> {
@@ -46,6 +50,10 @@ export default {
       writeLog(requestBlockedLog(blocked));
       return new Response(blocked, { status: 500 });
     }
-    return getContainer(env.DASH_CONTAINER, DEV_INSTANCE).fetch(forwardToContainer(request));
+    const routed = await routeContainerInstance(request.headers.get("host") ?? undefined, env);
+    if (!routed.ok) {
+      return new Response(routed.message, { status: routed.status });
+    }
+    return getContainer(env.DASH_CONTAINER, routed.instanceId).fetch(forwardToContainer(request));
   },
 };
