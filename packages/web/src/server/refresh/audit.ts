@@ -10,6 +10,7 @@ export async function writeRefreshAudit(
     targetId: string;
     result: "ok" | "denied" | "error";
     code?: string | null;
+    detail?: string | null;
   },
 ): Promise<void> {
   await writeRefreshAuditRecord({
@@ -21,6 +22,7 @@ export async function writeRefreshAudit(
     targetId: input.targetId,
     result: input.result,
     code: input.code ?? null,
+    detail: input.detail ?? null,
   });
 }
 
@@ -34,6 +36,7 @@ export async function writeRefreshAuditRecord(input: {
   targetId: string;
   result: "ok" | "denied" | "error";
   code?: string | null;
+  detail?: string | null;
 }): Promise<void> {
   await (await refreshAudit()).insertOne({
     _id: randomId(),
@@ -45,6 +48,7 @@ export async function writeRefreshAuditRecord(input: {
     targetId: input.targetId,
     result: input.result,
     code: input.code ?? null,
+    detail: input.detail ?? null,
     createdAt: nowIso(),
   });
 }

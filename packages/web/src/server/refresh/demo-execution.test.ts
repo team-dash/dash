@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { createUser } from "../auth.ts";
 import { getDb, refreshAudit, refreshExecutionControl } from "../db.ts";
+import { ensurePersonalWorkspace } from "../services/workspaces.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import type { WorkspaceAuthContext } from "../http.ts";
+import { getRefreshAudit } from "./actions.ts";
 import {
   DEMO_REFRESH_AUDIT_ACTION,
   DEMO_REFRESH_AUDIT_WORKSPACE,
@@ -151,6 +155,48 @@ describe("demo refresh execution boot", () => {
     release?.();
     expect(await pending).toBe(true);
     expect(await settingsDoc()).toMatchObject({ enabled: true });
+  });
+
+  it("shows the system boot audit row on a workspace audit read", async () => {
+    process.env.DEMO_ENVIRONMENT = "true";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    expect(await enableDemoRefreshExecution()).toBe(true);
+    const admin = await createUser({
+      email: "boot-audit@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const workspaceId = await ensurePersonalWorkspace(admin.id);
+    const auth: WorkspaceAuthContext = {
+      user: admin,
+      scopes: ["read", "write", "mcp"],
+      via: "session",
+      workspace: {
+        id: workspaceId,
+        name: "Personal",
+        kind: "personal",
+        ownerId: admin.id,
+        role: "owner",
+        canManage: true,
+        createdAt: admin.createdAt,
+      },
+    };
+    const listed = await getRefreshAudit(auth, {});
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.audit).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            actorUserId: "system",
+            action: DEMO_REFRESH_AUDIT_ACTION,
+            targetId: "refresh_execution",
+            result: "ok",
+          }),
+        ]),
+      );
+    }
+    expect(await auditRows()).toHaveLength(1);
   });
 
   it("starts the boot write from the plugin entry", async () => {

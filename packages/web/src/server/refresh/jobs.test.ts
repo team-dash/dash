@@ -271,8 +271,8 @@ describe("refresh jobs", () => {
   });
 
   it("delays a retry and fails after the attempt cap", async () => {
-    expect(retryDelayMs(1, () => 0)).toBe(1000);
-    expect(retryDelayMs(2, () => 0)).toBe(2000);
+    expect(retryDelayMs(1, () => 0)).toBe(30_000);
+    expect(retryDelayMs(2, () => 0)).toBe(60_000);
     expect(retryDelayMs(30, () => 0.99)).toBe(JOB_BACKOFF_CAP_MS);
     const admin = await createUser({ email: "backoff@example.com", name: "Admin", password: "password123", role: "admin" });
     const workspaceId = await ensurePersonalWorkspace(admin.id);
@@ -291,7 +291,7 @@ describe("refresh jobs", () => {
     expect(await retryOrFailRefreshJob(claimed!, "refresh_failed", now, () => 0)).toBe("queued");
     const stored = await (await refreshJobsV2()).findOne({ _id: claimed!._id });
     expect(stored?.status).toBe("queued");
-    expect(Date.parse(stored!.nextAttemptAt)).toBe(now.getTime() + 1000);
+    expect(Date.parse(stored!.nextAttemptAt)).toBe(now.getTime() + 30_000);
     expect(await claimNextRefreshJob("owner", workspaceId, now)).toBeNull();
     await (await refreshJobsV2()).updateOne({ _id: claimed!._id }, { $set: { attempt: 8, status: "leased", leaseOwner: "owner" } });
     const last = await (await refreshJobsV2()).findOne({ _id: claimed!._id });

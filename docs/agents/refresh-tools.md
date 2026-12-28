@@ -158,8 +158,8 @@ Return policy, schedule, and the current job for one dataset.
 
 Registered success schema: `{ok:true}`.
 The service also returns `policy`, `schedule`, and `job`.
-A schedule object has `timezone`, `cron`, `enabled`, `nextRunAt`, and `lastRunAt`.
-A job object has `id`, `status`, `trigger`, and `kind`.
+A schedule object has `timezone`, `cron`, `enabled`, `nextRunAt`, `lastRunAt`, and `lastRefreshAt`.
+A job object has `id`, `status`, `trigger`, `kind`, `errorCode`, and `errorDetail`.
 
 REST: `GET /api/refresh/status?datasetId=`
 
@@ -173,7 +173,10 @@ One read returns at most 100 rows.
 | `datasetId` | string | no |
 
 Registered success schema: `{ok:true, history}`.
-Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, and `createdAt`.
+Each history row has `id`, `datasetId`, `jobId`, `status`, `snapshotId`, `rowCount`, `errorDetail`, and `createdAt`.
+A failed row has `rowCount` null and `snapshotId` null.
+`errorDetail` is a stage and a safe message.
+The message has no credential and no connection string.
 
 REST: `GET /api/refresh/history`
 

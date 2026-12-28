@@ -660,6 +660,8 @@ export interface RefreshJobDoc {
   updatedAt: string;
   finishedAt: string | null;
   errorCode?: string | null;
+  /** Safe stage and message. The text has no credential and no connection string. */
+  errorDetail?: string | null;
 }
 
 export interface RefreshExecutionDoc {
@@ -718,6 +720,8 @@ export interface RefreshScheduleDoc {
   enabled: boolean;
   nextRunAt: string;
   lastRunAt: string | null;
+  /** Set only after a successful refresh. An older document has no value. */
+  lastRefreshAt?: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -739,6 +743,7 @@ export interface RefreshHistoryDoc {
   rowCount: number | null;
   status: string;
   createdAt: string;
+  errorDetail?: string | null;
 }
 
 export interface RefreshAuditDoc {
@@ -752,6 +757,7 @@ export interface RefreshAuditDoc {
   result: string;
   code: string | null;
   createdAt: string;
+  detail?: string | null;
 }
 
 export async function agentCredentials(): Promise<Collection<AgentCredentialDoc>> {
