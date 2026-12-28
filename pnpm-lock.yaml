@@ -249,6 +249,15 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
+  packages/cloud:
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+
   packages/cockroachdb-adapter:
     dependencies:
       '@dash/core':
@@ -273,6 +282,9 @@ importers:
 
   packages/container-worker:
     dependencies:
+      '@dash/cloud':
+        specifier: workspace:*
+        version: link:../cloud
       '@dash/core':
         specifier: workspace:*
         version: link:../core
@@ -826,6 +838,9 @@ importers:
 
   packages/site:
     dependencies:
+      '@dash/cloud':
+        specifier: workspace:*
+        version: link:../cloud
       '@dash/core':
         specifier: workspace:*
         version: link:../core
@@ -976,6 +991,9 @@ importers:
       '@dash/adapter-stripe':
         specifier: workspace:*
         version: link:../stripe-adapter
+      '@dash/cloud':
+        specifier: workspace:*
+        version: link:../cloud
       '@dash/core':
         specifier: workspace:*
         version: link:../core

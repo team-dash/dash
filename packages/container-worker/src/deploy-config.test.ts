@@ -33,7 +33,7 @@ describe("demo.dash.io deploy config", () => {
       observability?: unknown;
       durable_objects: { bindings: Array<{ name: string; class_name: string }> };
       exports: Record<string, { type: string; storage: string }>;
-      vars: { DEMO_ENVIRONMENT: string };
+      vars: { DEMO_ENVIRONMENT: string; DASH_REFRESH_EXECUTION: string };
       secrets?: { required: string[] };
       compatibility_date: string;
     };
@@ -60,8 +60,14 @@ describe("demo.dash.io deploy config", () => {
       storage: "sqlite",
     });
     expect(config.vars.DEMO_ENVIRONMENT).toBe("true");
+    expect(config.vars.DASH_REFRESH_EXECUTION).toBe("true");
     expect(config.secrets).toBeUndefined();
     expect(config.compatibility_date).toBe("2026-10-19");
+    const raw = readRepo("wrangler.jsonc");
+    expect(raw).not.toContain("DASH_CLOUD_INSTANCES");
+    expect(raw).not.toContain("workflows");
+    expect(raw).not.toContain("queues");
+    expect(raw).not.toContain("r2_buckets");
   });
 
   it("turns on Workers Logs for the Worker and logs for the container", () => {
@@ -84,6 +90,7 @@ describe("demo.dash.io deploy config", () => {
     expect(dockerfile).toContain("EXPOSE 3000");
     expect(dockerfile).toContain('CMD ["node", ".output/server/index.mjs"]');
     expect(dockerfile).toContain("DEMO_ENVIRONMENT=false");
+    expect(dockerfile).not.toContain("DASH_REFRESH_EXECUTION");
     expect(dockerfile).toContain("pnpm --filter @dash/web build");
     expect(dockerfile).toContain("@sha256:");
   });
@@ -147,6 +154,12 @@ describe("dev.dash.io deploy config", () => {
     expect(config.exports.SiteContainer).toEqual({ type: "durable-object", storage: "sqlite" });
     // The database URI is a Worker secret. It must not be a plain var in this file.
     expect(config.vars).toBeUndefined();
+    const raw = readRepo("wrangler.site.jsonc");
+    expect(raw).not.toContain("DASH_CLOUD_INSTANCES");
+    expect(raw).not.toContain("workflows");
+    expect(raw).not.toContain("queues");
+    expect(raw).not.toContain("r2_buckets");
+    expect(raw).not.toContain("DASH_REFRESH_EXECUTION");
 
     const worker = readRepo(config.main);
     expect(worker).toContain("export class SiteContainer ");

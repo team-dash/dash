@@ -327,7 +327,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Agents page: connect an MCP agent with OAuth or with a token
 - [x] MCP server (`POST /mcp`) for charts and dashboards
 - [x] MCP Apps tools for dashboards and single widgets. See [setup and host test steps](docs/mcp-apps.md).
-- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Execution stays off until an operator turns the switch on. See [Refresh tools for agents](docs/agents/refresh-tools.md).
+- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Local and non-demo hosts keep execution off. The demo host turns execution on at boot. See [Refresh tools for agents](docs/agents/refresh-tools.md) and [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
 - [x] Public health checks (`GET /healthz`, `GET /ping`) that verify the app database
 - [x] OAuth for MCP clients (discovery, dynamic client registration, PKCE, refresh rotation)
 
@@ -578,6 +578,8 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0040](docs/adr/0040-cloud-control-plane.md) — control plane for Cloud instances
 - [ADR 0041](docs/adr/0041-cloud-mcp-gateway.md) — ChatGPT plugin and MCP gateway
 - [ADR 0042](docs/adr/0042-cloud-cold-start-and-cost.md) — cold start and cost estimates
+- [ADR 0043](docs/adr/0043-cloud-instance-provisioning.md) — Cloud instance registry and provision
+- [ADR 0044](docs/adr/0044-demo-refresh-execution.md) — demo refresh execution
 - [Cloud validation summary](docs/cloud/validation-summary.md) — plan assumptions and evidence
 
 ## Deploys

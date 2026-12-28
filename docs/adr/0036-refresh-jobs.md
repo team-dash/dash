@@ -42,7 +42,7 @@ A job needs a durable claim, a retry, and a last good snapshot.
 - A leased job that does not finish returns to the queue after the lease ends.
 - `refresh_audit` is append-only.
 - `get_refresh_audit` returns audit rows. Data Analyst can read. Only Data Management can trigger.
-- Refresh execution stays off until an operator turns the switch on.
+- Local and non-demo hosts keep refresh execution off. The demo host switch is in ADR 0044.
 
 ## Consequences
 

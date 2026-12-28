@@ -8,6 +8,22 @@ All notable changes to Dash are documented here.
 
 - The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.
 
+### Added
+
+- ADR 0038 through ADR 0042 record the Dash Cloud architecture validation.
+  `docs/cloud/validation-summary.md` lists each plan assumption as confirmed, changed, or unknown.
+  The README architecture list links to those notes.
+- ADR 0043 records the Phase 1 Cloud instance registry, provision runner, and owner invite.
+  `DASH_CLOUD_INSTANCES` stays off by default.
+  A managed instance uses a single-use owner invite in place of public first-admin registration.
+  Dash Cloud uses Cloudflare Containers only.
+  Each instance host is a generated slug under `DASH_CLOUD_BASE_DOMAIN`.
+- ADR 0038, ADR 0039, ADR 0040, ADR 0042, and the validation summary mark the Cloud Run, Cloud NAT, custom-domain, and Cloudflare for SaaS notes as superseded.
+- The demo Worker `dash-development` sets `DASH_REFRESH_EXECUTION` to `true`.
+- At boot, the demo host upserts `settings` document `refresh_execution`.
+- The boot write stores one audit row with actor `system`.
+- Local and non-demo hosts keep the switch off. See [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
+
 ### Fixed
 
 - Refresh list, schema hash, and dependency map reads now use the caller workspace visibility rules.
@@ -16,9 +32,6 @@ All notable changes to Dash are documented here.
 
 ### Added
 
-- ADR 0038 through ADR 0042 record the Dash Cloud architecture validation.
-  `docs/cloud/validation-summary.md` lists each plan assumption as confirmed, changed, or unknown.
-  The README architecture list links to those notes.
 - `docs/refresh/operating-cost-assessment.md` separates agent costs from platform costs. Platform-funded AI inference is zero. The free tick stays the default scheduler path.
 - The cost note cites each code limit with a file and a line.
 - The lease note states the workspace cap, the dataset cap, and the source cap.

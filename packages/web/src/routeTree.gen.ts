@@ -46,6 +46,7 @@ import { Route as ApiAuthInvitationRouteImport } from './routes/api/auth/invitat
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth/me'
+import { Route as ApiAuthOwnerInviteRouteImport } from './routes/api/auth/owner-invite'
 import { Route as ApiAuthRegisterRouteImport } from './routes/api/auth/register'
 import { Route as ApiDashboardsIndexRouteImport } from './routes/api/dashboards.index'
 import { Route as ApiDashboardsIdRouteImport } from './routes/api/dashboards.$id'
@@ -283,6 +284,11 @@ const ApiAuthLogoutRoute = ApiAuthLogoutRouteImport.update({
 const ApiAuthMeRoute = ApiAuthMeRouteImport.update({
   id: '/api/auth/me',
   path: '/api/auth/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthOwnerInviteRoute = ApiAuthOwnerInviteRouteImport.update({
+  id: '/api/auth/owner-invite',
+  path: '/api/auth/owner-invite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthRegisterRoute = ApiAuthRegisterRouteImport.update({
@@ -577,6 +583,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
+  '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -665,6 +672,7 @@ export interface FileRoutesByTo {
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
+  '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -755,6 +763,7 @@ export interface FileRoutesById {
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
+  '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -845,6 +854,7 @@ export interface FileRouteTypes {
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
+    | '/api/auth/owner-invite'
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -933,6 +943,7 @@ export interface FileRouteTypes {
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
+    | '/api/auth/owner-invite'
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1022,6 +1033,7 @@ export interface FileRouteTypes {
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
+    | '/api/auth/owner-invite'
     | '/api/auth/register'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1099,6 +1111,7 @@ export interface RootRouteChildren {
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
+  ApiAuthOwnerInviteRoute: typeof ApiAuthOwnerInviteRoute
   ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
@@ -1401,6 +1414,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/me'
       fullPath: '/api/auth/me'
       preLoaderRoute: typeof ApiAuthMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/owner-invite': {
+      id: '/api/auth/owner-invite'
+      path: '/api/auth/owner-invite'
+      fullPath: '/api/auth/owner-invite'
+      preLoaderRoute: typeof ApiAuthOwnerInviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/register': {
@@ -1899,6 +1919,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,
+  ApiAuthOwnerInviteRoute: ApiAuthOwnerInviteRoute,
   ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,

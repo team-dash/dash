@@ -7,6 +7,14 @@ Cooper must approve each item that needs new spend.
 
 Date of the official document check: December 28, 2026.
 
+## Later decision
+
+On December 27, 2026, Cooper decided that Dash Cloud uses Cloudflare only.
+The Cloud Run and Cloud NAT parts of this ADR are superseded.
+Cooper also decided that each instance uses a hostname under the Dash domain.
+The custom-domain and Cloudflare for SaaS parts of this ADR are superseded.
+See [ADR 0043](0043-cloud-instance-provisioning.md).
+
 ## Context
 
 The architecture plan uses:

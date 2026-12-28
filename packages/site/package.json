@@ -13,6 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@dash/cloud": "workspace:*",
     "@dash/core": "workspace:*",
     "better-auth": "1.7.29",
     "lucide-react": "1.84.0",

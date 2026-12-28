@@ -1,10 +1,10 @@
 # Refresh production readiness
 
-This checklist is for the day that Cooper turns refresh execution on.
-Refresh execution stays off until that day.
-This phase does not turn the switch on.
-This phase does not change production config.
-This phase does not spend money.
+This checklist records the refresh switch, the scheduler, and the leftover stored data.
+The demo host turns refresh execution on after the demo deploy.
+Local and non-demo hosts keep the switch off.
+This note does not change production config for any other host.
+This note does not spend money.
 
 See [the operating cost assessment](operating-cost-assessment.md) for the cost split.
 See [the Definition of Done matrix](dod-test-matrix.md) for the tests.
@@ -24,22 +24,16 @@ The switch has two parts.
 The `settings` document `refresh_execution` must have `enabled` true.
 Any other value fails closed.
 
-## Rollout steps
+## Demo rollout steps
 
-Do these steps in order.
+Do these steps in order after the demo deploy.
 Stop if a step fails.
 
-1. Confirm that the demo still has the switch off.
-2. Confirm that `GET /api/refresh/page` shows the switch as off.
-3. Confirm that a trigger returns `refresh_disabled`.
-4. Read [the operating cost assessment](operating-cost-assessment.md).
-5. Ask Cooper to approve the switch, the scheduler, and any production config.
-6. After that approval, set the environment switch and the database control.
-7. Trigger one dataset refresh in a non-demo workspace if Cooper names that workspace.
-8. Watch the Refresh page and the audit log.
-9. Keep the last good snapshot if a job fails.
-
-This phase does not run steps 6 to 9.
+1. Confirm that `GET /api/refresh/page` shows the switch as on.
+2. Confirm that a dataset schedule can queue a job while the container is awake.
+3. Watch the Refresh page and the audit log.
+4. Keep the last good snapshot if a job fails.
+5. Keep per-dataset auto refresh flags as they are unless a person changes one.
 
 ## Monitor the refresh
 
@@ -62,11 +56,24 @@ Watch these codes:
 - `credential_revoked`
 - `role_forbidden`
 
+## Demo switch
+
+See [ADR 0044](../adr/0044-demo-refresh-execution.md).
+`wrangler.jsonc` sets `DASH_REFRESH_EXECUTION` to `true` on Worker `dash-development`.
+`containerEnv` copies that var only when the value is `1` or `true`.
+At boot, the demo host writes the database control only when both gates allow it.
+`DEMO_ENVIRONMENT` must be true.
+The boot write upserts `settings` document `refresh_execution`.
+The boot write stores one audit row with actor `system`.
+A local process and the image default keep the switch off.
+
 ## Rollback
 
-Turn the switch off.
-Set `DASH_REFRESH_EXECUTION` to a value other than `1` or `true`.
-Or set `refresh_execution.enabled` to a value other than true.
+Remove `DASH_REFRESH_EXECUTION` from `wrangler.jsonc`, or set it to a value other than `1` or `true`.
+Then redeploy the demo Worker.
+The environment half then fails closed.
+A leftover `settings` document with `enabled` true is harmless while the environment half is off.
+You can also set `refresh_execution.enabled` to a value other than true.
 
 After the switch is off:
 
@@ -90,6 +97,8 @@ Rollback does not delete a snapshot.
 - There is no cancel tool.
 - Jobs, history, and audit rows have no TTL.
 - The in-process scan stops when the container sleeps.
+- Scheduled refreshes pause after one idle hour on the free path.
+- This project adds no wake caller for that idle sleep.
 - A tick scans only the caller workspace.
 - One scan reads at most 100 due rows.
 - One workspace, one dataset, and one source have at most one leased job.
@@ -114,12 +123,12 @@ Do not delete or migrate this data in this phase.
 
 ## Readiness blockers
 
-These items block production execution:
+These items still apply outside the demo host:
 
-1. Cooper has not approved the switch.
-2. Cooper has not chosen the free tick or a paid scheduler.
-3. Production config stays unchanged until Cooper approves a change.
+1. A non-demo host needs a separate switch approval.
+2. Cooper chose the free tick for the demo.
+3. Production config for any other host stays unchanged.
 4. Leftover stored data stays until Cooper decides.
 
-The code is ready for that decision.
-The switch stays off.
+The demo switch uses the free tick.
+The switch stays off on every host that lacks the demo vars.

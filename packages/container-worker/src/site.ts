@@ -14,6 +14,8 @@ export interface Env {
   AUTH_PASSWORDLESS?: string;
   /** Worker secret. Better Auth signs its short-lived session with this value. */
   BETTER_AUTH_SECRET?: string;
+  DASH_CLOUD_INSTANCES?: string;
+  DASH_CLOUD_BASE_DOMAIN?: string;
 }
 
 /** Runs the Next.js server of `@dash/site`. See ADR 0013. */

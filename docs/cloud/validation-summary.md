@@ -20,18 +20,28 @@ The ADRs are:
 No price in the plan is approved.
 No estimate in ADR 0042 is a measurement.
 
+## Later decision
+
+On December 27, 2026, Cooper decided that Dash Cloud uses Cloudflare only.
+The Cloud Run and Cloud NAT rows below are superseded.
+Cooper also decided that each instance uses a hostname under the Dash domain.
+The custom-domain and Cloudflare for SaaS row below is superseded.
+See [ADR 0043](../adr/0043-cloud-instance-provisioning.md).
+Customers cannot get a fixed outbound IP for allowlists unless a later check confirms a Cloudflare option.
+
 ## Result values
 
 - Confirmed: the plan claim matches the repository or the official document.
 - Changed: the plan claim is not accurate for the current repository or the current official document.
 - Unknown: the spike cannot confirm the claim without a live test, a dashboard read, or a later measurement.
+- Superseded: a later Cooper decision replaces the claim.
 
 ## Plan assumptions
 
 | Assumption | Result | Evidence |
 | --- | --- | --- |
 | Cloudflare can be the first control plane, router, and container provider. | Confirmed | The repository already deploys Workers and Containers. See `wrangler.jsonc` and [ADR 0006](../adr/0006-dev-workers-container.md). Containers are GA. See [ADR 0038](../adr/0038-cloud-compute-provider.md). |
-| Cloud Run can stay as a fallback behind a provider interface. | Confirmed | Cloud Run documents static egress with VPC and Cloud NAT. The repository has no Cloud Run code. New Cloud Run spend needs Cooper's approval. See [ADR 0038](../adr/0038-cloud-compute-provider.md) and [ADR 0039](../adr/0039-cloud-outbound-networking.md). |
+| Cloud Run can stay as a fallback behind a provider interface. | Superseded | Cooper decided on December 27, 2026 that Dash Cloud uses Cloudflare only. See [ADR 0043](../adr/0043-cloud-instance-provisioning.md). |
 | MongoDB can store persistent app data. | Confirmed | [ADR 0007](../adr/0007-mongodb-app-state.md) stores app state in the database named by `MONGODB_URI`. |
 | The live app database is MongoDB Atlas. | Unknown | The repository requires MongoDB. It does not name the live cluster vendor. |
 | One organization can own more than one isolated instance. | Changed | [ADR 0019](../adr/0019-dash-cloud-plans-and-prices.md) says that each Cloud organization has one container. Cloud provision does not exist. The account page shows the organization only. See [ADR 0012](../adr/0012-dash-cloud-accounts.md). |
@@ -52,8 +62,8 @@ No estimate in ADR 0042 is a measurement.
 | Cloudflare Containers provide a static outbound address. | Changed | Official Containers pages do not publish a static container egress address. |
 | Cloudflare One dedicated egress addresses apply to Container database traffic. | Unknown | Those addresses are a Zero Trust Enterprise add-on for Gateway traffic. The pages do not say that Container egress uses them. |
 | Workers VPC gives a container a private TCP path to Atlas or PostgreSQL. | Unknown | Workers VPC is beta and documents Worker `fetch()` and `connect()`. The Containers pages do not document that container path. |
-| Cloud Run with VPC and Cloud NAT can provide a static outbound address. | Confirmed | Google documents Direct VPC egress, `--vpc-egress=all-traffic`, and Cloud NAT with a reserved address. |
-| A customer can allowlist one stable Dash address today. | Changed | Dash cannot publish that address from the Containers documents. A customer must allow a wider range, use `0.0.0.0/0` with TLS and credentials, or wait for the Cloud Run fallback. |
+| Cloud Run with VPC and Cloud NAT can provide a static outbound address. | Superseded | Cooper decided on December 27, 2026 that Dash Cloud uses Cloudflare only. Cloud NAT is not a Dash path. |
+| A customer can allowlist one stable Dash address today. | Changed | Dash cannot publish that address from the Containers documents. A customer cannot get a fixed outbound IP unless a later check confirms a Cloudflare option. |
 | Workers can route each hostname to one instance. | Confirmed | A Worker already receives `demo.dash.io` and forwards to one container. Multi-instance hostname lookup is not in the code yet. |
 | Durable Objects can coordinate each instance. | Confirmed | Each current container already has a Durable Object. |
 | Workflows and Queues are available on Workers Free and Workers Paid. | Confirmed | Official pages list both plans. The repository does not use them yet. Live account state is unknown. Included amounts are not a budget. |
@@ -63,7 +73,7 @@ No estimate in ADR 0042 is a measurement.
 | Atlas connection limits can bound instance count on one cluster. | Confirmed | The Node driver default pool size is 100. Dash does not set `maxPoolSize` on the app-state client. The Atlas example uses 1,500 connections for each M10 node. The 15-instance figure in ADR 0040 is an estimate. |
 | Atlas database-user limits can bound scoped credentials. | Confirmed | An Atlas project allows 500 database users. |
 | Wildcard `*.dash.io` host routes already exist. | Changed | Current routes are `demo.dash.io` and `dev.dash.io`. |
-| Cloudflare for SaaS can attach a customer hostname. | Confirmed | Official plans include 100 custom hostnames on non-Enterprise plans. This repository does not configure that product. Custom domains stay in a later phase. |
+| Cloudflare for SaaS can attach a customer hostname. | Superseded | Cooper decided on December 27, 2026 that each instance uses a hostname under the Dash domain. Customer custom domains are out of scope. |
 | Public first-admin registration is already off for Cloud. | Changed | The first user of an empty instance can still register. See `packages/web/src/server/services/account-policy.ts`. |
 | One ChatGPT plugin can use `https://mcp.dash.io/mcp`. | Confirmed | A public plugin can use one fixed HTTPS MCP URL. The host does not exist in this repository yet. |
 | The Apps SDK name is still the current OpenAI document name. | Changed | `https://developers.openai.com/apps-sdk/` opens the plugin documents on December 28, 2026. |
@@ -82,7 +92,8 @@ No estimate in ADR 0042 is a measurement.
 ## Items that need Cooper's decision
 
 - Approve or refuse production use of the beta `durable_object` schedule policy.
-- Approve or refuse Cloud Run and Cloud NAT spend for static egress or private paths.
+- Cloud Run and Cloud NAT spend is superseded. Dash Cloud uses Cloudflare only.
+- Customer custom domains and Cloudflare for SaaS are superseded.
 - Confirm whether the current Cloudflare account already has Workers Paid, R2, Workflows, and Queues.
 - Approve or refuse a dedicated Atlas cluster for Cloud instances.
 - Approve or refuse a public ChatGPT plugin submission and the `mcp.dash.io` host.
