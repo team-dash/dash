@@ -51,7 +51,7 @@ export async function enableDemoRefreshExecution(): Promise<boolean> {
 
 /**
  * Start the boot write and make refresh checks wait for it.
- * A write error leaves the switch off.
+ * A write error leaves the first check to write the row again.
  */
 export function startDemoRefreshBoot(): void {
   holdRefreshChecksUntil(

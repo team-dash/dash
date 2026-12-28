@@ -20,13 +20,24 @@ The Refresh page showed that time as `lastRefreshAt`.
 The demo boot write stores one audit row in workspace `system`.
 The workspace audit read filtered that row out.
 
+A refresh used `{ includeUnowned: false }` for every job.
+An admin browser session in that admin personal workspace can query a source with no owner.
+The refresh then failed with `Data source not found`.
+The dataset still showed stored rows in the app.
+
 ## Decision
 
 - A refresh derives the output schema from the live sources for validation.
 - The refresh keeps the stored dataset columns for later readers.
 - A refresh stops with `schema_drift` when a column name or type family changes.
 - The history row records the new schema hash on that drift.
-- A failed job stores a stage and a safe message.
+- A refresh uses the same source owner rules as a dataset query in that workspace.
+- An admin personal workspace can use a source with no owner.
+- A shared workspace cannot use a source with no owner.
+- The sample workspace can use a source that the sample record names.
+- A token still cannot use a source with no owner.
+- A failed job stores `errorStage` and a safe message.
+- A failed history row stores the same `errorStage`.
 - The message has no host, URI, credential, or row value.
 - The same text goes on the job, the history row, and the audit row.
 - A build failure marks the job `failed` on that attempt.
@@ -38,10 +49,16 @@ The workspace audit read filtered that row out.
 - A failed history row has `rowCount` null and `snapshotId` null.
 - A successful history row stores the new `rowCount` and `snapshotId`.
 - The boot write stores one audit row in workspace `system`.
-- A workspace audit read returns only rows for that workspace.
+- The first refresh check writes that row when the demo gates hold.
+- A workspace audit read returns rows for that workspace.
+- That read also returns the system boot row for `refresh_execution`.
+- That system row holds no tenant data.
+- A read for one dataset does not return the system boot row.
 
 ## Consequences
 
 - An operator can read the failure stage without a secret.
 - A failed build marks the job failed and leaves the queue.
 - A failed attempt does not move `lastRefreshAt`.
+- A workspace admin can see the demo switch change in the audit.
+- A refresh can use each source that a dataset query in that workspace can use.

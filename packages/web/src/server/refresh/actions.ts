@@ -14,6 +14,7 @@ import { listDataSources } from "../services/data-sources.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
 import { writeRefreshAudit } from "./audit.ts";
+import { DEMO_REFRESH_AUDIT_ACTION, DEMO_REFRESH_AUDIT_WORKSPACE } from "./demo-execution.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import { listDependencyEdges } from "./edges.ts";
 import { autoRefreshOf, getRefreshPolicies } from "./policies.ts";
@@ -104,6 +105,7 @@ export async function getRefreshStatus(auth: WorkspaceAuthContext, datasetId: st
             trigger: job.trigger,
             kind: job.kind,
             errorCode: job.errorCode ?? null,
+            errorStage: job.errorStage ?? null,
             errorDetail: job.errorDetail ?? null,
           }
         : null,
@@ -129,6 +131,7 @@ export async function getRefreshHistory(auth: WorkspaceAuthContext, datasetId?: 
         status: row.status,
         snapshotId: row.snapshotId,
         rowCount: row.rowCount,
+        errorStage: row.errorStage ?? null,
         errorDetail: row.errorDetail ?? null,
         createdAt: row.createdAt,
       })),
@@ -146,8 +149,19 @@ export async function getRefreshAudit(
       const dataset = await getDataset(datasetViewer(auth), datasetId);
       if (!dataset || dataset.workspaceId !== auth.workspace.id) return NOT_FOUND;
     }
-    const filter: Record<string, string> = { workspaceId: auth.workspace.id };
-    if (datasetId) filter.targetId = datasetId;
+    const filter: Record<string, unknown> = datasetId
+      ? { workspaceId: auth.workspace.id, targetId: datasetId }
+      : {
+          $or: [
+            { workspaceId: auth.workspace.id },
+            {
+              workspaceId: DEMO_REFRESH_AUDIT_WORKSPACE,
+              actorUserId: "system",
+              action: DEMO_REFRESH_AUDIT_ACTION,
+              targetId: "refresh_execution",
+            },
+          ],
+        };
     const paginate = input.page !== undefined || input.pageSize !== undefined;
     const pageSize = paginate ? Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 20))) : 100;
     const page = paginate ? Math.max(1, Math.floor(input.page ?? 1)) : 1;

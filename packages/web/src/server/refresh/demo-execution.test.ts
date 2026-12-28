@@ -157,7 +157,7 @@ describe("demo refresh execution boot", () => {
     expect(await settingsDoc()).toMatchObject({ enabled: true });
   });
 
-  it("keeps the system boot audit row out of a workspace audit read", async () => {
+  it("shows the system boot audit row in a workspace audit read", async () => {
     process.env.DEMO_ENVIRONMENT = "true";
     process.env.DASH_REFRESH_EXECUTION = "true";
     expect(await enableDemoRefreshExecution()).toBe(true);
@@ -182,10 +182,23 @@ describe("demo refresh execution boot", () => {
         createdAt: admin.createdAt,
       },
     };
+    await (await refreshAudit()).insertOne({
+      _id: "other-system-row",
+      workspaceId: DEMO_REFRESH_AUDIT_WORKSPACE,
+      actorUserId: "system",
+      credentialId: null,
+      action: "other_system_action",
+      targetKind: "settings",
+      targetId: "other",
+      result: "ok",
+      code: null,
+      createdAt: admin.createdAt,
+    });
     const listed = await getRefreshAudit(auth, {});
     expect(listed.ok).toBe(true);
     if (listed.ok) {
-      expect(listed.audit.some((row) => row.action === DEMO_REFRESH_AUDIT_ACTION)).toBe(false);
+      expect(listed.audit.some((row) => row.action === DEMO_REFRESH_AUDIT_ACTION)).toBe(true);
+      expect(listed.audit.some((row) => row.action === "other_system_action")).toBe(false);
     }
     const other = await createUser({
       email: "boot-audit-other@example.com",
@@ -212,7 +225,8 @@ describe("demo refresh execution boot", () => {
     );
     expect(otherListed.ok).toBe(true);
     if (otherListed.ok) {
-      expect(otherListed.audit.some((row) => row.action === DEMO_REFRESH_AUDIT_ACTION)).toBe(false);
+      expect(otherListed.audit.some((row) => row.action === DEMO_REFRESH_AUDIT_ACTION)).toBe(true);
+      expect(otherListed.audit.some((row) => row.action === "other_system_action")).toBe(false);
     }
     expect(await auditRows()).toHaveLength(1);
     expect((await auditRows())[0]).toMatchObject({
@@ -220,6 +234,16 @@ describe("demo refresh execution boot", () => {
       actorUserId: "system",
       action: DEMO_REFRESH_AUDIT_ACTION,
     });
+  });
+
+  it("writes the boot audit row on the first refresh check after deploy", async () => {
+    process.env.DEMO_ENVIRONMENT = "true";
+    process.env.DASH_REFRESH_EXECUTION = "true";
+    expect(await settingsDoc()).toBeNull();
+    expect(await auditRows()).toEqual([]);
+    expect(await refreshExecutionAllowed()).toBe(true);
+    expect(await settingsDoc()).toMatchObject({ enabled: true });
+    expect(await auditRows()).toHaveLength(1);
   });
 
   it("starts the boot write from the plugin entry", async () => {

@@ -22,9 +22,9 @@ import {
   type DataSourceKind,
   type DataSourceRecord,
 } from "@dash/core";
-import { assertUserExists, getSecret } from "../auth.ts";
+import { assertUserExists, findUserById, getSecret } from "../auth.ts";
 import { decryptJson, encryptJson, randomId } from "../crypto.ts";
-import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
+import { dataSources, getDb, nowIso, workspaces, type DataSourceDoc } from "../db.ts";
 import { personalWorkspaceId } from "./workspaces.ts";
 
 /** The workspace a caller selected, and whether that caller may see a source with no owner. */
@@ -47,6 +47,22 @@ export function dataSourceAccess(auth: {
     includeUnowned:
       auth.via === "session" && auth.user.role === "admin" && auth.workspace.id === personalWorkspaceId(auth.user.id),
   };
+}
+
+/**
+ * Source access for a background job in one workspace.
+ * The owner rules match a dataset query in that workspace.
+ * An admin personal workspace can use a source with no owner.
+ * A token still cannot. A shared workspace still cannot.
+ */
+export async function dataSourceAccessForWorkspace(workspaceId: string): Promise<DataSourceAccess> {
+  const workspace = await (await workspaces()).findOne({ _id: workspaceId });
+  let includeUnowned = false;
+  if (workspace?.kind === "personal" && workspace.ownerId) {
+    const owner = await findUserById(workspace.ownerId);
+    includeUnowned = owner?.role === "admin" && workspaceId === personalWorkspaceId(owner._id);
+  }
+  return { workspaceId, includeUnowned };
 }
 
 function nonEmpty(value: unknown): string | null {

@@ -19,6 +19,14 @@ export function holdRefreshChecksUntil(write: Promise<void>): void {
  */
 export async function refreshExecutionAllowed(): Promise<boolean> {
   await bootWrite;
+  try {
+    const demo = await import("./demo-execution.ts");
+    if (demo.demoEnvironmentAllowsRefresh() && envAllowsRefreshExecution()) {
+      await demo.enableDemoRefreshExecution();
+    }
+  } catch (error) {
+    console.error("The demo refresh switch write failed.", error);
+  }
   if (!envAllowsRefreshExecution()) return false;
   try {
     const doc = await (await refreshExecutionControl()).findOne({ _id: "refresh_execution" });

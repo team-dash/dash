@@ -24,6 +24,11 @@ All notable changes to Dash are documented here.
 ### Fixed
 
 - Couchbase export waits up to 45 seconds for the index. The previous wait of 20 seconds failed on a loaded CI runner.
+- A refresh uses the same source owner rules as a dataset query in that workspace.
+- An admin personal workspace can refresh a dataset whose sources have no owner.
+- A failed job and a failed history row store `errorStage`.
+- A workspace audit read includes the system boot row for `refresh_execution`.
+- The first refresh check writes that boot row when the demo gates hold.
 
 ### Added
 

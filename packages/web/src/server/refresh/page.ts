@@ -43,6 +43,7 @@ export interface RefreshPageJob {
   status: string;
   trigger: string;
   errorCode: string | null;
+  errorStage: string | null;
   errorDetail: string | null;
 }
 
@@ -210,6 +211,7 @@ function jobView(row: RefreshJobDoc | undefined): RefreshPageJob | null {
         status: row.status,
         trigger: row.trigger,
         errorCode: row.errorCode ?? null,
+        errorStage: row.errorStage ?? null,
         errorDetail: row.errorDetail ?? null,
       }
     : null;
