@@ -43,6 +43,7 @@ export interface RefreshPageJob {
   status: string;
   trigger: string;
   errorCode: string | null;
+  errorDetail: string | null;
 }
 
 export interface RefreshPageSchema {
@@ -203,7 +204,15 @@ async function latestSucceededAt(workspaceId: string, field: "datasetId" | "sour
 }
 
 function jobView(row: RefreshJobDoc | undefined): RefreshPageJob | null {
-  return row ? { id: row._id, status: row.status, trigger: row.trigger, errorCode: row.errorCode ?? null } : null;
+  return row
+    ? {
+        id: row._id,
+        status: row.status,
+        trigger: row.trigger,
+        errorCode: row.errorCode ?? null,
+        errorDetail: row.errorDetail ?? null,
+      }
+    : null;
 }
 
 /** One read model for the Refresh page. The call uses the caller workspace. */
@@ -307,7 +316,7 @@ export async function getRefreshPage(
                 lastRunAt: schedule.lastRunAt,
               }
             : null,
-          lastRefreshAt: schedule?.lastRunAt ?? datasetSuccess.get(dataset._id) ?? null,
+          lastRefreshAt: schedule?.lastRefreshAt ?? datasetSuccess.get(dataset._id) ?? null,
           nextRefreshAt: schedule?.enabled ? schedule.nextRunAt || null : null,
           job: jobView(datasetJobs.get(dataset._id)),
           schema: await latestHashes(auth.workspace.id, "dataset", dataset._id),

@@ -260,7 +260,9 @@ describe("refresh definition of done", () => {
     const history = await getRefreshHistory(authFor(admin, workspaceId), datasetId);
     expect(history.ok).toBe(true);
     if (history.ok) {
-      expect(history.history.some((row) => row.datasetId === datasetId && row.status === "failed")).toBe(true);
+      const failed = history.history.find((row) => row.datasetId === datasetId && row.status === "failed");
+      expect(failed).toMatchObject({ status: "failed", rowCount: null, snapshotId: null });
+      expect(failed?.errorDetail).toMatch(/^(schema|build|snapshot): /);
     }
   });
 

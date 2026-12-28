@@ -104,6 +104,19 @@ async function schemasFor(access: DataSourceAccess, spec: MergeSpecInput | Merge
   }
 }
 
+/**
+ * Drop the stored output schema before a refresh rebuild.
+ * The saved schema can mark a column nullable from result rows.
+ * A later source sample can derive a different nullable flag.
+ * The refresh path derives the schema from the live sources.
+ */
+export function storedSpecForRefresh(specInput: unknown): unknown {
+  if (!specInput || typeof specInput !== "object" || Array.isArray(specInput)) return specInput;
+  const rest = { ...(specInput as Record<string, unknown>) };
+  delete rest.outputSchema;
+  return rest;
+}
+
 /** Run a stored dataset spec and return the new rows. This call does not save the dataset. */
 export async function runDatasetSpec(
   access: DataSourceAccess,

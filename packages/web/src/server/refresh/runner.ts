@@ -1,8 +1,9 @@
 import { randomId } from "../crypto.ts";
-import { datasets, refreshHistory, refreshPolicies, schemaSnapshots } from "../db.ts";
-import { runDatasetSpec } from "../services/dataset-build.ts";
+import { datasets, refreshHistory, refreshPolicies, refreshSchedules, schemaSnapshots } from "../db.ts";
+import { runDatasetSpec, storedSpecForRefresh } from "../services/dataset-build.ts";
 import { schemaForDataSource } from "../services/query.ts";
 import { writeRefreshAuditRecord } from "./audit.ts";
+import { refreshFailureDetail } from "./failure.ts";
 import { autoRefreshOf } from "./policies.ts";
 import {
   JOB_HEARTBEAT_MS,
@@ -14,9 +15,11 @@ import {
   jobLeaseHeld,
   retryOrFailRefreshJob,
 } from "./queue.ts";
+import { columnTypeFamily } from "@dash/merge";
 import { hashAdapterSchema, hashDatasetSchema } from "./hash.ts";
+import type { MergeOutputColumn } from "@dash/core";
 import { recordDatasetSchema, recordSourceSchema } from "./snapshots.ts";
-import { writeDatasetSnapshot, readCurrentDatasetRows } from "./snapshots-data.ts";
+import { writeDatasetSnapshot } from "./snapshots-data.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import type { RefreshJobDoc } from "../db.ts";
 
@@ -31,13 +34,13 @@ async function latestSourceHash(workspaceId: string, sourceId: string): Promise<
   return row?.schemaHash ?? null;
 }
 
-async function latestDatasetHash(workspaceId: string, datasetId: string): Promise<string | null> {
-  const row = await (await schemaSnapshots())
-    .find({ workspaceId, subjectKind: "dataset", datasetId })
-    .sort({ createdAt: -1 })
-    .limit(1)
-    .next();
-  return row?.schemaHash ?? null;
+/** Return true when the rebuilt columns differ from the stored dataset contract. */
+function datasetContractChanged(stored: readonly MergeOutputColumn[], built: readonly MergeOutputColumn[]): boolean {
+  if (stored.length !== built.length) return true;
+  return stored.some((column, index) => {
+    const other = built[index];
+    return !other || column.name !== other.name || columnTypeFamily(column.type) !== columnTypeFamily(other.type);
+  });
 }
 
 async function writeHistory(input: {
@@ -48,6 +51,7 @@ async function writeHistory(input: {
   snapshotId: string | null;
   rowCount: number | null;
   schemaHash: string | null;
+  errorDetail?: string | null;
 }): Promise<void> {
   await (await refreshHistory()).insertOne({
     _id: randomId(),
@@ -60,6 +64,7 @@ async function writeHistory(input: {
     snapshotId: input.snapshotId,
     rowCount: input.rowCount,
     status: input.status,
+    errorDetail: input.errorDetail ?? null,
     createdAt: new Date().toISOString(),
   });
 }
@@ -90,24 +95,24 @@ async function withJobTimeout<T>(work: Promise<T>): Promise<T> {
 async function failJob(
   job: RefreshJobDoc,
   code: string,
-  before: Record<string, unknown>[],
-  snapshotId: string | null,
   schemaHash: string | null,
   terminal: boolean,
+  detail: string,
 ): Promise<{ ok: false; code: string }> {
   const outcome = terminal
-    ? (await finishRefreshJob(job._id, "failed", code, new Date(), job.leaseOwner) ? "failed" : "lost")
-    : await retryOrFailRefreshJob(job, code);
+    ? (await finishRefreshJob(job._id, "failed", code, new Date(), job.leaseOwner, undefined, detail) ? "failed" : "lost")
+    : await retryOrFailRefreshJob(job, code, new Date(), Math.random, detail);
   if (outcome === "lost") return { ok: false, code: "refresh_timeout" };
   if (job.datasetId) {
     await writeHistory({
       workspaceId: job.workspaceId,
       datasetId: job.datasetId,
       jobId: job._id,
-      status: outcome === "failed" ? "failed" : "queued",
-      snapshotId,
-      rowCount: before.length,
+      status: "failed",
+      snapshotId: null,
+      rowCount: null,
       schemaHash,
+      errorDetail: detail,
     });
   }
   await writeRefreshAuditRecord({
@@ -119,6 +124,7 @@ async function failJob(
     targetId: job.datasetId ?? job._id,
     result: "error",
     code,
+    detail,
   });
   return { ok: false, code };
 }
@@ -152,9 +158,9 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
     await finishRefreshJob(job._id, "cancelled", "refresh_disabled", new Date(), job.leaseOwner);
     return { ok: false, code: "refresh_disabled" };
   }
-  const before = await readCurrentDatasetRows(job.workspaceId, job.datasetId);
   const access = { workspaceId: job.workspaceId, includeUnowned: false };
   const stopHeartbeat = startLeaseHeartbeat(job);
+  let stage = "schema";
   try {
     await extendRefreshLease(job._id, job.leaseOwner ?? RUNNER_OWNER);
     for (const source of row.sources) {
@@ -164,44 +170,50 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
       if (!previousHash) {
         await recordSourceSchema(job.workspaceId, source.dataSourceId, schema);
       } else if (previousHash !== currentHash) {
-        return failJob(job, "schema_drift", before, row.currentSnapshotId ?? null, currentHash, true);
+        return failJob(job, "schema_drift", currentHash, true, "schema: The source schema hash changed.");
       }
     }
     if (!row.spec) {
-      await finishRefreshJob(job._id, "failed", "invalid_request", new Date(), job.leaseOwner);
+      await finishRefreshJob(job._id, "failed", "invalid_request", new Date(), job.leaseOwner, undefined, "build: The dataset has no spec.");
       return { ok: false, code: "invalid_request" };
     }
+    stage = "build";
     await extendRefreshLease(job._id, job.leaseOwner ?? RUNNER_OWNER);
-    const built = await withJobTimeout(runDatasetSpec(access, row.spec));
+    const built = await withJobTimeout(runDatasetSpec(access, storedSpecForRefresh(row.spec)));
     if (built.truncated) {
-      return failJob(job, "refresh_partial", before, row.currentSnapshotId ?? null, null, false);
+      return failJob(job, "refresh_partial", null, true, "build: The refresh reached the row cap.");
     }
     const outputHash = hashDatasetSchema(built.schema);
-    const previousDatasetHash = (await latestDatasetHash(job.workspaceId, job.datasetId)) ?? hashDatasetSchema(row.schema);
-    if (previousDatasetHash !== outputHash) {
-      return failJob(job, "schema_drift", before, row.currentSnapshotId ?? null, outputHash, true);
+    if (datasetContractChanged(row.schema, built.schema)) {
+      return failJob(job, "schema_drift", outputHash, true, "schema: The dataset schema changed.");
     }
     if (!(await credentialAllowsClaim(job.credentialId))) {
-      return failJob(job, "credential_revoked", before, row.currentSnapshotId ?? null, null, true);
+      return failJob(job, "credential_revoked", null, true, "claim: The credential is revoked.");
     }
     await extendRefreshLease(job._id, job.leaseOwner ?? RUNNER_OWNER);
     if (!(await jobLeaseHeld(job._id, job.leaseOwner))) {
       return { ok: false, code: "refresh_timeout" };
     }
+    stage = "snapshot";
     const written = await writeDatasetSnapshot({
       workspaceId: job.workspaceId,
       datasetId: job.datasetId,
       rows: built.rows,
-      schema: built.schema,
+      schema: row.schema,
       truncated: built.truncated,
     });
-    await recordDatasetSchema(job.workspaceId, job.datasetId, built.schema);
+    await recordDatasetSchema(job.workspaceId, job.datasetId, row.schema);
     await (await refreshPolicies()).updateOne(
       { workspaceId: job.workspaceId, datasetId: job.datasetId },
-      { $set: { currentSnapshotId: written.snapshotId, schemaHash: outputHash, updatedAt: new Date().toISOString() } },
+      { $set: { currentSnapshotId: written.snapshotId, schemaHash: hashDatasetSchema(row.schema), updatedAt: new Date().toISOString() } },
     );
-    const finished = await finishRefreshJob(job._id, "succeeded", null, new Date(), job.leaseOwner);
+    const finishedAt = new Date();
+    const finished = await finishRefreshJob(job._id, "succeeded", null, finishedAt, job.leaseOwner);
     if (!finished) return { ok: false, code: "refresh_timeout" };
+    await (await refreshSchedules()).updateOne(
+      { workspaceId: job.workspaceId, datasetId: job.datasetId },
+      { $set: { lastRefreshAt: finishedAt.toISOString(), updatedAt: finishedAt.toISOString() } },
+    );
     await writeHistory({
       workspaceId: job.workspaceId,
       datasetId: job.datasetId,
@@ -209,7 +221,7 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
       status: "succeeded",
       snapshotId: written.snapshotId,
       rowCount: built.rows.length,
-      schemaHash: outputHash,
+      schemaHash: hashDatasetSchema(row.schema),
     });
     await writeRefreshAuditRecord({
       workspaceId: job.workspaceId,
@@ -222,8 +234,10 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
     });
     return { ok: true };
   } catch (error) {
-    const code = error instanceof Error && error.message === "refresh_timeout" ? "refresh_timeout" : "refresh_failed";
-    return failJob(job, code, before, row.currentSnapshotId ?? null, null, false);
+    const timeout = error instanceof Error && error.message === "refresh_timeout";
+    const code = timeout ? "refresh_timeout" : "refresh_failed";
+    const detail = timeout ? `${stage}: The refresh timed out.` : refreshFailureDetail(stage, error);
+    return failJob(job, code, null, !timeout, detail);
   } finally {
     stopHeartbeat();
   }
