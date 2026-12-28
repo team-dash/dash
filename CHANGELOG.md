@@ -31,7 +31,9 @@ All notable changes to Dash are documented here.
 ### Fixed
 
 - Couchbase export waits up to 45 seconds for the index. The previous wait of 20 seconds failed on a loaded CI runner.
-- A refresh uses the same source owner rules as a dataset query by the dataset owner.
+- A refresh uses the source rules of the dataset workspace.
+- A refresh can use a source that the dataset owner can query in the owner personal workspace.
+- An admin owner refresh can use a source with no owner.
 - An admin personal workspace can refresh a dataset whose sources have no owner.
 - A refresh re-checks the dataset owner at run time.
 - A job cannot use a source that the dataset owner cannot query.
