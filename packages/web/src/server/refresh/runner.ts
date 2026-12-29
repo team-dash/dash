@@ -5,6 +5,11 @@ import { dataSourceAccessForDataset } from "../services/data-sources.ts";
 import { schemaForDataSource } from "../services/query.ts";
 import { writeRefreshAuditRecord } from "./audit.ts";
 import { refreshFailureDetail, safeRefreshStage, sanitizeRefreshMessage } from "./failure.ts";
+import {
+  firstUnreadableDatasetSource,
+  refreshSourceLookupDetail,
+  refreshSourceReadable,
+} from "./source-lookup.ts";
 import { autoRefreshOf } from "./policies.ts";
 import {
   JOB_HEARTBEAT_MS,
@@ -176,6 +181,15 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
   try {
     await extendRefreshLease(job._id, job.leaseOwner ?? RUNNER_OWNER);
     for (const source of row.sources) {
+      if (!(await refreshSourceReadable(access, source.dataSourceId))) {
+        const detail = await refreshSourceLookupDetail({
+          access,
+          createdBy: row.createdBy,
+          sourceId: source.dataSourceId,
+          field: "sources dataSourceId",
+        });
+        return failJob(job, "refresh_failed", null, true, `schema: ${detail}`, "schema");
+      }
       const schema = await withJobTimeout(schemaForDataSource(access, source.dataSourceId));
       const currentHash = hashAdapterSchema(schema).hash;
       const previousHash = await latestSourceHash(job.workspaceId, source.dataSourceId);
@@ -200,6 +214,16 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
     }
     stage = "build";
     await extendRefreshLease(job._id, job.leaseOwner ?? RUNNER_OWNER);
+    const unread = await firstUnreadableDatasetSource(access, { spec: row.spec });
+    if (unread) {
+      const detail = await refreshSourceLookupDetail({
+        access,
+        createdBy: row.createdBy,
+        sourceId: unread.id,
+        field: unread.field,
+      });
+      return failJob(job, "refresh_failed", null, true, `build: ${detail}`, "build");
+    }
     const built = await withJobTimeout(runDatasetSpec(access, storedSpecForRefresh(row.spec)));
     if (built.truncated) {
       return failJob(job, "refresh_partial", null, true, "build: The refresh reached the row cap.", "build");
@@ -257,7 +281,19 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
   } catch (error) {
     const timeout = error instanceof Error && error.message === "refresh_timeout";
     const code = timeout ? "refresh_timeout" : "refresh_failed";
-    const detail = timeout ? `${stage}: The refresh timed out.` : refreshFailureDetail(stage, error);
+    let detail = timeout ? `${stage}: The refresh timed out.` : refreshFailureDetail(stage, error);
+    if (!timeout && error instanceof Error && /data source not found/i.test(error.message)) {
+      const unread = await firstUnreadableDatasetSource(access, row);
+      if (unread) {
+        const lookup = await refreshSourceLookupDetail({
+          access,
+          createdBy: row.createdBy,
+          sourceId: unread.id,
+          field: unread.field,
+        });
+        detail = `${safeRefreshStage(stage)}: ${lookup}`;
+      }
+    }
     return failJob(job, code, null, !timeout, detail, stage);
   } finally {
     stopHeartbeat();

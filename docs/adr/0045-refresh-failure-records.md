@@ -29,6 +29,12 @@ A later demo job still failed with the same error.
 The dataset workspace list did not include the Demo Corp sources.
 The owner could query those sources in the owner personal workspace.
 
+A later demo check found the reverse shape.
+The dataset lived in the owner personal workspace.
+The referenced sources lived in the Fernway workspace.
+A personal workspace read of those source ids returned not found.
+The owner could query those sources in Fernway.
+
 ## Decision
 
 - A refresh derives the output schema from the live sources for validation.
@@ -37,6 +43,10 @@ The owner could query those sources in the owner personal workspace.
 - The history row records the new schema hash on that drift.
 - A refresh uses the source rules of the dataset workspace.
 - A refresh also uses the source rules of the owner personal workspace.
+- A refresh can use a source when the owner can query that source in the source workspace.
+- The runner checks that source workspace access at each lookup.
+- An organization admin can open each shared workspace.
+- A member needs a current membership row for that shared workspace.
 - The runner re-checks that owner at run time.
 - A missing owner, a pending account, or a lost workspace stops the job.
 - An admin personal workspace can use a source with no owner.
@@ -47,6 +57,7 @@ The owner could query those sources in the owner personal workspace.
 - A failed job stores `errorStage` and a safe message.
 - A failed history row stores the same `errorStage`.
 - The message has no host, URI, credential, or row value.
+- A source lookup miss names the source id, the field, the owner result, and the scopes.
 - The same text goes on the job, the history row, and the audit row.
 - A build failure marks the job `failed` on that attempt.
 - A timeout can retry. The first retry waits at least 30 seconds. The attempt cap stays 8.
@@ -72,4 +83,6 @@ The owner could query those sources in the owner personal workspace.
 - A workspace admin can see the demo switch change in the audit.
 - A refresh can use a source from the dataset workspace.
 - A refresh can also use a source from the owner personal workspace.
+- A refresh can also use a source from a workspace that the owner can open.
 - An admin owner refresh can use a source with no owner.
+- A lookup miss message names the missing id and the scopes.
