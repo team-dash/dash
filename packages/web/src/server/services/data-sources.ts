@@ -22,7 +22,7 @@ import {
   type DataSourceKind,
   type DataSourceRecord,
 } from "@dash/core";
-import { assertUserExists, findUserById, getSecret, isActiveAccount } from "../auth.ts";
+import { assertUserExists, findUserById, getSecret, isActiveAccount, toPublicUser } from "../auth.ts";
 import { decryptJson, encryptJson, randomId } from "../crypto.ts";
 import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
 import { getWorkspace, personalWorkspaceId } from "./workspaces.ts";
@@ -38,6 +38,7 @@ export interface DataSourceAccess {
   /**
    * Set only for a refresh job.
    * The job can also use a source that this owner can query in the owner personal workspace.
+   * The job can also use a source that this owner can query in the source workspace.
    */
   ownerUserId?: string;
   /** True when the refresh owner is an organization admin. */
@@ -60,6 +61,7 @@ export function dataSourceAccess(auth: {
  * Source access for a refresh of one dataset.
  * The job uses the source rules of the dataset workspace.
  * The job also uses the source rules of the owner personal workspace.
+ * The job can also use a source that the owner can query in the source workspace.
  * A token, a schedule, and a member job use those same rules.
  * A missing owner, a pending account, or a lost workspace returns no access.
  */
@@ -124,6 +126,36 @@ export function sourceReadable(
   const personal = personalWorkspaceId(access.ownerUserId);
   if (owner !== null && owner === personal) return true;
   return owner === null && access.ownerIsAdmin === true;
+}
+
+/**
+ * True when the refresh owner can query this source in the source workspace.
+ * The check uses the owner current workspace rights.
+ * A missing membership returns false.
+ */
+async function ownerCanQuerySourceWorkspace(
+  row: DataSourceDoc,
+  access: DataSourceAccess,
+  sampleWorkspace: Map<string, string>,
+): Promise<boolean> {
+  if (!access.ownerUserId) return false;
+  const owner = await findUserById(access.ownerUserId);
+  if (!owner || !isActiveAccount(owner)) return false;
+  const sourceWorkspace = ownerWorkspaceId(row) ?? sampleWorkspace.get(row._id) ?? null;
+  if (!sourceWorkspace) {
+    return owner.role === "admin";
+  }
+  try {
+    const workspace = await getWorkspace(toPublicUser(owner), sourceWorkspace);
+    const scoped = dataSourceAccess({
+      via: "session",
+      user: toPublicUser(owner),
+      workspace: { id: workspace.id },
+    });
+    return sourceReadable(row, scoped, sampleWorkspace.get(row._id) ?? null);
+  } catch {
+    return false;
+  }
 }
 
 interface SampleSeedDoc {
@@ -335,11 +367,42 @@ function toRecord(row: DataSourceDoc): DataSourceRecord {
   };
 }
 
-async function visibleRow(access: DataSourceAccess, id: string): Promise<DataSourceDoc | null> {
-  const row = await (await dataSources()).findOne({ _id: id });
+async function visibleRow(access: DataSourceAccess, id: unknown): Promise<DataSourceDoc | null> {
+  if (id == null) return null;
+  const row = await (await dataSources()).findOne({ _id: id } as { _id: string });
   if (!row) return null;
   const sampleWorkspace = await sampleWorkspaceBySource();
-  return canRead(row, access, sampleWorkspace) ? row : null;
+  if (canRead(row, access, sampleWorkspace)) return row;
+  if (await ownerCanQuerySourceWorkspace(row, access, sampleWorkspace)) return row;
+  return null;
+}
+
+/** The sample workspace that the seed record names for this source id. */
+export async function sampleWorkspaceIdForSource(id: unknown): Promise<string | null> {
+  if (typeof id !== "string") return null;
+  return (await sampleWorkspaceBySource()).get(id) ?? null;
+}
+
+/**
+ * The lookup result for one stored source id.
+ * The result uses the same read rule as a schema query.
+ */
+export async function inspectDataSourceLookup(
+  access: DataSourceAccess,
+  id: unknown,
+): Promise<"readable" | "unread" | "missing"> {
+  if (id == null) return "missing";
+  if (await visibleRow(access, id)) return "readable";
+  const row = await (await dataSources()).findOne({ _id: id } as { _id: string });
+  return row ? "unread" : "missing";
+}
+
+/** The workspace that owns this stored source, or null when the document is absent. */
+export async function sourceWorkspaceIdForLookup(id: unknown): Promise<string | null> {
+  if (id == null) return null;
+  const row = await (await dataSources()).findOne({ _id: id } as { _id: string });
+  if (!row) return null;
+  return ownerWorkspaceId(row) ?? (await sampleWorkspaceIdForSource(row._id));
 }
 
 export async function listDataSources(access: DataSourceAccess): Promise<DataSourceRecord[]> {
