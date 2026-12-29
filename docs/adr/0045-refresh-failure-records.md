@@ -29,6 +29,9 @@ A later demo job still failed with the same error.
 The dataset workspace list did not include the Demo Corp sources.
 The owner could query those sources in the owner personal workspace.
 
+A later demo job still failed after that owner personal workspace change.
+The stored message `Data source not found` did not name the source id or the lookup scopes.
+
 ## Decision
 
 - A refresh derives the output schema from the live sources for validation.
@@ -45,6 +48,9 @@ The owner could query those sources in the owner personal workspace.
 - A token still cannot use a source with no owner.
 - A token job and a member job cannot use a source that the dataset owner cannot query.
 - A failed job stores `errorStage` and a safe message.
+- A source lookup miss stores the source id, the id type, the reference field, the owner result, the document state, and the workspace scopes.
+- The sanitizer keeps that lookup miss text.
+- The sanitizer keeps at most 360 characters of a safe message.
 - A failed history row stores the same `errorStage`.
 - The message has no host, URI, credential, or row value.
 - The same text goes on the job, the history row, and the audit row.
@@ -67,6 +73,7 @@ The owner could query those sources in the owner personal workspace.
 ## Consequences
 
 - An operator can read the failure stage without a secret.
+- An operator can read the missing source id and the lookup scopes.
 - A failed build marks the job failed and leaves the queue.
 - A failed attempt does not move `lastRefreshAt`.
 - A workspace admin can see the demo switch change in the audit.
