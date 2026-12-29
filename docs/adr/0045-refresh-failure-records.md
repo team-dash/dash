@@ -35,6 +35,12 @@ The referenced sources lived in the Fernway workspace.
 A personal workspace read of those source ids returned not found.
 The owner could query those sources in Fernway.
 
+A later demo job named the stored source workspace.
+The source document stored another user personal workspace.
+The sample record named Fernway for that source.
+Fernway can read a source that the sample record names.
+The refresh checked only the stored source workspace.
+
 ## Decision
 
 - A refresh derives the output schema from the live sources for validation.
@@ -43,8 +49,10 @@ The owner could query those sources in Fernway.
 - The history row records the new schema hash on that drift.
 - A refresh uses the source rules of the dataset workspace.
 - A refresh also uses the source rules of the owner personal workspace.
-- A refresh can use a source when the owner can query that source in the source workspace.
-- The runner checks that source workspace access at each lookup.
+- A refresh can use a source when the owner can query that source in a workspace the owner can open.
+- That check uses the same read rule as an interactive query.
+- The sample workspace can read a source that the sample record names.
+- The runner checks that owner access at each lookup.
 - An organization admin can open each shared workspace.
 - A member needs a current membership row for that shared workspace.
 - The runner re-checks that owner at run time.
@@ -84,5 +92,6 @@ The owner could query those sources in Fernway.
 - A refresh can use a source from the dataset workspace.
 - A refresh can also use a source from the owner personal workspace.
 - A refresh can also use a source from a workspace that the owner can open.
+- That refresh check uses the same read rule as an interactive query.
 - An admin owner refresh can use a source with no owner.
 - A lookup miss message names the missing id and the scopes.

@@ -25,7 +25,7 @@ import {
 import { assertUserExists, findUserById, getSecret, isActiveAccount, toPublicUser } from "../auth.ts";
 import { decryptJson, encryptJson, randomId } from "../crypto.ts";
 import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
-import { getWorkspace, personalWorkspaceId } from "./workspaces.ts";
+import { getWorkspace, listWorkspaces, personalWorkspaceId } from "./workspaces.ts";
 
 /** The workspace a caller selected, and whether that caller may see a source with no owner. */
 export interface DataSourceAccess {
@@ -38,7 +38,7 @@ export interface DataSourceAccess {
   /**
    * Set only for a refresh job.
    * The job can also use a source that this owner can query in the owner personal workspace.
-   * The job can also use a source that this owner can query in the source workspace.
+   * The job can also use a source that this owner can query in a workspace the owner can open.
    */
   ownerUserId?: string;
   /** True when the refresh owner is an organization admin. */
@@ -61,7 +61,8 @@ export function dataSourceAccess(auth: {
  * Source access for a refresh of one dataset.
  * The job uses the source rules of the dataset workspace.
  * The job also uses the source rules of the owner personal workspace.
- * The job can also use a source that the owner can query in the source workspace.
+ * The job can also use a source that the owner can query in a workspace the owner can open.
+ * That check uses the same read rule as an interactive query.
  * A token, a schedule, and a member job use those same rules.
  * A missing owner, a pending account, or a lost workspace returns no access.
  */
@@ -129,8 +130,8 @@ export function sourceReadable(
 }
 
 /**
- * True when the refresh owner can query this source in the source workspace.
- * The check uses the owner current workspace rights.
+ * True when the refresh owner can query this source in a workspace the owner can open.
+ * The check uses the same read rule as an interactive query.
  * A missing membership returns false.
  */
 async function ownerCanQuerySourceWorkspace(
@@ -141,21 +142,17 @@ async function ownerCanQuerySourceWorkspace(
   if (!access.ownerUserId) return false;
   const owner = await findUserById(access.ownerUserId);
   if (!owner || !isActiveAccount(owner)) return false;
-  const sourceWorkspace = ownerWorkspaceId(row) ?? sampleWorkspace.get(row._id) ?? null;
-  if (!sourceWorkspace) {
-    return owner.role === "admin";
-  }
-  try {
-    const workspace = await getWorkspace(toPublicUser(owner), sourceWorkspace);
+  const user = toPublicUser(owner);
+  const workspacesForOwner = await listWorkspaces(user);
+  for (const workspace of workspacesForOwner) {
     const scoped = dataSourceAccess({
       via: "session",
-      user: toPublicUser(owner),
+      user,
       workspace: { id: workspace.id },
     });
-    return sourceReadable(row, scoped, sampleWorkspace.get(row._id) ?? null);
-  } catch {
-    return false;
+    if (canRead(row, scoped, sampleWorkspace)) return true;
   }
+  return false;
 }
 
 interface SampleSeedDoc {

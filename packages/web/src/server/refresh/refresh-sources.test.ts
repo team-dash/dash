@@ -372,6 +372,170 @@ describe("refresh source access", () => {
     expect(ran.job?.status).toBe("succeeded");
   });
 
+  it("refreshes a personal dataset from a sample source stored in another personal workspace", { timeout: 30_000 }, async () => {
+    const admin = await createUser({
+      email: "sample-owner-admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const seedUser = await createUser({
+      email: "sample-seed-user@example.com",
+      name: "Seed",
+      password: "password123",
+      role: "member",
+    });
+    const personal = await ensurePersonalWorkspace(admin.id);
+    const seedPersonal = await ensurePersonalWorkspace(seedUser.id);
+    const fernway = (await createWorkspace(admin, "Fernway")).id;
+    const stores = await seedJoinStores(admin.id);
+    const pgDb = new pg.Client({ ...postgresEndpoint(), database: stores.pgName });
+    await pgDb.connect();
+    await pgDb.query("CREATE SCHEMA fernway_crm");
+    await pgDb.query(
+      "CREATE TABLE fernway_crm.opportunities (account_id text primary key, revenue integer not null)",
+    );
+    await pgDb.query("INSERT INTO fernway_crm.opportunities VALUES ('a1', 10)");
+    await pgDb.end();
+    await stores.mongo.db(stores.mongoName).collection("support_tickets").insertOne({ account_id: "a1", note: "seen" });
+    const left = await createDataSource({
+      name: "Postgres Demo Corp",
+      description: "",
+      config: { kind: "postgres", ...postgresEndpoint(), database: stores.pgName },
+      createdBy: seedUser.id,
+      workspaceId: seedPersonal,
+    });
+    const right = await createDataSource({
+      name: "Mongo Demo Corp",
+      description: "",
+      config: { kind: "mongodb", ...mongoEndpoint(), database: stores.mongoName },
+      createdBy: seedUser.id,
+      workspaceId: seedPersonal,
+    });
+    await (await getDb())
+      .collection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")
+      .updateOne(
+        { _id: "dev-seed" },
+        { $set: { workspaceId: fernway, owned: [{ sourceId: left.id }, { sourceId: right.id }] } },
+        { upsert: true },
+      );
+    const fernwaySession = dataSourceAccess({ via: "session", user: admin, workspace: { id: fernway } });
+    const personalSession = dataSourceAccess({ via: "session", user: admin, workspace: { id: personal } });
+    const personalToken = dataSourceAccess({ via: "token", user: admin, workspace: { id: personal } });
+    const seedSession = dataSourceAccess({ via: "session", user: seedUser, workspace: { id: seedPersonal } });
+    expect(await getDataSourceConfig(seedSession, left.id)).toBeTruthy();
+    expect(await getDataSourceConfig(personalSession, left.id)).toBeUndefined();
+    expect(await getDataSourceConfig(personalSession, right.id)).toBeUndefined();
+    expect(await getDataSourceConfig(personalToken, left.id)).toBeUndefined();
+    expect(await getDataSourceConfig(fernwaySession, left.id)).toBeTruthy();
+    expect(await getDataSourceConfig(fernwaySession, right.id)).toBeTruthy();
+    expect((await listDataSources(fernwaySession)).map((source) => source.name).sort()).toEqual([
+      "Mongo Demo Corp",
+      "Postgres Demo Corp",
+    ]);
+    const spec = {
+      sourceA: { dataSourceId: left.id, resource: "fernway_crm.opportunities" },
+      sourceB: { dataSourceId: right.id, resource: "support_tickets" },
+      joinType: "inner" as const,
+      keys: [{ left: "account_id", right: "account_id" }],
+      columns: [
+        { output: "account_id", source: "a" as const, column: "account_id" },
+        { output: "revenue", source: "a" as const, column: "revenue" },
+        { output: "note", source: "b" as const, column: "note" },
+      ],
+      keyCoercion: "strict" as const,
+    };
+    const built = await saveBuiltDataset({
+      viewer: { userId: admin.id, workspaceId: fernway, canEdit: true, canManage: true },
+      access: fernwaySession,
+      origin: "https://dash.example.com",
+      name: "Late-Stage Sales Opportunities with Support SLA Breaches",
+      spec,
+    });
+    await (await datasets()).updateOne(
+      { _id: built.id },
+      { $set: { workspaceId: personal, createdBy: admin.id } },
+    );
+    const stored = await (await datasets()).findOne({ _id: built.id });
+    const storedLeft = await (await dataSources()).findOne({ _id: left.id });
+    expect(stored).toMatchObject({ workspaceId: personal, createdBy: admin.id });
+    expect(storedLeft).toMatchObject({ workspaceId: seedPersonal, createdBy: seedUser.id });
+    const jobAccess = await dataSourceAccessForDataset({ workspaceId: personal, createdBy: admin.id });
+    expect(await getDataSourceConfig(jobAccess!, left.id)).toBeTruthy();
+    expect(await getDataSourceConfig(jobAccess!, right.id)).toBeTruthy();
+    const ran = await runQueuedRefresh(personal, built.id, "sample-personal-demo-1");
+    await dropJoinStores(stores.pgName, stores.mongoName, stores.mongo);
+    expect(ran.result, `${ran.job?.errorStage ?? ""} ${ran.job?.errorDetail ?? ""}`).toEqual({ ok: true });
+    expect(ran.job?.status).toBe("succeeded");
+  });
+
+  it("stops a sample source refresh when the member owner loses the sample workspace", { timeout: 20_000 }, async () => {
+    const admin = await createUser({
+      email: "sample-member-admin@example.com",
+      name: "Admin",
+      password: "password123",
+      role: "admin",
+    });
+    const member = await createUser({
+      email: "sample-member-owner@example.com",
+      name: "Member",
+      password: "password123",
+      role: "member",
+    });
+    const seedUser = await createUser({
+      email: "sample-member-seed@example.com",
+      name: "Seed",
+      password: "password123",
+      role: "member",
+    });
+    const personal = await ensurePersonalWorkspace(member.id);
+    const seedPersonal = await ensurePersonalWorkspace(seedUser.id);
+    const fernway = (await createWorkspace(admin, "Fernway")).id;
+    await setWorkspaceMember(admin, fernway, member.id, "editor");
+    const left = await createDataSource({
+      name: "Postgres Demo Corp",
+      description: "",
+      config: dummyConfig(),
+      createdBy: seedUser.id,
+      workspaceId: seedPersonal,
+    });
+    const right = await createDataSource({
+      name: "Mongo Demo Corp",
+      description: "",
+      config: dummyConfig(),
+      createdBy: seedUser.id,
+      workspaceId: seedPersonal,
+    });
+    await (await getDb())
+      .collection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")
+      .updateOne(
+        { _id: "dev-seed" },
+        { $set: { workspaceId: fernway, owned: [{ sourceId: left.id }, { sourceId: right.id }] } },
+        { upsert: true },
+      );
+    const fernwaySession = dataSourceAccess({ via: "session", user: member, workspace: { id: fernway } });
+    const personalSession = dataSourceAccess({ via: "session", user: member, workspace: { id: personal } });
+    expect(await getDataSourceConfig(personalSession, left.id)).toBeUndefined();
+    expect(await getDataSourceConfig(fernwaySession, left.id)).toBeTruthy();
+    const built = await importMergedDataset({
+      workspaceId: fernway,
+      createdBy: member.id,
+      origin: "https://dash.example.com",
+      access: fernwaySession,
+      payload: storedJoinPayload("Member sample Fernway", left.id, right.id),
+    });
+    await (await datasets()).updateOne(
+      { _id: built.id },
+      { $set: { workspaceId: personal, createdBy: member.id } },
+    );
+    const before = await runQueuedRefresh(personal, built.id, "sample-member-before-1");
+    expect(before.job?.errorDetail ?? "").not.toContain("Data source not found");
+    await setWorkspaceMember(admin, fernway, member.id, null);
+    const after = await runQueuedRefresh(personal, built.id, "sample-member-after-1");
+    expect(after.result).toMatchObject({ ok: false, code: "refresh_failed" });
+    expectSourceLookupMiss(after.job?.errorDetail, left.id);
+  });
+
   it("stops a personal dataset refresh when the member owner loses the source workspace", { timeout: 20_000 }, async () => {
     const admin = await createUser({
       email: "fernway-member-owner-admin@example.com",
