@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultParseSearch } from "@tanstack/react-router";
 import type { DashboardWidget } from "@dash/core";
+import { closeAdapters } from "./adapters/registry.ts";
 import { createUser } from "./auth.ts";
 import { createDataSource } from "./services/data-sources.ts";
 import { createDashboard, getDashboard } from "./services/dashboards.ts";
@@ -42,6 +43,7 @@ describe("mcp handler", () => {
   });
 
   afterEach(async () => {
+    await closeAdapters();
     await destroyAppDatabase();
   });
 
@@ -332,6 +334,41 @@ describe("mcp handler", () => {
     await setWorkspaceMember(owner, workspaceId, guest.id, null);
     const removed = await listTools();
     expect(removed.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("returns a stable error when get_schema cannot read a readable source", async () => {
+    const user = await createUser({
+      email: "mcp-schema@example.com",
+      name: "MCP",
+      password: "password123",
+      role: "admin",
+    });
+    const workspaceId = await ensurePersonalWorkspace(user.id);
+    const source = await createDataSource({
+      name: "Dead warehouse",
+      description: "",
+      config: {
+        kind: "postgres",
+        host: "127.0.0.1",
+        port: 1,
+        database: "dash",
+        user: "reader",
+        password: "super-secret-password",
+      },
+      createdBy: user.id,
+      workspaceId,
+    });
+    const result = await callTool(user.id, workspaceId, "get_schema", { dataSourceId: source.id });
+    const text = result.content[0]?.text ?? "";
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(text)).toEqual({
+      ok: false,
+      code: "schema_failed",
+      message: "Dash could not read the source schema.",
+    });
+    expect(text).not.toContain("127.0.0.1");
+    expect(text).not.toContain("super-secret-password");
+    expect(text).not.toContain("reader");
   });
 });
 

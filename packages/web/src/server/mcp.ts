@@ -34,9 +34,14 @@ function errorResult(text: string) {
 }
 
 const SOURCE_NOT_FOUND = { ok: false, code: "source_not_found", message: "Data source not found" };
+const SCHEMA_FAILED = { ok: false, code: "schema_failed", message: "Dash could not read the source schema." };
 
 function sourceNotFound() {
   return { content: [{ type: "text" as const, text: JSON.stringify(SOURCE_NOT_FOUND) }], isError: true as const };
+}
+
+function schemaFailed() {
+  return { content: [{ type: "text" as const, text: JSON.stringify(SCHEMA_FAILED) }], isError: true as const };
 }
 
 /** Drop the undefined fields. MongoDB stores an undefined field as null. */
@@ -93,8 +98,15 @@ function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
     },
     async ({ dataSourceId }) => {
       if (!(await getDataSource(access, dataSourceId))) return sourceNotFound();
-      const schema = await schemaForDataSource(access, dataSourceId);
-      return { content: [{ type: "text", text: JSON.stringify(schema, null, 2) }] };
+      try {
+        const schema = await schemaForDataSource(access, dataSourceId);
+        return { content: [{ type: "text", text: JSON.stringify(schema, null, 2) }] };
+      } catch (cause) {
+        if (cause instanceof Error && cause.message === "Data source not found") {
+          return sourceNotFound();
+        }
+        return schemaFailed();
+      }
     },
   );
 
