@@ -332,6 +332,9 @@ describe("workspace data source access", () => {
     );
     const tokenB = (await issueApiToken({ userId: admin.id, workspaceId: workspaceB, name: "Sample", scopes: ["read"], expiresAt: null })).token;
     expect((await call(DataSourceItem, "GET", { token: tokenB }, { id: sourceA })).status).toBe(200);
+    const sampleSchema = await call(DataSourceSchema, "GET", { token: tokenB }, { id: sourceA });
+    expect(sampleSchema.status).toBe(200);
+    expect(((await sampleSchema.json()) as { schema: { resources: unknown[] } }).schema.resources.length).toBeGreaterThan(0);
     const workspaceC = ((await (await call(WorkspaceIndex, "POST", { session: adminSession }, { body: { name: "Workspace C" } })).json()) as { workspace: { id: string } }).workspace.id;
     const tokenC = (await issueApiToken({ userId: admin.id, workspaceId: workspaceC, name: "Other", scopes: ["read"], expiresAt: null })).token;
     const foreign = await call(DataSourceItem, "GET", { token: tokenC }, { id: sourceA });

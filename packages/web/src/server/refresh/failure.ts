@@ -11,8 +11,8 @@ const QUOTED = /(["'])(?:\\.|(?!\1).)*\1/g;
 const BRACED = /\{[^{}]{0,200}\}/g;
 const ROW_CLAUSE = /\b(?:failing row contains|duplicate key|dup key|key)\b[^.]{0,120}/gi;
 
-/** Remove hosts, URIs, credentials, and row values from a refresh error. */
-export function sanitizeRefreshMessage(message: string): string {
+/** Remove hosts, URIs, credentials, and row values from a source error. */
+export function sanitizeConnectionMessage(message: string, fallback: string): string {
   const cleaned = message
     .replace(URI, "[removed]")
     .replace(USERINFO, "[removed]")
@@ -26,8 +26,13 @@ export function sanitizeRefreshMessage(message: string): string {
     .replace(ROW_CLAUSE, "[removed]")
     .replace(/\s+/g, " ")
     .trim();
-  if (!cleaned) return "The refresh failed.";
+  if (!cleaned) return fallback;
   return cleaned.slice(0, 360);
+}
+
+/** Remove hosts, URIs, credentials, and row values from a refresh error. */
+export function sanitizeRefreshMessage(message: string): string {
+  return sanitizeConnectionMessage(message, "The refresh failed.");
 }
 
 /** Keep a failure stage inside the known stage names. */

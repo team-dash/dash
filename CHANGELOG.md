@@ -30,6 +30,9 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The schema route returns a stable error when a readable source schema read fails.
+  The response has no host, credential, or connection string.
+  The server log keeps a sanitized reason.
 - Couchbase export waits up to 45 seconds for the index. The previous wait of 20 seconds failed on a loaded CI runner.
 - A refresh uses the source rules of the dataset workspace.
 - A refresh can use a source that the dataset owner can query in the owner personal workspace.
