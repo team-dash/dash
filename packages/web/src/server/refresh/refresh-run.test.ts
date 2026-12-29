@@ -90,7 +90,7 @@ describe("refresh run", () => {
 
   it("removes hosts, URIs, credentials, and row values from a failure message", () => {
     const text = sanitizeRefreshMessage(
-      'connect failed mongodb://dash:s3cret@127.0.0.1:27029/fernway password=s3cret host=db.internal value "row-secret" dup key: { account_id: "a1" }',
+      'connect failed mongodb://dash:s3cret@127.0.0.1:27029/fernway password=s3cret host=db.internal value "row-secret" dup key: { account_id: "a1" } connect ECONNREFUSED dbhost:5432 getaddrinfo ENOTFOUND warehouse NJS-503: connection to host warehouse cannot be established password authentication failed for user reader',
     );
     expect(text).not.toContain("s3cret");
     expect(text).not.toContain("mongodb://");
@@ -98,6 +98,9 @@ describe("refresh run", () => {
     expect(text).not.toContain("db.internal");
     expect(text).not.toContain("row-secret");
     expect(text).not.toContain("a1");
+    expect(text).not.toContain("dbhost");
+    expect(text).not.toContain("warehouse");
+    expect(text).not.toContain("reader");
     expect(text).toContain("[removed]");
     expect(safeRefreshStage("mongodb://dash:s3cret@127.0.0.1:27017")).toBe("schema");
     expect(safeRefreshStage("build")).toBe("build");

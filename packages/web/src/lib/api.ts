@@ -22,12 +22,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     return undefined as T;
   }
   const payload = (await response.json().catch(() => null)) as
-    | { error?: { message?: string }; [key: string]: unknown }
+    | { error?: { message?: string }; ok?: boolean; message?: string; [key: string]: unknown }
     | null;
   if (!response.ok) {
+    const failedMessage =
+      payload?.ok === false && typeof payload.message === "string" ? payload.message : undefined;
     throw new ApiError(
       response.status,
-      payload?.error?.message ?? response.statusText,
+      payload?.error?.message ?? failedMessage ?? response.statusText,
     );
   }
   return payload as T;
