@@ -335,11 +335,32 @@ function toRecord(row: DataSourceDoc): DataSourceRecord {
   };
 }
 
-async function visibleRow(access: DataSourceAccess, id: string): Promise<DataSourceDoc | null> {
-  const row = await (await dataSources()).findOne({ _id: id });
+async function visibleRow(access: DataSourceAccess, id: unknown): Promise<DataSourceDoc | null> {
+  if (id == null) return null;
+  const row = await (await dataSources()).findOne({ _id: id } as { _id: string });
   if (!row) return null;
   const sampleWorkspace = await sampleWorkspaceBySource();
   return canRead(row, access, sampleWorkspace) ? row : null;
+}
+
+/** The sample workspace that the seed record names for this source id. */
+export async function sampleWorkspaceIdForSource(id: unknown): Promise<string | null> {
+  if (typeof id !== "string") return null;
+  return (await sampleWorkspaceBySource()).get(id) ?? null;
+}
+
+/**
+ * The lookup result for one stored source id.
+ * The result uses the same read rule as a schema query.
+ */
+export async function inspectDataSourceLookup(
+  access: DataSourceAccess,
+  id: unknown,
+): Promise<"readable" | "unread" | "missing"> {
+  if (id == null) return "missing";
+  if (await visibleRow(access, id)) return "readable";
+  const row = await (await dataSources()).findOne({ _id: id } as { _id: string });
+  return row ? "unread" : "missing";
 }
 
 export async function listDataSources(access: DataSourceAccess): Promise<DataSourceRecord[]> {

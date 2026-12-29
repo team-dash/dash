@@ -27,7 +27,7 @@ export function sanitizeRefreshMessage(message: string): string {
     .replace(/\s+/g, " ")
     .trim();
   if (!cleaned) return "The refresh failed.";
-  return cleaned.slice(0, 240);
+  return cleaned.slice(0, 360);
 }
 
 /** Keep a failure stage inside the known stage names. */
