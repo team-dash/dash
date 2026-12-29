@@ -14,8 +14,8 @@ describe("refresh source lookup detail", () => {
       "scopes dataset personal:0b9d7eb262131c0c799d1fe041662244",
       "personal personal:0b9d7eb262131c0c799d1fe041662244",
       "unowned yes",
-      "sample none",
-      "source 53cab873774fe7834c76ac53959e62c2",
+      "sample 53cab873774fe7834c76ac53959e62c2",
+      "source personal:ea6381683cd35e6d330581c97e68d448",
     ].join(" ");
     expect(sanitizeRefreshMessage(text)).toBe(text);
   });
