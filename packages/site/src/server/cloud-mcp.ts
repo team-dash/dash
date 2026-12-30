@@ -2,7 +2,6 @@ import { CLOUD_MCP_TOOLS, cloudMcpTool } from "@dash/cloud";
 import {
   backupInstanceOp,
   cancelDeleteInstanceOp,
-  createInstanceOp,
   deleteInstanceOp,
   getInstanceOp,
   listAuditOp,
@@ -62,12 +61,11 @@ async function callTool(
     return getInstanceOp(organizationId, actorId, instanceId);
   }
   if (name === "create_cloud_instance") {
-    const displayName = requiredString(args, "displayName");
-    const slug = requiredString(args, "slug");
-    if (!displayName || !slug) {
-      return { ok: false, code: "invalid_request", message: "displayName and slug are required." };
-    }
-    return createInstanceOp(organizationId, actorId, { displayName, slug });
+    return {
+      ok: false,
+      code: "contact_required",
+      message: "Contact us to get an instance.",
+    };
   }
   if (name === "stop_cloud_instance") {
     const instanceId = requiredString(args, "instanceId");

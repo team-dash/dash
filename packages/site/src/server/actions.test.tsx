@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { LoginForm } from "~/components/auth/login-form";
-import { RegisterForm } from "~/components/auth/register-form";
 import { createAccount } from "./accounts";
 import { loginAction, registerAction, signOutAction } from "./actions";
+import { accounts, getDb } from "./db";
+import { REGISTRATION_CLOSED } from "./registration";
 import { findSessionAccount, SESSION_COOKIE } from "./sessions";
 import { dropTestDatabase, useTestDatabase } from "./test-db";
 
@@ -59,51 +60,18 @@ beforeEach(() => {
 afterEach(dropTestDatabase);
 
 describe("registerAction", () => {
-  test("signs the visitor in with an HttpOnly cookie, then opens /account/", async () => {
-    await expect(registerAction({}, form(signUp))).rejects.toMatchObject({ url: "/account/" });
+  test("rejects public account creation with a stable error and creates no account", async () => {
+    const state = await registerAction({}, form(signUp));
 
-    const cookie = next.jar.get(SESSION_COOKIE);
-    expect(cookie?.options).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
-    const current = await findSessionAccount(cookie?.value ?? "");
-    expect(current?.account.email).toBe("grace@example.com");
-    expect(current?.organization.name).toBe("Compiler Co");
-  });
-
-  test("a refused sign-up keeps the typed values but never sends the password back", async () => {
-    const state = await registerAction({}, form({ ...signUp, email: "not-an-email" }));
-
-    expect(state.error).toBe("Enter a valid email address.");
+    expect(state.error).toBe(REGISTRATION_CLOSED);
     expect(state.values).toEqual({
       name: signUp.name,
-      email: "not-an-email",
+      email: signUp.email,
       organization: signUp.organization,
     });
     expect(JSON.stringify(state)).not.toContain(signUp.password);
     expect(next.jar.size).toBe(0);
-  });
-
-  test("tells the visitor to sign in when the email has an account", async () => {
-    await createAccount(signUp);
-    const state = await registerAction({}, form({ ...signUp, email: "GRACE@example.com" }));
-
-    expect(state.error).toBe(
-      "An account with this email exists. Sign in, or use a different email.",
-    );
-    expect(next.jar.size).toBe(0);
-  });
-
-  test("shows a general error when DASH_CLOUD_MONGODB_URI is not set", async () => {
-    const uri = process.env.DASH_CLOUD_MONGODB_URI;
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    delete process.env.DASH_CLOUD_MONGODB_URI;
-    try {
-      const state = await registerAction({}, form(signUp));
-      expect(state.error).toBe("Dash Cloud cannot process the request now. Try again later.");
-      expect(log).toHaveBeenCalledWith("DASH_CLOUD_MONGODB_URI is not set.");
-    } finally {
-      process.env.DASH_CLOUD_MONGODB_URI = uri;
-      log.mockRestore();
-    }
+    expect(await accounts(await getDb()).countDocuments()).toBe(0);
   });
 });
 
@@ -163,19 +131,12 @@ describe("loginAction and signOutAction", () => {
 
 /** Returns the names of the inputs that a rendered form sends. */
 function inputNames(html: string): string[] {
-  return [...html.matchAll(/<input[^>]*\sname="([^"]+)"/g)].map((match) => match[1] ?? "");
+  return [...html.matchAll(/<(?:input|textarea)[^>]*\sname="([^"]+)"/g)].map(
+    (match) => match[1] ?? "",
+  );
 }
 
 describe("the forms send the fields that the actions read", () => {
-  test("a filled sign-up form creates the account", async () => {
-    const names = inputNames(renderToStaticMarkup(<RegisterForm />));
-    const values: Record<string, string> = { ...signUp };
-    const filled = Object.fromEntries(names.map((name) => [name, values[name] ?? "x"]));
-
-    expect(names).toHaveLength(Object.keys(signUp).length);
-    await expect(registerAction({}, form(filled))).rejects.toMatchObject({ url: "/account/" });
-  });
-
   test("a filled sign-in form signs the visitor in", async () => {
     await createAccount(signUp);
     const names = inputNames(renderToStaticMarkup(<LoginForm />));

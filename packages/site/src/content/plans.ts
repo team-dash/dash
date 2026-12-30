@@ -9,7 +9,7 @@ export type Plan = {
   description: string;
   /** Price in USD for each month. */
   monthlyPrice: number;
-  /** Compute hours in the monthly price. `null` means that the server never sleeps and each hour is included. */
+  /** Compute hours in the monthly price. `null` means that each hour is included. */
   includedHours: number | null;
   /**
    * Price in USD for each compute hour after the included hours.
@@ -44,8 +44,9 @@ export function formatUsd(amount: number): string {
   return usd(cents % 100 === 0 ? 0 : 2).format(cents / 100);
 }
 
-const freeHours = 40;
-const proHours = 300;
+const freeHours = 5;
+const proHours = 40;
+const businessHours = 300;
 const proExtraHourPrice = 0.1;
 
 const basicServer = "¼ vCPU, 1 GiB memory";
@@ -74,7 +75,7 @@ export const plans: readonly Plan[] = [
       "Daily backups",
       "Community support on GitHub Issues",
     ],
-    cta: { label: "Start for free", href: cta.cloud.href },
+    cta: cta.cloud,
     highlighted: false,
   },
   {
@@ -103,12 +104,14 @@ export const plans: readonly Plan[] = [
     name: "Business",
     description: "For a team that needs Dash all day, with an uptime SLA.",
     monthlyPrice: 199,
-    includedHours: null,
+    includedHours: businessHours,
     extraHourPrice: null,
     sleepAfterMinutes: null,
     server: largeServer,
     support: "Priority",
     features: [
+      `${businessHours} compute hours each month`,
+      "The workspace pauses at the limit until the next month",
       "A server that never sleeps",
       "4 times the memory of Pro",
       "All product features",
@@ -116,7 +119,7 @@ export const plans: readonly Plan[] = [
       "Daily backups",
       "Uptime SLA and priority support",
     ],
-    cta: cta.contact,
+    cta: cta.cloud,
     highlighted: false,
   },
 ];
@@ -131,11 +134,13 @@ function planById(id: PlanId): Plan {
 export const freePlan = planById("free");
 /** The paid plan that the website shows next to the free plan. */
 export const proPlan = planById("pro");
+/** The third plan on the pricing page. */
+export const businessPlan = planById("business");
 
 /** The pricing page shows this unit after each monthly price. */
 export const priceUnit = "a month";
 
-/** One line about the compute hours of a plan, for example "300 hours included, then $0.10 an hour". */
+/** One line about the compute hours of a plan, for example "40 hours included, then $0.10 an hour". */
 export function usageSummary(plan: Plan): string {
   if (plan.includedHours === null) return "Always on. Each hour is included.";
   const included = `${plan.includedHours} hours included`;

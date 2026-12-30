@@ -3,7 +3,10 @@ import { MongoClient } from "mongodb";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { GET as getInstanceRoute } from "~/app/api/cloud/instances/[instanceId]/route";
 import { POST as stopInstanceRoute } from "~/app/api/cloud/instances/[instanceId]/stop/route";
-import { GET as listInstancesRoute } from "~/app/api/cloud/instances/route";
+import {
+  POST as createInstanceRoute,
+  GET as listInstancesRoute,
+} from "~/app/api/cloud/instances/route";
 import { createAccount, findAccount } from "./accounts";
 import { MongoInstanceDatabase } from "./cloud-database";
 import {
@@ -324,6 +327,28 @@ describe("cloud MCP", () => {
     )) as { result: { structuredContent: { ok: boolean; code: string } } };
     expect(denied.result.structuredContent).toMatchObject({ ok: false, code: "not_found" });
   });
+
+  test("refuses self-serve instance create with a stable contact error", async () => {
+    const first = await owner();
+    const denied = (await handleCloudMcp(
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "create_cloud_instance",
+          arguments: { displayName: "Prod", slug: "prod" },
+        },
+      },
+      first.organization._id,
+      first.account._id,
+    )) as { result: { structuredContent: { ok: boolean; code: string; message: string } } };
+    expect(denied.result.structuredContent).toEqual({
+      ok: false,
+      code: "contact_required",
+      message: "Contact us to get an instance.",
+    });
+  });
 });
 
 describe("cloud HTTP authorization", () => {
@@ -372,6 +397,23 @@ describe("cloud HTTP authorization", () => {
       { params: Promise.resolve({ instanceId: created.instance.instanceId }) },
     );
     expect(stopHidden.status).toBe(404);
+
+    const createDenied = await createInstanceRoute(
+      new Request("http://site.test/api/cloud/instances/", {
+        method: "POST",
+        headers: {
+          cookie: `${SESSION_COOKIE}=${firstSession.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ displayName: "New", slug: "newbox" }),
+      }),
+    );
+    expect(createDenied.status).toBe(403);
+    expect(await createDenied.json()).toEqual({
+      ok: false,
+      code: "contact_required",
+      message: "Contact us to get an instance.",
+    });
 
     delete process.env.DASH_CLOUD_INSTANCES;
     const switchedOff = await listInstancesRoute(

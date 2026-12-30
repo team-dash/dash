@@ -25,6 +25,27 @@ export function forwardToContainer(request: Request): Request {
   return new Request(request, { headers });
 }
 
+const CLIENT_ADDRESS_MAX = 64;
+
+/**
+ * Pins the Cloudflare client address on a website container request.
+ * A client can set `x-forwarded-for` and `x-real-ip`. Drop those values.
+ * Keep `cf-connecting-ip` only when Cloudflare set it on the Worker request.
+ */
+export function pinSiteClientAddress(request: Request): Request {
+  const headers = new Headers(request.headers);
+  const connecting = request.headers.get("cf-connecting-ip")?.trim() ?? "";
+  headers.delete("x-real-ip");
+  if (connecting.length > 0 && connecting.length <= CLIENT_ADDRESS_MAX) {
+    headers.set("cf-connecting-ip", connecting);
+    headers.set("x-forwarded-for", connecting);
+  } else {
+    headers.delete("cf-connecting-ip");
+    headers.delete("x-forwarded-for");
+  }
+  return new Request(request, { headers });
+}
+
 const PLACEHOLDER_SECRET = "change-me-in-production";
 
 export function secretConfigured(secret: string | undefined): boolean {

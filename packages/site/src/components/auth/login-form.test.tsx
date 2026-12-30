@@ -10,6 +10,8 @@ describe("sign-in form", () => {
     expect(html).toContain('name="password"');
     expect(html).not.toContain("Email a sign-in link");
     expect(html).not.toContain('name="code"');
+    expect(html).toContain("Join the waitlist");
+    expect(html).not.toContain("Create an account");
   });
 
   test("shows the email sign-in and keeps the password form", () => {

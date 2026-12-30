@@ -4,6 +4,7 @@ import {
   containerBlockedReason,
   containerEnv,
   forwardToContainer,
+  pinSiteClientAddress,
   mongoUriConfigured,
   secretConfigured,
 } from "./container-env.ts";
@@ -83,6 +84,35 @@ describe("forwardToContainer", () => {
     expect(forwarded.headers.get("x-forwarded-proto")).toBe("https");
     expect(forwarded.headers.get("x-forwarded-host")).toBe("dev.dash.io");
     expect(new URL(forwarded.url).pathname).toBe("/api/auth/me");
+  });
+});
+
+describe("pinSiteClientAddress", () => {
+  it("replaces a spoofed forwarded address with the Cloudflare client address", () => {
+    const request = new Request("https://dev.dash.io/waitlist/", {
+      headers: {
+        "cf-connecting-ip": "203.0.113.9",
+        "x-forwarded-for": "198.51.100.1, 203.0.113.9",
+        "x-real-ip": "198.51.100.1",
+      },
+    });
+    const pinned = pinSiteClientAddress(request);
+    expect(pinned.headers.get("cf-connecting-ip")).toBe("203.0.113.9");
+    expect(pinned.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(pinned.headers.get("x-real-ip")).toBeNull();
+  });
+
+  it("drops client address headers when Cloudflare sends no connecting address", () => {
+    const request = new Request("https://dev.dash.io/waitlist/", {
+      headers: {
+        "x-forwarded-for": "198.51.100.1",
+        "x-real-ip": "198.51.100.1",
+      },
+    });
+    const pinned = pinSiteClientAddress(request);
+    expect(pinned.headers.get("cf-connecting-ip")).toBeNull();
+    expect(pinned.headers.get("x-forwarded-for")).toBeNull();
+    expect(pinned.headers.get("x-real-ip")).toBeNull();
   });
 });
 

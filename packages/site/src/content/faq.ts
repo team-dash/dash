@@ -1,4 +1,5 @@
 import {
+  businessPlan,
   formatUsd,
   freePlan,
   maxHoursInMonth,
@@ -37,7 +38,7 @@ export const pricingFaq: readonly FaqItem[] = [
   {
     id: "limit",
     question: "What happens when I use all the included hours?",
-    answer: `On ${freePlan.name}, the workspace pauses until the next month starts. On ${proPlan.name}, each extra hour costs ${proExtra}. A month has at most ${maxHoursInMonth} hours, so a ${proPlan.name} bill is never more than ${formatUsd(maxMonthlyBill(proPlan))}. On ${alwaysOnPlans}, each hour is included.`,
+    answer: `On ${freePlan.name}, the workspace pauses until the next month starts. On ${proPlan.name}, each extra hour costs ${proExtra}. A month has at most ${maxHoursInMonth} hours, so a ${proPlan.name} bill is never more than ${formatUsd(maxMonthlyBill(proPlan))}. On ${businessPlan.name}, the workspace pauses until the next month starts.`,
   },
   {
     id: "move",

@@ -139,6 +139,10 @@ describe("passwordless sign-in", () => {
     const absent = await requestPasswordlessSignIn({ email: "nobody@example.com", origin });
     expect(absent).toEqual({ status: "absent" });
     expect(resend.send).not.toHaveBeenCalled();
+    expect(await (await getDb()).collection("accounts").countDocuments()).toBe(1);
+    expect(
+      await (await getDb()).collection("accounts").findOne({ email: "nobody@example.com" }),
+    ).toBeNull();
 
     const sent = await requestPasswordlessAction({}, form(signUp.email));
     const hidden = await requestPasswordlessAction({}, form("nobody@example.com"));

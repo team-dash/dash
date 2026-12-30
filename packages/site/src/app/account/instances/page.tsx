@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { InstancesManager, type PublicCloudInstance } from "~/components/account/instances-manager";
 import { pageMetadata } from "~/lib/metadata";
-import { cta } from "~/lib/site";
+import { contactHref, cta } from "~/lib/site";
 import {
   cloudSwitchValue,
   listInstancesForSession,
@@ -41,7 +41,10 @@ export default async function InstancesPage() {
             Instances
           </h1>
           <p className="mt-3 text-[1.0625rem] leading-7 text-muted-foreground">
-            Open an instance, stop it, or restore a backup.{" "}
+            <a href={contactHref} className="underline">
+              Contact us
+            </a>{" "}
+            to get an instance. You can open, stop, or restore an instance that you already have.{" "}
             <Link href="/account/" className="underline">
               Back to the account
             </Link>

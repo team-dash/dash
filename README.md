@@ -137,7 +137,7 @@ Open [http://localhost:3001](http://localhost:3001). The marketing pages need no
 - The website uses the design tokens of the app and follows the light or dark mode of the device. The tokens are in `packages/site/src/app/globals.css`. See [Design](#design) and [ADR 0018](docs/adr/0018-website-design-tokens.md).
 - Repository, Dash Cloud, and contact links are in `packages/site/src/lib/site.ts`.
 - Plan names, prices, and features are in `packages/site/src/content/plans.ts`. Change a price there, not in a component. [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md) gives the cost of a compute hour and the margin rule.
-- Dash Cloud runs in this website, not on a separate host. Sign-up at `/register/` creates an account and an organization on the Free plan. Sign-in is at `/login/`, and `/account/` shows the account. Search engines do not index these pages.
+- Dash Cloud runs in this website, not on a separate host. Public account creation is closed. A visitor joins the waitlist at `/waitlist/`. Sign-in is at `/login/`, and `/account/` shows the account. Search engines do not index these pages.
 - Passwords use scrypt. A session lasts 30 days in an `HttpOnly` cookie. After 10 failed sign-ins for one email, sign-in for that email stops for 15 minutes.
 - A sign-in link and a code stay off until `AUTH_PASSWORDLESS` is `true`. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `BETTER_AUTH_SECRET` in `.env.local`. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 - Billing and the hosted Dash workspace are not built yet.
@@ -295,7 +295,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] DynamoDB adapter (`@dash/adapter-dynamodb`)
 - [x] Elasticsearch adapter (`@dash/adapter-elasticsearch`)
 - [x] Public website (`@dash/site`): open source and Dash Cloud pages, pricing
-- [x] Dash Cloud accounts in `@dash/site`: sign-up, sign-in, sessions, account page
+- [x] Dash Cloud accounts in `@dash/site`: waitlist, sign-in, sessions, account page
 - [ ] Dash Cloud billing and hosted workspaces
 
 ### UX
@@ -636,7 +636,7 @@ pnpm exec wrangler tail dash-development
 
 The container runs the standalone Next.js server of `@dash/site` (`node packages/site/server.js`). One instance named `dev` serves the host. The Worker adds `X-Robots-Tag: noindex, nofollow` to each response, so search engines do not index this copy of the website.
 
-The marketing pages work immediately after the first deploy. Sign-up and sign-in need the Dash Cloud database. Set it on the `dash-site-development` Worker:
+The marketing pages work immediately after the first deploy. The waitlist and sign-in need the Dash Cloud database. Set it on the `dash-site-development` Worker:
 
 ```bash
 pnpm exec wrangler secret put DASH_CLOUD_MONGODB_URI --config wrangler.site.jsonc

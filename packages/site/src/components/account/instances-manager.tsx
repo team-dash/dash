@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { contactHref, site } from "~/lib/site";
 
 export type PublicCloudInstance = {
   instanceId: string;
@@ -39,20 +40,12 @@ export function InstancesManager({ initialInstances }: InstancesManagerProps) {
   const [instances, setInstances] = useState(initialInstances);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [invite, setInvite] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [displayName, setDisplayName] = useState("");
-  const [slug, setSlug] = useState("");
   const [confirm, setConfirm] = useState<Record<string, string>>({});
   const [upgradeVersion, setUpgradeVersion] = useState<Record<string, string>>({});
   const [lastBackupId, setLastBackupId] = useState<string | null>(null);
   const [restoreBackupId, setRestoreBackupId] = useState("");
   const [restoreTarget, setRestoreTarget] = useState("");
-
-  const activeCount = useMemo(
-    () => instances.filter((row) => row.observedStatus !== "deleted").length,
-    [instances],
-  );
 
   async function refresh(): Promise<void> {
     const response = await fetch("/api/cloud/instances/");
@@ -87,11 +80,6 @@ export function InstancesManager({ initialInstances }: InstancesManagerProps) {
       {notice ? (
         <p className="rounded-md border border-border bg-surface px-4 py-3 text-sm">{notice}</p>
       ) : null}
-      {invite ? (
-        <p className="rounded-md border border-border bg-surface px-4 py-3 text-sm">
-          Owner invite token: <code>{invite}</code>
-        </p>
-      ) : null}
       {token ? (
         <p className="rounded-md border border-border bg-surface px-4 py-3 text-sm">
           Agent token: <code>{token}</code>
@@ -103,55 +91,17 @@ export function InstancesManager({ initialInstances }: InstancesManagerProps) {
         </p>
       ) : null}
 
-      <section aria-labelledby="create-instance-title" className="card p-5 sm:p-6">
-        <h2 id="create-instance-title" className="text-base font-semibold">
-          Create an instance
+      <section aria-labelledby="contact-instance-title" className="card p-5 sm:p-6">
+        <h2 id="contact-instance-title" className="text-base font-semibold">
+          Get an instance
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          This organization has {activeCount} live instances. Each instance gets its own subdomain.
+          Write to{" "}
+          <a href={contactHref} className="underline">
+            {site.contactEmail}
+          </a>{" "}
+          to get an instance. This page does not create an instance.
         </p>
-        <form
-          className="mt-4 grid gap-3 sm:grid-cols-2"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const body = await run("/api/cloud/instances/", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ displayName, slug }),
-            });
-            if (body) {
-              setDisplayName("");
-              setSlug("");
-              if (typeof body.ownerInviteToken === "string") {
-                setInvite(body.ownerInviteToken);
-              }
-            }
-          }}
-        >
-          <label className="text-sm">
-            Name
-            <input
-              className="mt-1 w-full rounded-md border border-border px-3 py-2"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              required
-            />
-          </label>
-          <label className="text-sm">
-            Slug
-            <input
-              className="mt-1 w-full rounded-md border border-border px-3 py-2"
-              value={slug}
-              onChange={(event) => setSlug(event.target.value)}
-              required
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <button type="submit" className="btn btn-primary">
-              Create instance
-            </button>
-          </div>
-        </form>
       </section>
 
       <section aria-labelledby="instance-list-title">

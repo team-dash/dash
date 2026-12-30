@@ -4,13 +4,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { safeLoginPath } from "~/lib/login-next";
-import {
-  createAccount,
-  EmailTakenError,
-  TooManyAttemptsError,
-  verifyCredentials,
-} from "./accounts";
+import { TooManyAttemptsError, verifyCredentials } from "./accounts";
 import { CloudNotConfiguredError, isProduction } from "./env";
+import { REGISTRATION_CLOSED } from "./registration";
 import { createSession, deleteSession, SESSION_COOKIE } from "./sessions";
 
 /** The state that a form keeps between submits. Passwords never go back to the browser. */
@@ -18,28 +14,6 @@ export type AuthFormState = {
   error?: string;
   values?: { name?: string; email?: string; organization?: string };
 };
-
-const registerSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter your full name.")
-    .max(80, "Use 80 or fewer characters for your name."),
-  email: z
-    .string()
-    .trim()
-    .max(254, "Use a shorter email address.")
-    .pipe(z.email("Enter a valid email address.")),
-  organization: z
-    .string()
-    .trim()
-    .min(1, "Enter an organization name.")
-    .max(80, "Use 80 or fewer characters for the organization name."),
-  password: z
-    .string()
-    .min(8, "Use 8 or more characters for the password.")
-    .max(200, "Use 200 or fewer characters for the password."),
-});
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, "Enter your email.").max(254, "Use a shorter email address."),
@@ -83,23 +57,7 @@ export async function registerAction(
     email: text(formData, "email"),
     organization: text(formData, "organization"),
   };
-  const parsed = registerSchema.safeParse({ ...values, password: text(formData, "password") });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message, values };
-
-  try {
-    const { accountId } = await createAccount(parsed.data);
-    await startSession(accountId);
-  } catch (error) {
-    if (error instanceof EmailTakenError) {
-      return {
-        error: "An account with this email exists. Sign in, or use a different email.",
-        values,
-      };
-    }
-    return { error: unavailable(error), values };
-  }
-  // redirect() throws, so it must stay outside the try block.
-  redirect("/account/");
+  return { error: REGISTRATION_CLOSED, values };
 }
 
 export async function loginAction(

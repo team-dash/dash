@@ -12,7 +12,7 @@ import OpenSourcePage, { metadata as openSourceMetadata } from "./open-source/pa
 import HomePage, { metadata as homeMetadata } from "./page";
 import PricingPage, { metadata as pricingMetadata } from "./pricing/page";
 import PrivacyPolicyPage, { metadata as privacyMetadata } from "./privacy-policy/page";
-import RegisterPage, { metadata as registerMetadata } from "./register/page";
+import WaitlistPage, { metadata as waitlistMetadata } from "./waitlist/page";
 
 type PagePath = (typeof sitePaths)[number] | (typeof accountPaths)[number];
 
@@ -22,7 +22,7 @@ const pages: Record<PagePath, { Page: ComponentType; metadata: Metadata }> = {
   "/open-source/": { Page: OpenSourcePage, metadata: openSourceMetadata },
   "/privacy-policy/": { Page: PrivacyPolicyPage, metadata: privacyMetadata },
   "/login/": { Page: LoginPage, metadata: loginMetadata },
-  "/register/": { Page: RegisterPage, metadata: registerMetadata },
+  "/waitlist/": { Page: WaitlistPage, metadata: waitlistMetadata },
 };
 
 const pagePaths: readonly string[] = [...sitePaths, ...accountPaths];
@@ -161,6 +161,9 @@ test("the privacy policy shows each missing legal fact and the storage mechanism
   expect(html).toContain("data_management");
   expect(html).toContain("90 days");
   expect(html).toContain("at most 3 versions");
+  expect(html).toContain("waitlist");
+  expect(html).toContain("contact you about access");
+  expect(html).toContain("The website waitlist limit stores the client address for 15 minutes.");
   expect(html).not.toContain("Google Analytics");
 });
 
@@ -178,6 +181,50 @@ test("the short privacy path opens the privacy policy", async () => {
         destination: "/privacy-policy/",
         permanent: true,
       }),
+      expect.objectContaining({
+        source: "/register",
+        destination: "/waitlist/",
+        permanent: true,
+      }),
+      expect.objectContaining({
+        source: "/register/",
+        destination: "/waitlist/",
+        permanent: true,
+      }),
     ]),
   );
+});
+
+test("the pricing page lists the plan hours and opens the waitlist from each plan", () => {
+  const html = rendered.get("/pricing/") ?? "";
+  expect(html).toContain("5 hours included");
+  expect(html).toContain("40 hours included, then $0.10 an hour");
+  expect(html).toContain("300 hours included");
+  expect(html).toContain("$0");
+  expect(html).toContain("$29");
+  expect(html).toContain("$199");
+  expect(html).toContain("Free");
+  expect(html).toContain("Pro");
+  expect(html).toContain("Business");
+  expect(html).toContain("Enterprise");
+  for (const id of ["free", "pro", "business"]) {
+    const card = html.split(`id="plan-${id}"`)[1]?.split("</article>")[0] ?? "";
+    expect(card, id).toContain("Join the waitlist");
+    expect(card, id).toContain('href="/waitlist/"');
+    expect(card, id).not.toContain("Contact us");
+  }
+  const enterprise = html.split('id="option-enterprise"')[1]?.split("</article>")[0] ?? "";
+  expect(enterprise).toContain("Contact us");
+  expect(enterprise).toContain(`href="${contactHref}"`);
+  expect(html).not.toContain("Start for free");
+  expect(html).not.toContain("300 hours included, then");
+  expect(html).not.toContain("Always on. Each hour is included.");
+});
+
+test("public pages do not offer account creation", () => {
+  for (const [path, html] of rendered) {
+    expect(html, path).not.toContain("Create an account");
+    expect(html, path).not.toContain("Create account");
+    expect(html, path).not.toContain('href="/register/"');
+  }
 });

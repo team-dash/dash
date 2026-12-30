@@ -37,6 +37,7 @@ An error result is JSON with `ok` false, a stable `code`, and `message`.
 | `integrity_failed` | The backup hash check failed. |
 | `restore_failed` | The restore did not write each collection. |
 | `operation_failed` | The operation failed. |
+| `contact_required` | Self-serve create is closed. Contact the team to get an instance. |
 
 ## Tools
 
@@ -56,15 +57,14 @@ Read one instance.
 
 ### create_cloud_instance
 
-Create one instance.
+Self-serve create is closed.
+The tool returns `contact_required`.
+Contact the team to get an instance.
 
 | Param | Meaning |
 | --- | --- |
 | `displayName` | Display name of the instance. |
 | `slug` | Slug under the configured base domain. |
-
-The first success can include `ownerInviteToken`.
-Later reads omit that token.
 
 ### stop_cloud_instance
 

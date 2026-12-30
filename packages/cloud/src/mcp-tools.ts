@@ -15,6 +15,7 @@ export const CLOUD_MCP_ERROR_CODES = [
   "integrity_failed",
   "restore_failed",
   "operation_failed",
+  "contact_required",
 ] as const;
 
 export type CloudMcpTool = {
@@ -52,7 +53,7 @@ export const CLOUD_MCP_TOOLS: CloudMcpTool[] = [
   },
   {
     name: "create_cloud_instance",
-    description: "Create one instance for the caller organization.",
+    description: "Self-serve create is closed. Contact the team to get an instance.",
     inputSchema: {
       type: "object",
       properties: {

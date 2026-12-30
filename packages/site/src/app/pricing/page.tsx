@@ -13,7 +13,7 @@ import { freePlan, plans } from "~/content/plans";
 import { pageMetadata } from "~/lib/metadata";
 import { cta, site } from "~/lib/site";
 
-const description = `Start on Dash Cloud for free with ${freePlan.includedHours} compute hours each month, and move to Pro or Business when your team needs more. Self-host Dash for free under the MIT license.`;
+const description = `Dash Cloud includes ${freePlan.includedHours} compute hours on Free each month. Join the waitlist to request access. Self-host Dash for free under the MIT license.`;
 
 export const metadata: Metadata = pageMetadata({
   title: "Pricing",
@@ -65,7 +65,7 @@ export default function PricingPage() {
             eyebrow="Pricing"
             id="pricing-title"
             title="Simple pricing. Same product."
-            description="Start for free on Dash Cloud. Pay for more compute hours when your team needs them. Each plan has all product features, and no plan charges for each user."
+            description="Join the waitlist for Dash Cloud. Each plan has all product features, and no plan charges for each user."
             align="center"
           />
 
@@ -158,7 +158,7 @@ export default function PricingPage() {
 
       <CtaBand
         title="Pick a path. Change it later."
-        description="Start on Dash Cloud in a minute, or clone the repository and keep each byte on your own servers."
+        description="Join the waitlist for Dash Cloud, or clone the repository and keep each byte on your own servers."
       />
     </>
   );

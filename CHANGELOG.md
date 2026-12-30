@@ -23,10 +23,14 @@ All notable changes to Dash are documented here.
   Upgrade and rollback go through the provider interface.
   Cloud MCP tools live at `POST /api/cloud/mcp/`.
   See [ADR 0046](docs/adr/0046-cloud-instance-operations.md) and [Cloud instance tools](docs/agents/cloud-instance-tools.md).
+- The website has a waitlist at `/waitlist/`. The form asks for an email. Name, company, and note are optional. Dash stores each submit in the MongoDB collection `waitlist`.
 
 ### Changed
 
+- Dash Cloud lists 5 compute hours on Free, 40 hours on Pro, and 300 hours on Business. The prices and the plan names stay the same. The Free, Pro, and Business buttons open the waitlist. The Enterprise button stays Contact us. See [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md).
+- The website closes public account creation. A visitor joins a waitlist. The waitlist stores the email and the optional name, company, and note in MongoDB. Existing accounts can still sign in. The website Worker pins the Cloudflare client address for the waitlist limit.
 - The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.
+- The privacy policy describes waitlist submits. Dash stores the email and the optional fields to contact the person about access.
 
 ### Fixed
 
