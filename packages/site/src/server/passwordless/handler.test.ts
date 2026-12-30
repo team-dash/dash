@@ -7,6 +7,7 @@ describe("passwordless HTTP paths", () => {
     expect(isPublicPasswordlessPath("POST", "/sign-in/email-otp")).toBe(true);
     expect(isPublicPasswordlessPath("POST", "/sign-in/magic-link")).toBe(false);
     expect(isPublicPasswordlessPath("POST", "/email-otp/send-verification-otp")).toBe(false);
+    expect(isPublicPasswordlessPath("POST", "/sign-up/email")).toBe(false);
     expect(isPublicPasswordlessPath("GET", "/get-session")).toBe(false);
   });
 

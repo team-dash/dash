@@ -1,5 +1,10 @@
 import { Container, getContainer, type StopParams } from "@cloudflare/containers";
-import { CONTAINER_PORT, DEV_INSTANCE, forwardToContainer } from "./container-env.ts";
+import {
+  CONTAINER_PORT,
+  DEV_INSTANCE,
+  forwardToContainer,
+  pinSiteClientAddress,
+} from "./container-env.ts";
 import { containerStartLog, writeLog } from "./logs.ts";
 import { siteContainerEnv, siteStopLog, withNoIndex } from "./site-env.ts";
 
@@ -42,7 +47,7 @@ export class SiteContainer extends Container<Env> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const response = await getContainer(env.SITE_CONTAINER, DEV_INSTANCE).fetch(
-      forwardToContainer(request),
+      pinSiteClientAddress(forwardToContainer(request)),
     );
     return withNoIndex(response);
   },

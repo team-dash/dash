@@ -163,6 +163,7 @@ test("the privacy policy shows each missing legal fact and the storage mechanism
   expect(html).toContain("at most 3 versions");
   expect(html).toContain("waitlist");
   expect(html).toContain("contact you about access");
+  expect(html).toContain("The website waitlist limit stores the client address for 15 minutes.");
   expect(html).not.toContain("Google Analytics");
 });
 

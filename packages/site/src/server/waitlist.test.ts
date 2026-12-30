@@ -103,6 +103,19 @@ describe("joinWaitlist", () => {
     });
   });
 
+  test("keeps one row when two submits for the same email race", async () => {
+    const results = await Promise.all([
+      joinWaitlist({ email: "race@example.com", name: "First" }, "203.0.113.60"),
+      joinWaitlist({ email: "RACE@example.com", name: "Second" }, "203.0.113.61"),
+    ]);
+
+    expect(results).toEqual([
+      { ok: true, message: WAITLIST_SUCCESS },
+      { ok: true, message: WAITLIST_SUCCESS },
+    ]);
+    expect(await waitlist(await getDb()).countDocuments()).toBe(1);
+  });
+
   test("counts an invalid submit toward the address limit", async () => {
     for (let attempt = 0; attempt < WAITLIST_MAX; attempt += 1) {
       expect(await joinWaitlist({ email: "not-an-email" }, "203.0.113.10")).toMatchObject({

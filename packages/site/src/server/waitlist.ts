@@ -134,15 +134,21 @@ export async function joinWaitlist(input: WaitlistInput, ip: string): Promise<Wa
   const note = optionalText(parsed.data.note);
 
   try {
-    await waitlist(await getDb()).insertOne({
-      _id: newId(),
-      email,
-      ...(name ? { name } : {}),
-      ...(company ? { company } : {}),
-      ...(note ? { note } : {}),
-      status: "pending",
-      createdAt: new Date(),
-    });
+    await waitlist(await getDb()).updateOne(
+      { email },
+      {
+        $setOnInsert: {
+          _id: newId(),
+          email,
+          ...(name ? { name } : {}),
+          ...(company ? { company } : {}),
+          ...(note ? { note } : {}),
+          status: "pending",
+          createdAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
   }

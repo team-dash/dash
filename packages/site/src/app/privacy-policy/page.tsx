@@ -466,9 +466,10 @@ export default function PrivacyPolicyPage() {
           <H4 id="usage-data">Usage Data</H4>
           <Para>
             The application code does not record your IP address, your browser, or a page-view
-            count. The website Worker and the application Worker turn on Cloudflare Workers Logs and
-            invocation logs. Each container also turns on log collection. This repository does not
-            list the fields in those logs.
+            count. The website waitlist limit stores the client address for 15 minutes. The website
+            Worker and the application Worker turn on Cloudflare Workers Logs and invocation logs.
+            Each container also turns on log collection. This repository does not list the fields in
+            those logs.
           </Para>
           <Para>
             Cloudflare sqlite storage backs the container object. The application code does not

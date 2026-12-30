@@ -28,7 +28,7 @@ All notable changes to Dash are documented here.
 ### Changed
 
 - Dash Cloud lists 5 compute hours on Free, 40 hours on Pro, and 300 hours on Business. The prices and the plan names stay the same. The Free, Pro, and Business buttons open the waitlist. The Enterprise button stays Contact us. See [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md).
-- The website closes public account creation. A visitor joins a waitlist. The waitlist stores the email and the optional name, company, and note in MongoDB. Existing accounts can still sign in. The waitlist limit uses the Cloudflare client address.
+- The website closes public account creation. A visitor joins a waitlist. The waitlist stores the email and the optional name, company, and note in MongoDB. Existing accounts can still sign in. The website Worker pins the Cloudflare client address for the waitlist limit.
 - The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.
 - The privacy policy describes waitlist submits. Dash stores the email and the optional fields to contact the person about access.
 

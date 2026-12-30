@@ -64,7 +64,7 @@ The cost of one awake hour includes the Durable Object for the full hour. It als
 
 - Dash Cloud does not provision a workspace yet. The provisioning change must use one container for each organization, with the instance types in the table above.
 - Free and Pro containers must sleep after 15 minutes. The demo Worker uses `sleepAfter = "1h"`. Business containers must not sleep.
-- Dash Cloud has no billing yet. A person cannot buy Pro or Business on the website. A later change adds Stripe, the change of plan, and the pause at the Free limit.
+- Dash Cloud has no billing yet. A person cannot buy Pro or Business on the website. The pricing page says that Free and Business pause at the hour limit. The plan constants do not drive that pause yet. A later change adds Stripe, the change of plan, and the pause.
 - An agent that sends requests over MCP keeps the server awake. An agent that calls every 10 minutes uses each hour of the month. The account page must show the hours of the month and warn at 80% of the included hours.
 - The limit of $99.40 for a Pro bill is true only with one container for each organization. If an organization gets more than one container, change the FAQ.
 - If the Cloudflare prices change, calculate the cost again. Each hourly price must be at least the cost ÷ 0.3.

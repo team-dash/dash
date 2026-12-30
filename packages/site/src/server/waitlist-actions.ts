@@ -19,7 +19,7 @@ function text(formData: FormData, name: string): string {
 
 function unavailable(error: unknown): string {
   if (error instanceof CloudNotConfiguredError) console.error(error.message);
-  else console.error("Dash Cloud waitlist request failed", error);
+  else console.error("Dash Cloud waitlist request failed");
   return UNAVAILABLE;
 }
 
