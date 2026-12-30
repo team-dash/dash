@@ -1,6 +1,6 @@
 import { type AdapterQuery, QueryValidationError } from "@dash/core";
 import { describe, expect, it } from "vitest";
-import { compileSelect } from "./sql.ts";
+import { INTROSPECT_SQL, compileSelect } from "./sql.ts";
 
 describe("compileSelect", () => {
   it.each(["id\"", "id; SELECT 1", "id--", "id/*comment*/", "id\u0000", "id\n"])(
@@ -132,5 +132,20 @@ describe("compileSelect", () => {
     );
     const compiled = compileSelect({ resource: "monthly_revenue" });
     expect(compiled.text.startsWith('SELECT * FROM "MONTHLY_REVENUE"')).toBe(true);
+  });
+});
+
+describe("INTROSPECT_SQL", () => {
+  it("lists the current schema without ALL_VIEWS", () => {
+    const sql = INTROSPECT_SQL.toLowerCase();
+    expect(INTROSPECT_SQL).toContain("c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')");
+    expect(INTROSPECT_SQL).toContain("AND owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')");
+    expect(sql).toContain("all_tab_columns");
+    expect(sql).toContain("all_objects");
+    expect(sql).toContain("object_type = 'view'");
+    expect(sql).not.toContain("all_views");
+    expect(sql).not.toContain("user_tab_columns");
+    expect(INTROSPECT_SQL).toContain('AS "namespace"');
+    expect(INTROSPECT_SQL).not.toContain("${");
   });
 });

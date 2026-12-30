@@ -127,18 +127,26 @@ export function compileSelect(input: AdapterQuery): CompiledSql {
   return { text, values };
 }
 
+// ALL_TAB_COLUMNS lists the current schema.
+// ALL_OBJECTS names the views in that schema.
+// ALL_VIEWS checks every view that the session can read, and that scan is slow.
 export const INTROSPECT_SQL = `
 SELECT
   c.owner AS "namespace",
   c.table_name AS "name",
-  CASE WHEN v.view_name IS NOT NULL THEN 'VIEW' ELSE 'TABLE' END AS "table_type",
+  CASE WHEN v.object_name IS NOT NULL THEN 'VIEW' ELSE 'TABLE' END AS "table_type",
   c.column_name AS "column_name",
   c.data_type AS "data_type",
   c.nullable AS "is_nullable"
 FROM all_tab_columns c
-LEFT JOIN all_views v
+LEFT JOIN (
+  SELECT DISTINCT owner, object_name
+  FROM all_objects
+  WHERE object_type = 'VIEW'
+    AND owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')
+) v
   ON v.owner = c.owner
- AND v.view_name = c.table_name
+ AND v.object_name = c.table_name
 WHERE c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')
   AND c.table_name NOT LIKE 'BIN$%'
 ORDER BY c.owner, c.table_name, c.column_id

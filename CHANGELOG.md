@@ -34,6 +34,11 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The Oracle schema query reads view names from ALL_OBJECTS.
+  The query keeps the current schema filter.
+  The query does not join ALL_VIEWS.
+  A test connection does not run this query.
+- MCP `get_schema` returns a stable error when a schema read fails.
 - The schema route returns a stable error when a schema read fails for a readable source.
   The response has no host, credential, or connection string.
   The server log keeps a sanitized reason.
