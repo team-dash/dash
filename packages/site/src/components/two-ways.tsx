@@ -16,7 +16,6 @@ const selfHostPoints = [
 const cloudPoints = [
   "We run it. You sign in.",
   `Free includes ${freePlan.includedHours} compute hours ${priceUnit}.`,
-  "Contact us to get an instance.",
   "Automatic upgrades and daily backups.",
   "The same product as the open source build.",
 ];

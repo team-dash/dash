@@ -24,8 +24,8 @@ test("the three plans keep their names and prices and list the new hours", () =>
   expect(usageSummary(businessPlan)).toBe("300 hours included. Then the workspace pauses.");
 });
 
-test("each plan button asks the visitor to contact the team", () => {
+test("each plan button opens the waitlist", () => {
   for (const plan of plans) {
-    expect(plan.cta).toEqual({ label: "Contact us", href: "mailto:hello@dash.io" });
+    expect(plan.cta).toEqual({ label: "Join the waitlist", href: "/waitlist/" });
   }
 });

@@ -75,7 +75,7 @@ export const plans: readonly Plan[] = [
       "Daily backups",
       "Community support on GitHub Issues",
     ],
-    cta: cta.contact,
+    cta: cta.cloud,
     highlighted: false,
   },
   {
@@ -96,7 +96,7 @@ export const plans: readonly Plan[] = [
       "Daily backups",
       "Email support",
     ],
-    cta: cta.contact,
+    cta: cta.cloud,
     highlighted: true,
   },
   {
@@ -119,7 +119,7 @@ export const plans: readonly Plan[] = [
       "Daily backups",
       "Uptime SLA and priority support",
     ],
-    cta: cta.contact,
+    cta: cta.cloud,
     highlighted: false,
   },
 ];

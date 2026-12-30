@@ -13,7 +13,7 @@ import { freePlan, plans } from "~/content/plans";
 import { pageMetadata } from "~/lib/metadata";
 import { cta, site } from "~/lib/site";
 
-const description = `Dash Cloud includes ${freePlan.includedHours} compute hours on Free each month. Contact us to get an instance. Self-host Dash for free under the MIT license.`;
+const description = `Dash Cloud includes ${freePlan.includedHours} compute hours on Free each month. Join the waitlist to request access. Self-host Dash for free under the MIT license.`;
 
 export const metadata: Metadata = pageMetadata({
   title: "Pricing",
@@ -65,7 +65,7 @@ export default function PricingPage() {
             eyebrow="Pricing"
             id="pricing-title"
             title="Simple pricing. Same product."
-            description="Contact us to get a Dash Cloud instance. Each plan has all product features, and no plan charges for each user."
+            description="Join the waitlist for Dash Cloud. Each plan has all product features, and no plan charges for each user."
             align="center"
           />
 

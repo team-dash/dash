@@ -194,7 +194,7 @@ test("the short privacy path opens the privacy policy", async () => {
   );
 });
 
-test("the pricing page lists the plan hours and a contact button on each plan", () => {
+test("the pricing page lists the plan hours and opens the waitlist from each plan", () => {
   const html = rendered.get("/pricing/") ?? "";
   expect(html).toContain("5 hours included");
   expect(html).toContain("40 hours included, then $0.10 an hour");
@@ -205,7 +205,16 @@ test("the pricing page lists the plan hours and a contact button on each plan", 
   expect(html).toContain("Free");
   expect(html).toContain("Pro");
   expect(html).toContain("Business");
-  expect(html.match(/Contact us/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  expect(html).toContain("Enterprise");
+  for (const id of ["free", "pro", "business"]) {
+    const card = html.split(`id="plan-${id}"`)[1]?.split("</article>")[0] ?? "";
+    expect(card, id).toContain("Join the waitlist");
+    expect(card, id).toContain('href="/waitlist/"');
+    expect(card, id).not.toContain("Contact us");
+  }
+  const enterprise = html.split('id="option-enterprise"')[1]?.split("</article>")[0] ?? "";
+  expect(enterprise).toContain("Contact us");
+  expect(enterprise).toContain(`href="${contactHref}"`);
   expect(html).not.toContain("Start for free");
   expect(html).not.toContain("300 hours included, then");
   expect(html).not.toContain("Always on. Each hour is included.");

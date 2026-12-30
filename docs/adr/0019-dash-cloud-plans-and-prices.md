@@ -37,7 +37,7 @@ Dash does not keep or scan the data of a customer. A query runs in the database 
 - One server cannot be awake for more than 744 hours (31 days). Thus a Pro bill is never more than $29 + (744 − 40) × $0.10 = $99.40. The FAQ gives this limit.
 - Public sign-up is closed. A visitor joins a waitlist. An existing organization can still have the plan `cloud`. The account page shows it as Free, because no organization pays yet.
 - `packages/site/src/content/plans.ts` keeps the numbers of each plan. The plan cards, the comparison table, the FAQ, and the home page make their text from these numbers.
-- Each plan button on the pricing page opens an email to the team.
+- The Free, Pro, and Business buttons open the waitlist. The Enterprise button stays Contact us.
 
 ## Cost basis
 
