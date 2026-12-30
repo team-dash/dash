@@ -49,9 +49,9 @@ export function LoginForm({ passwordless = false }: { passwordless?: boolean }) 
           <SubmitButton>Sign in</SubmitButton>
         </div>
         <p className="text-center text-sm leading-6 text-muted-foreground">
-          Are you new to Dash Cloud?{" "}
+          Do you need access?{" "}
           <Link href={cta.cloud.href} className="link font-medium">
-            Create an account
+            Join the waitlist
           </Link>
         </p>
       </form>

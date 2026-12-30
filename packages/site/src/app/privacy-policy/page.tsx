@@ -140,6 +140,28 @@ export default function PrivacyPolicyPage() {
             cloud. The account page shows that older plan as Free.
           </Para>
           <Para>
+            Dash stores a waitlist record in the same MongoDB database, in the collection{" "}
+            <code>waitlist</code>. Dash stores a waitlist submit so Dash can contact the person
+            about access. A waitlist record stores these fields:
+          </Para>
+          <Items>
+            <li>Your email address, in lower case, with no spaces at the ends.</li>
+            <li>Your name, if you give it.</li>
+            <li>Your company, if you give it.</li>
+            <li>Your note, if you give it.</li>
+            <li>The status pending.</li>
+            <li>The time when Dash stores the submit.</li>
+          </Items>
+          <Para>
+            A unique index keeps one waitlist row for each email. A second submit for the same email
+            does not add a second row. The page shows the same success message in both cases. The
+            website sends no email for a waitlist submit.
+          </Para>
+          <Para>
+            A waitlist limit record stores the client address and the submit count. The record lasts
+            15 minutes. After 5 submits, the waitlist stops for that address until the window ends.
+          </Para>
+          <Para>
             A session record stores a SHA-256 hash of the session token, the account id, and the
             expiry. The token itself is only in the cookie <code>dash_cloud_session</code>. A
             session lasts 30 days. A TTL index deletes the session after the expiry.
@@ -166,8 +188,8 @@ export default function PrivacyPolicyPage() {
           </Para>
           <Para>
             A valid link or a valid code creates the <code>dash_cloud_session</code> cookie. Dash
-            then deletes the Better Auth session. The product has no password reset. Sign-up has no
-            email check.
+            then deletes the Better Auth session. The product has no password reset. The website
+            does not create a public account.
           </Para>
           <Para>
             Dash allows 5 sign-in emails to one address in 15 minutes. The count is in{" "}
@@ -497,8 +519,8 @@ export default function PrivacyPolicyPage() {
           <H2 id="sms">Mobile Information and SMS Messaging</H2>
           <Para>
             The Service does not ask for a mobile phone number. The Service does not send SMS
-            messages. Sign-up on the website asks for your name, your email, an organization name,
-            and a password.
+            messages. The waitlist on the website asks for your email. Name, company, and note are
+            optional.
           </Para>
 
           <H2 id="use">Use of Data</H2>
@@ -506,7 +528,8 @@ export default function PrivacyPolicyPage() {
             <Blank>[COMPANY LEGAL NAME]</Blank> uses the data for these purposes.
           </Para>
           <Items>
-            <li>Dash creates your account and keeps it.</li>
+            <li>Dash keeps an account that already exists.</li>
+            <li>Dash stores a waitlist submit and uses it to contact you about access.</li>
             <li>Dash signs you in and signs you out.</li>
             <li>Dash sends a sign-in email when you ask and AUTH_PASSWORDLESS is true.</li>
             <li>Dash limits failed sign-in attempts.</li>
@@ -542,6 +565,10 @@ export default function PrivacyPolicyPage() {
             <li>
               We rely on legitimate interests for the sign-in limit, the session hash, and host logs
               for security.
+            </li>
+            <li>
+              We rely on legitimate interests to store a waitlist submit and to limit waitlist
+              submits by the client address.
             </li>
           </Items>
           <Para>
@@ -607,6 +634,7 @@ export default function PrivacyPolicyPage() {
           <Items>
             <li>A website session expires after 30 days. A TTL index then deletes it.</li>
             <li>A website sign-in limit record expires after 15 minutes.</li>
+            <li>A waitlist limit record expires after 15 minutes.</li>
             <li>
               An application session expires after 30 days. The application deletes it when a
               request presents that token after the expiry.
@@ -623,8 +651,8 @@ export default function PrivacyPolicyPage() {
             </li>
           </Items>
           <Para>
-            The code does not set a retention period for accounts, organizations, data sources,
-            dashboards, datasets, or host logs.
+            The code does not set a retention period for accounts, organizations, waitlist records,
+            data sources, dashboards, datasets, or host logs.
           </Para>
           <Para>
             The code does not set a retention period for agent credentials, refresh schedules,

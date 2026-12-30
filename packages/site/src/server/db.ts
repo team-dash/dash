@@ -59,6 +59,30 @@ export const PASSWORDLESS_SEND_WINDOW_SECONDS = 15 * 60;
 /** Sign-in emails one address can receive in the window. */
 export const PASSWORDLESS_SEND_MAX = 5;
 
+export type WaitlistDoc = {
+  _id: string;
+  /** Lowercase, with no surrounding spaces. A unique index keeps one row for each email. */
+  email: string;
+  name?: string;
+  company?: string;
+  note?: string;
+  status: "pending";
+  createdAt: Date;
+};
+
+export type WaitlistThrottleDoc = {
+  /** The client address. */
+  _id: string;
+  attempts: number;
+  windowStartedAt: Date;
+};
+
+/** How long the waitlist address counter lives, in seconds. */
+export const WAITLIST_WINDOW_SECONDS = 15 * 60;
+
+/** Waitlist submits that one address can send in the window. */
+export const WAITLIST_MAX = 5;
+
 type DbState = { uri: string; client: MongoClient; db: Promise<Db> };
 
 // Next.js reloads modules in development. Keep one client for each process.
@@ -87,6 +111,13 @@ async function ensureIndexes(db: Db): Promise<void> {
       .createIndex(
         { windowStartedAt: 1 },
         { expireAfterSeconds: PASSWORDLESS_SEND_WINDOW_SECONDS, name: "passwordless_send_expiry" },
+      ),
+    db.collection("waitlist").createIndex({ email: 1 }, { unique: true, name: "waitlist_email" }),
+    db
+      .collection("waitlist_throttle")
+      .createIndex(
+        { windowStartedAt: 1 },
+        { expireAfterSeconds: WAITLIST_WINDOW_SECONDS, name: "waitlist_throttle_expiry" },
       ),
   ]);
 }
@@ -128,3 +159,6 @@ export const loginThrottle = (db: Db): Collection<LoginThrottleDoc> =>
   db.collection<LoginThrottleDoc>("login_throttle");
 export const passwordlessSend = (db: Db): Collection<PasswordlessSendDoc> =>
   db.collection<PasswordlessSendDoc>("passwordless_send");
+export const waitlist = (db: Db): Collection<WaitlistDoc> => db.collection<WaitlistDoc>("waitlist");
+export const waitlistThrottle = (db: Db): Collection<WaitlistThrottleDoc> =>
+  db.collection<WaitlistThrottleDoc>("waitlist_throttle");

@@ -11,7 +11,7 @@ type CtaBandProps = {
 /** The closing call to action with both paths. */
 export function CtaBand({
   title = "Start with Dash today.",
-  description = "Clone the repository and run it on your own machine, or create a Dash Cloud account and sign in.",
+  description = "Clone the repository and run it on your own machine, or join the Dash Cloud waitlist.",
 }: CtaBandProps) {
   return (
     <section aria-labelledby="cta-title" className="border-t border-border bg-surface">

@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   output: process.env.DASH_SITE_OUTPUT === "standalone" ? "standalone" : undefined,
   // pnpm keeps the dependencies in the repo root, so the file trace starts there.
   outputFileTracingRoot: repoRoot,
-  // Dash Cloud sign-up and sign-in use server actions, so the site runs as a Node.js server.
+  // Dash Cloud waitlist and sign-in use server actions, so the site runs as a Node.js server.
   // The marketing pages are still static. See ADR 0012.
   images: { unoptimized: true },
   trailingSlash: true,
@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/privacy", destination: "/privacy-policy/", permanent: true },
       { source: "/privacy/", destination: "/privacy-policy/", permanent: true },
+      { source: "/register", destination: "/waitlist/", permanent: true },
+      { source: "/register/", destination: "/waitlist/", permanent: true },
     ];
   },
   async headers() {

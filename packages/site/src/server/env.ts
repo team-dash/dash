@@ -1,6 +1,6 @@
 import { mongoUriDisablesTlsVerification } from "@dash/core";
 
-/** The Dash Cloud database is not set. Sign-up and sign-in cannot work without it. */
+/** The Dash Cloud database is not set. Sign-in and the waitlist cannot work without it. */
 export class CloudNotConfiguredError extends Error {
   constructor() {
     super("DASH_CLOUD_MONGODB_URI is not set.");

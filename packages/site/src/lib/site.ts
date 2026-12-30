@@ -21,7 +21,7 @@ export const contactHref = `mailto:${site.contactEmail}`;
 /** Labels for the two primary calls to action. Keep them identical on each page. */
 export const cta = {
   selfHost: { label: "Self-host for free", href: site.github },
-  cloud: { label: "Start on Dash Cloud", href: "/register/" },
+  cloud: { label: "Join the waitlist", href: "/waitlist/" },
   signIn: { label: "Sign in", href: "/login/" },
   contact: { label: "Contact us", href: contactHref },
 } as const;
