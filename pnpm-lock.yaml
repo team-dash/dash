@@ -185,7 +185,7 @@ overrides:
   semver@6.3.1: 7.8.5
   undici@7.29.1: 7.30.2
   ws@8.21.0: 8.23.1
-  tar@7.5.23: 8.0.2
+  tar@7.5.23: 8.1.5
 
 importers:
 
@@ -4192,8 +4192,8 @@ packages:
     resolution: {integrity: sha512-rzS0heiNf8Xn7/mpdSVVSMAWAoy9bfb1WOTYC78Z0UQKeKa/CWS8FOq0lKGNa8DWKAn9gxjCvMLYc5PGXYlK2A==}
     engines: {node: '>= 0.8.0'}
 
-  tar@8.0.2:
-    resolution: {integrity: sha512-1keL/dBVXwzliTinVjILeV/qZ2K3NNVFpg4JM1h3REOUJFamSLZmzVbCJXS6mF91//NwSaCbQ0gqmNwzE+ExCA==}
+  tar@8.1.5:
+    resolution: {integrity: sha512-59kJNNa8gqGzB/R+qFijxZx6HY0ItDoEutkEG9BY00b4vbJ9F3QdP4jLg9LkP6sG0fPSBL9wVSCrEhFRHEbjaA==}
     engines: {node: '>=22'}
 
   targz@1.0.1:
@@ -6155,7 +6155,7 @@ snapshots:
       node-api-headers: 1.9.0
       rc: 1.2.8
       semver: 7.8.5
-      tar: 8.0.2
+      tar: 8.1.5
       url-join: 4.0.1
       which: 6.0.1
       yargs: 17.7.3
@@ -7233,7 +7233,7 @@ snapshots:
       to-buffer: 1.2.2
       xtend: 4.0.2
 
-  tar@8.0.2: {}
+  tar@8.1.5: {}
 
   targz@1.0.1:
     dependencies:
