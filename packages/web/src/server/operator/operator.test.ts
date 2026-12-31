@@ -20,9 +20,10 @@ import {
   type Caller,
 } from "../tenancy/test-tenancy.ts";
 import { withRawDatabase } from "../test-db.ts";
+import { audited, readAudit } from "./audit.ts";
 import { newOperatorLink } from "./operators.ts";
 import { removeDeletedOrganizations } from "./organizations.ts";
-import { operatorAudit, operatorSessions, operators } from "./store.ts";
+import { operatorSessions, operators } from "./store.ts";
 
 const PASSWORD = "operator password";
 const ORGANIZATIONS = "/operator/api/organizations";
@@ -197,7 +198,7 @@ describe("organization lifecycle", () => {
     expect(await change(operator, id, { action: "keep" })).toBe(404);
     expect(await runInOrganization(other, async () => (await dashboards()).countDocuments())).toBe(0);
     expect((await createOrganization("Acme")).id).not.toBe(id);
-    const lines = await (await operatorAudit()).find().sort({ at: 1 }).toArray();
+    const lines = (await readAudit()).reverse();
     expect(lines.map((line) => `${line.action} ${line.result}`)).toEqual([
       "create_operator started",
       "delete_organization started",
@@ -227,6 +228,20 @@ describe("organization lifecycle", () => {
 
     expect(await removeDeletedOrganizations(later)).toBe(1);
     expect(await rowsOf(first.id)).toBe(0);
+  });
+
+  it("keeps the order of audit lines that have the same time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const entry = { operator: "system", action: "create_organization", target: "Acme" } as const;
+      for (let count = 0; count < 5; count += 1) {
+        await expect(audited(entry, () => Promise.reject(new Error("stopped")))).rejects.toThrow("stopped");
+      }
+      const results = (await readAudit()).map((line) => line.result);
+      expect(results).toEqual(Array.from({ length: 5 }, () => ["failed", "started"]).flat());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not stop a deletion after the 30 days, because the removal can already run", async () => {

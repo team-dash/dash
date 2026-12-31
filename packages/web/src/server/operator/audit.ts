@@ -1,4 +1,4 @@
-import { randomId } from "../crypto.ts";
+import { ObjectId } from "mongodb";
 import { nowIso } from "../db.ts";
 import { operatorAudit, type OperatorAction, type OperatorAuditDoc } from "./store.ts";
 
@@ -16,7 +16,9 @@ export interface AuditEntry {
 
 async function write(entry: AuditEntry, result: OperatorAuditDoc["result"]): Promise<void> {
   const { organizationId = null, detail = null, ...rest } = entry;
-  await (await operatorAudit()).insertOne({ _id: randomId(), at: nowIso(), result, organizationId, detail, ...rest });
+  // This id increases with each line, so two lines with the same time keep their order.
+  const _id = new ObjectId().toHexString();
+  await (await operatorAudit()).insertOne({ _id, at: nowIso(), result, organizationId, detail, ...rest });
 }
 
 /** Write the audit line and then make the change. A change with no line cannot occur. */
