@@ -114,8 +114,8 @@ function SystemArea({ account }: { account: Account }) {
   const [message, setMessage] = useState<string>();
   const signOut = useMutation({
     mutationFn: () => api("/api/auth/logout", { method: "POST" }),
-    // A full page load removes everything that this page read.
-    onSuccess: () => window.location.assign("/login"),
+    // A full page load removes everything that this page read. The next sign-in returns here.
+    onSuccess: () => window.location.assign("/system"),
   });
   const open = (next: SystemChange) => {
     setMessage(undefined);

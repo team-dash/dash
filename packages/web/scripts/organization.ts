@@ -67,7 +67,7 @@ async function changeSecret(oldSecret: string): Promise<void> {
     });
     if (done) changed += 1;
   }
-  console.log(`Changed the keys of ${changed} organizations. ${rows.length - changed} needed no change.`);
+  console.log(`Keys changed: ${changed}. Keys with no change: ${rows.length - changed}.`);
 }
 
 async function main(): Promise<void> {
