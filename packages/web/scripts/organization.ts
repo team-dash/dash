@@ -2,46 +2,40 @@
  * Manage organizations from a development computer.
  *
  *   pnpm org create --name Acme --email you@example.com
- *   pnpm org create --name Acme --email you@example.com --existing-account
  *   pnpm org list
+ *   pnpm org verify --email you@example.com
  *   pnpm org single
  *
- * `create` makes an organization and its first admin. `single` returns the
- * install in MONGODB_URI to one organization. Stop the server before `single`.
+ * `create` makes an organization and sends an invitation to its first admin.
+ * With no email settings, the invitation appears in the terminal. `verify`
+ * marks the address of one account as confirmed. `single` returns the install
+ * in MONGODB_URI to one organization. Stop the server before `single`.
  * This script does not run on a production host.
  */
-import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
+import { markEmailVerified } from "../src/server/account-email.ts";
 import { closeDb } from "../src/server/db.ts";
 import { multiTenancyEnabled } from "../src/server/env.ts";
-import { accountOrganizations, addMember, createAccount, findAccountByEmail } from "../src/server/tenancy/accounts.ts";
+import { OPERATOR, invitePerson } from "../src/server/services/members.ts";
 import { returnToSingleOrganization, tenancyReady } from "../src/server/tenancy/adoption.ts";
+import { runInOrganization } from "../src/server/tenancy/context.ts";
 import { createOrganization } from "../src/server/tenancy/provisioning.ts";
 import { listActiveOrganizations } from "../src/server/tenancy/registry.ts";
 
-const USAGE = "Use: pnpm org create --name <name> --email <email>, pnpm org list, or pnpm org single";
+const USAGE =
+  "Use: pnpm org create --name <name> --email <email>, pnpm org list, pnpm org verify --email <email>, or pnpm org single";
 
-async function create(name: string, email: string, existingAccount: boolean): Promise<void> {
-  await tenancyReady();
-  let account = await findAccountByEmail(email);
-  let password: string | undefined;
-  if (account && !existingAccount) {
-    // An invitation can create an account for an email that its owner never confirmed.
-    const names = (await accountOrganizations(account._id)).map((organization) => organization.name);
-    throw new Error(
-      `${email} already has an account. Its organizations: ${names.join(", ") || "none"}. ` +
-        "Make sure that this person made the account. Then add --existing-account.",
-    );
-  }
-  if (!account) {
-    password = randomBytes(12).toString("base64url");
-    account = await createAccount({ email, name: email.split("@")[0]!, password });
-  }
+async function create(name: string, email: string): Promise<void> {
   const organization = await createOrganization(name);
-  await addMember(organization, account, "admin");
   console.log(`Created ${organization.name} (${organization.id})`);
-  console.log(`Admin: ${email}`);
-  console.log(password ? `Password: ${password}` : "The admin already has an account. Its password did not change.");
+  await runInOrganization(organization, () => invitePerson({ email, role: "admin", invitedBy: OPERATOR }));
+  console.log(`Invited ${email} as the first admin.`);
+}
+
+async function verify(email: string): Promise<void> {
+  await tenancyReady();
+  if (!(await markEmailVerified(email))) throw new Error(`No account has the email ${email}`);
+  console.log(`Confirmed ${email}`);
 }
 
 async function main(): Promise<void> {
@@ -53,11 +47,13 @@ async function main(): Promise<void> {
     console.log(`This install now holds only ${main.name}. Set DASH_MULTI_TENANCY=false before you start Dash.`);
     return;
   }
-  if (!multiTenancyEnabled()) throw new Error("DASH_MULTI_TENANCY is off. This server holds one organization.");
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, email: { type: "string" }, "existing-account": { type: "boolean" } },
+    options: { name: { type: "string" }, email: { type: "string" } },
   });
+  const email = values.email?.trim().toLowerCase();
+  if (positionals[0] === "verify" && email) return verify(email);
+  if (!multiTenancyEnabled()) throw new Error("DASH_MULTI_TENANCY is off. This server holds one organization.");
   if (positionals[0] === "list") {
     await tenancyReady();
     for (const organization of await listActiveOrganizations()) {
@@ -65,9 +61,8 @@ async function main(): Promise<void> {
     }
     return;
   }
-  const email = values.email?.trim().toLowerCase();
   if (positionals[0] !== "create" || !values.name || !email?.includes("@")) throw new Error(USAGE);
-  await create(values.name, email, values["existing-account"] === true);
+  await create(values.name, email);
 }
 
 try {

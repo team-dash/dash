@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { createSession } from "~/server/auth";
-import { getEnv, multiTenancyEnabled } from "~/server/env";
-import { error, json, readJson, sessionCookie } from "~/server/http";
+import { multiTenancyEnabled } from "~/server/env";
+import { error, readJson } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 import { RegistrationDeniedError } from "~/server/services/account-policy";
 import { claimOwnerInvite, OwnerInviteError } from "~/server/services/owner-invite";
+import { signInResponse } from "~/server/sign-in";
 
 const bodySchema = z.object({
   token: z.string().min(1),
@@ -27,15 +27,7 @@ export const Route = createFileRoute("/api/auth/owner-invite")({
           return error(400, "Invalid owner invite payload", "invalid_body");
         }
         try {
-          const user = await claimOwnerInvite(parsed.data);
-          const token = await createSession(user.id);
-          return json(
-            { user },
-            {
-              status: 201,
-              headers: { "set-cookie": sessionCookie(token, getEnv().isProduction) },
-            },
-          );
+          return await signInResponse(await claimOwnerInvite(parsed.data), 201);
         } catch (cause) {
           if (cause instanceof OwnerInviteError) {
             return error(403, cause.message, cause.code);

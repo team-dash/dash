@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { EmailTakenError, createSession, sessionAccount } from "~/server/auth";
-import { getEnv, multiTenancyEnabled } from "~/server/env";
-import { error, json, readJson, sessionCookie } from "~/server/http";
+import { EmailTakenError, sessionAccount } from "~/server/auth";
+import { multiTenancyEnabled } from "~/server/env";
+import { error, json, readJson } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 import { EmailDomainNotAllowedError } from "~/server/services/account-policy";
 import { AccountSignInRequiredError, acceptInvitation } from "~/server/services/members";
+import { signInResponse } from "~/server/sign-in";
 import { withInvitationOrganization } from "~/server/tenancy/invitations";
 
 const token = z.string().min(1).max(200);
@@ -55,14 +56,7 @@ export const Route = createFileRoute("/api/auth/invitation/accept")({
           // The person keeps the session that they already have.
           return json({ user }, { status: 201 });
         }
-        const token = await createSession(user.id);
-        return json(
-          { user },
-          {
-            status: 201,
-            headers: { "set-cookie": sessionCookie(token, getEnv().isProduction) },
-          },
-        );
+        return signInResponse(user, 201);
       },
     },
   },

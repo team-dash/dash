@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { authenticateAccountPassword, authenticatePassword, createSession } from "~/server/auth";
-import { getEnv, multiTenancyEnabled } from "~/server/env";
-import { error, json, readJson, sessionCookie } from "~/server/http";
+import { authenticateAccountPassword, authenticatePassword } from "~/server/auth";
+import { multiTenancyEnabled } from "~/server/env";
+import { error, readJson } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
+import { signInResponse } from "~/server/sign-in";
 
 const bodySchema = z.object({
   email: z.string().email(),
@@ -24,13 +25,7 @@ export const Route = createFileRoute("/api/auth/login")({
         if (!user) {
           return error(401, "Invalid email or password", "invalid_credentials");
         }
-        const token = await createSession(user.id);
-        return json(
-          { user },
-          {
-            headers: { "set-cookie": sessionCookie(token, getEnv().isProduction) },
-          },
-        );
+        return signInResponse(user);
       },
     },
   },

@@ -37,7 +37,12 @@ function LoginPage() {
   if (bootstrap.data.organizationNeeded) {
     return <OrganizationNeeded />;
   }
-  return <LoginForm allowRegistration={bootstrap.data.allowRegistration} />;
+  return (
+    <LoginForm
+      allowRegistration={bootstrap.data.allowRegistration}
+      passwordReset={bootstrap.data.emailVerification === true}
+    />
+  );
 }
 
 function SetupPrompt() {
@@ -63,11 +68,14 @@ function OrganizationNeeded() {
       <pre className="whitespace-pre-wrap rounded-md border border-border bg-hover p-3 text-xs">
         pnpm org create --name Acme --email you@example.com
       </pre>
+      <p className="text-muted-foreground">
+        The command sends an invitation. With no email settings, the invitation appears in the terminal.
+      </p>
     </AuthCard>
   );
 }
 
-function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
+function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: boolean; passwordReset: boolean }) {
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
   const queryClient = useQueryClient();
@@ -117,7 +125,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
             </Link>
           </>
         ) : (
-          <>Need an account? Ask an administrator for an invite link.</>
+          <>Need an account? Ask an administrator for an invitation.</>
         )
       }
     >
@@ -143,6 +151,13 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       <Button variant="primary" type="submit" disabled={pending} className="w-full">
         {pending ? "Signing in…" : "Log in"}
       </Button>
+      {passwordReset ? (
+        <p>
+          <Link to="/reset-password" className="link">
+            Forgot your password?
+          </Link>
+        </p>
+      ) : null}
     </AuthCard>
   );
 }

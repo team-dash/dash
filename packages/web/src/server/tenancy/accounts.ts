@@ -4,7 +4,7 @@ import { hashPassword, randomId, verifyPassword } from "../crypto.ts";
 import { nowIso, platformCollection, users } from "../db.ts";
 import { restorePersonalWorkspace } from "../services/workspaces.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
-import { listActiveOrganizations } from "./registry.ts";
+import { listActiveOrganizations, listOrganizations } from "./registry.ts";
 
 /** One person. The account proves the identity, and each organization decides about membership. */
 export interface AccountDoc {
@@ -14,6 +14,8 @@ export interface AccountDoc {
   passwordHash: string;
   createdAt: string;
   disabledAt: string | null;
+  /** Absent for a member of an install that moved to multi-tenant mode. That person confirms the address first. */
+  emailVerifiedAt?: string | null;
 }
 
 /**
@@ -49,6 +51,7 @@ export async function findAccountByEmail(email: string): Promise<AccountDoc | un
   return (await (await accounts()).findOne({ email })) ?? undefined;
 }
 
+/** Create the account of a person who opened an emailed link. The link proves the address. */
 export async function createAccount(input: { email: string; name: string; password: string }): Promise<AccountDoc> {
   const row: AccountDoc = {
     _id: randomId(),
@@ -57,6 +60,7 @@ export async function createAccount(input: { email: string; name: string; passwo
     passwordHash: await hashPassword(input.password),
     createdAt: nowIso(),
     disabledAt: null,
+    emailVerifiedAt: nowIso(),
   };
   try {
     await (await accounts()).insertOne(row);
@@ -109,6 +113,14 @@ export async function rememberMembership(accountId: string, organizationId: stri
 
 export async function forgetMembership(accountId: string, organizationId: string): Promise<void> {
   await (await membershipHints()).deleteOne({ _id: `${accountId}:${organizationId}` });
+}
+
+/** Run a function in each organization of one account. A suspended organization is also in the list. */
+export async function inEachOrganization(accountId: string, fn: () => Promise<void>): Promise<void> {
+  const hinted = new Set(await (await membershipHints()).distinct("organizationId", { accountId }));
+  for (const organization of await listOrganizations()) {
+    if (hinted.has(organization.id)) await runInOrganization(organization, fn);
+  }
 }
 
 /** The active organizations of one account. Each one confirms the membership in its own database. */

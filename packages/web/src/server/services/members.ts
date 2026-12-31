@@ -18,14 +18,20 @@ import {
   workspaces,
   type InvitationDoc,
 } from "../db.ts";
-import { multiTenancyEnabled } from "../env.ts";
+import { emailLink, sendEmail } from "../email.ts";
+import { emailVerificationEnabled, multiTenancyEnabled } from "../env.ts";
+import { INVITE_PATH } from "../../lib/invitation.ts";
+import { takeAttempt } from "../limits.ts";
 import { addMember, createAccount, findAccountByEmail, forgetMembership } from "../tenancy/accounts.ts";
-import { requireOrganization } from "../tenancy/context.ts";
+import { organizationKey, requireOrganization } from "../tenancy/context.ts";
 import { assertEmailDomainAllowed } from "./account-policy.ts";
 import { getSettings } from "./settings.ts";
 import { releasePersonalWorkspace } from "./workspaces.ts";
 
-export const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const HOUR = 1000 * 60 * 60;
+export const INVITATION_TTL_MS = HOUR * 24 * 7;
+/** The sender of the first invitation of an organization. An operator has no user in the organization. */
+export const OPERATOR = "operator";
 
 export class LastAdminError extends Error {
   constructor() {
@@ -39,6 +45,13 @@ export class AccountSignInRequiredError extends Error {
   constructor() {
     super("Log in to your account, and then open this link again.");
     this.name = "AccountSignInRequiredError";
+  }
+}
+
+export class TooManyInvitationsError extends Error {
+  constructor() {
+    super("Dash sent too many invitations. Try again later.");
+    this.name = "TooManyInvitationsError";
   }
 }
 
@@ -203,6 +216,7 @@ export async function createInvitation(input: {
         $set: {
           role: input.role,
           tokenHash: hashSecret(token),
+          emailed: emailVerificationEnabled(),
           invitedBy: input.invitedBy,
           createdAt,
           expiresAt,
@@ -234,6 +248,32 @@ export async function createInvitation(input: {
   return { token, invitation: toPublicInvitation(row, names) };
 }
 
+/**
+ * Invite one person. With email verification, only the email contains the
+ * link. The administrator does not see it, so the link proves the address.
+ */
+export async function invitePerson(
+  input: Parameters<typeof createInvitation>[0],
+): Promise<{ token?: string; invitation: PublicInvitation }> {
+  if (!emailVerificationEnabled()) return createInvitation(input);
+  const allowed =
+    (await takeAttempt(`invite:${organizationKey(normalizeEmail(input.email))}`, 5, HOUR)) &&
+    (await takeAttempt(`invite-organization:${organizationKey()}`, 200, 24 * HOUR));
+  if (!allowed) throw new TooManyInvitationsError();
+  const { token, invitation } = await createInvitation(input);
+  const { name } = await getSettings();
+  // The name of the sender is not in the email. A sender can put any text in it.
+  await sendEmail({
+    to: invitation.email,
+    subject: `Join ${name} on Dash`,
+    reason: `You have an invitation to ${name} on Dash.`,
+    action: "Open the invitation",
+    url: emailLink(INVITE_PATH, token),
+    expiry: "The link works one time, for 7 days. If you do not know this organization, ignore this email.",
+  });
+  return { invitation };
+}
+
 /** Open invitations, newest first. Expired ones stay listed so an admin can reissue them. */
 export async function listInvitations(): Promise<PublicInvitation[]> {
   const rows = await (await invitations())
@@ -256,6 +296,7 @@ async function findOpenInvitation(token: string): Promise<InvitationDoc | undefi
   const row = await (await invitations()).findOne({
     tokenHash: hashSecret(token),
     status: "pending",
+    ...emailedOnly(),
   });
   if (!row || isExpired(row) || !(await inviterIsAdmin(row))) {
     return undefined;
@@ -263,9 +304,15 @@ async function findOpenInvitation(token: string): Promise<InvitationDoc | undefi
   return row;
 }
 
+/** An administrator saw the link of an older invitation. It does not prove the address. */
+function emailedOnly(): { emailed?: true } {
+  return emailVerificationEnabled() ? { emailed: true } : {};
+}
+
 /** An invitation is valid only while its sender is an admin. A single organization does not have this rule. */
 async function inviterIsAdmin(row: InvitationDoc): Promise<boolean> {
-  return !multiTenancyEnabled() || (await findActiveMember(row.invitedBy))?.role === "admin";
+  if (!multiTenancyEnabled() || row.invitedBy === OPERATOR) return true;
+  return (await findActiveMember(row.invitedBy))?.role === "admin";
 }
 
 export async function previewInvitation(token: string): Promise<InvitationPreview | undefined> {
@@ -280,6 +327,7 @@ export async function previewInvitation(token: string): Promise<InvitationPrevie
     organizationName: settings.name,
     invitedByName: names.get(row.invitedBy) ?? null,
     expiresAt: row.expiresAt,
+    ...(multiTenancyEnabled() ? { hasAccount: (await findAccountByEmail(row.email)) !== undefined } : {}),
   };
 }
 
@@ -294,7 +342,13 @@ async function createInvitedUser(
   const { email, role } = invitation;
   if (!multiTenancyEnabled()) {
     if (!("password" in input)) throw new AccountSignInRequiredError();
-    return createUser({ email, name: input.name.trim(), password: input.password, role });
+    return createUser({
+      email,
+      name: input.name.trim(),
+      password: input.password,
+      role,
+      emailVerified: invitation.emailed === true,
+    });
   }
   let account = await findAccountByEmail(email);
   if (account) {
@@ -328,7 +382,7 @@ export async function acceptInvitation(
   const collection = await invitations();
   const acceptedAt = nowIso();
   const claimed = await collection.findOneAndUpdate(
-    { tokenHash: hashSecret(input.token), status: "pending", expiresAt: { $gt: acceptedAt } },
+    { tokenHash: hashSecret(input.token), status: "pending", expiresAt: { $gt: acceptedAt }, ...emailedOnly() },
     { $set: { status: "accepted", acceptedAt } },
     { returnDocument: "after" },
   );

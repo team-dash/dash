@@ -12,6 +12,8 @@ export const SETTINGS_COLLECTIONS = [
   "oauth_codes",
   "invitations",
   "owner_invites",
+  "email_tokens",
+  "rate_limits",
   "workspaces",
   "data_sources",
 ] as const;
@@ -126,6 +128,7 @@ export async function ensureSettingsIndexes(db: Db): Promise<void> {
       },
     ),
     index("owner_invites", { tokenHash: 1 }, { unique: true, name: "owner_invites_hash" }),
+    ...EMAIL_INDEXES,
   ]);
 }
 
@@ -263,6 +266,7 @@ export async function ensureAccountsIndexes(db: Db): Promise<void> {
     index("sessions", { tokenHash: 1 }, { unique: true, name: "sessions_token_hash" }),
     index("sessions", { userId: 1 }, { name: "sessions_user" }),
     index("memberships", { accountId: 1 }, { name: "memberships_account" }),
+    ...EMAIL_INDEXES,
   ]);
 }
 
@@ -271,6 +275,13 @@ type NamedIndex = [collection: string, description: IndexDescription];
 function index(collection: string, key: IndexDescription["key"], options: Omit<IndexDescription, "key">): NamedIndex {
   return [collection, { key, ...options }];
 }
+
+/** The settings database of one organization and the accounts database both have these collections. */
+const EMAIL_INDEXES: NamedIndex[] = [
+  index("email_tokens", { accountId: 1 }, { name: "email_tokens_account" }),
+  index("email_tokens", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "email_tokens_expiry" }),
+  index("rate_limits", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "rate_limits_expiry" }),
+];
 
 /**
  * Create the indexes with one command for each collection. MongoDB builds only

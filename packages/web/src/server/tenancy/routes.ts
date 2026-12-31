@@ -29,7 +29,10 @@ const RULES: readonly RouteRule[] = [
   { path: "/api/auth/login", class: "account" },
   { path: "/api/auth/logout", class: "account" },
   { path: "/api/auth/owner-invite", class: "account" },
+  { path: "/api/auth/password-reset", class: "account" },
+  { path: "/api/auth/password-reset/request", class: "account" },
   { path: "/api/auth/register", class: "account" },
+  { path: "/api/auth/verify-email", class: "account" },
   { path: "/api/auth/me", class: "organization" },
   // The person sees the client before the choice of an organization.
   { path: "/api/oauth/authorize", methods: ["GET", "HEAD"], class: "account" },

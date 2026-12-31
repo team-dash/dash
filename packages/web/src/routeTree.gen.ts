@@ -17,6 +17,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PingRouteImport } from './routes/ping'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known.oauth-protected-resource'
 import { Route as AuthedAgentTokensRouteImport } from './routes/_authed/agent-tokens'
@@ -48,7 +50,9 @@ import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth/me'
 import { Route as ApiAuthOwnerInviteRouteImport } from './routes/api/auth/owner-invite'
+import { Route as ApiAuthPasswordResetRouteImport } from './routes/api/auth/password-reset'
 import { Route as ApiAuthRegisterRouteImport } from './routes/api/auth/register'
+import { Route as ApiAuthVerifyEmailRouteImport } from './routes/api/auth/verify-email'
 import { Route as ApiDashboardsIndexRouteImport } from './routes/api/dashboards.index'
 import { Route as ApiDashboardsIdRouteImport } from './routes/api/dashboards.$id'
 import { Route as ApiDataSourcesIndexRouteImport } from './routes/api/data-sources.index'
@@ -89,6 +93,7 @@ import { Route as ApiUsersMeRouteImport } from './routes/api/users/me'
 import { Route as ApiWorkspacesIndexRouteImport } from './routes/api/workspaces.index'
 import { Route as ApiWorkspacesIdRouteImport } from './routes/api/workspaces.$id'
 import { Route as ApiAuthInvitationAcceptRouteImport } from './routes/api/auth/invitation.accept'
+import { Route as ApiAuthPasswordResetRequestRouteImport } from './routes/api/auth/password-reset.request'
 import { Route as ApiDataSourcesIdConnectRouteImport } from './routes/api/data-sources.$id.connect'
 import { Route as ApiDataSourcesIdQueryRouteImport } from './routes/api/data-sources.$id.query'
 import { Route as ApiDataSourcesIdSchemaRouteImport } from './routes/api/data-sources.$id.schema'
@@ -136,6 +141,16 @@ const PingRoute = PingRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownOauthAuthorizationServerRoute =
@@ -297,9 +312,19 @@ const ApiAuthOwnerInviteRoute = ApiAuthOwnerInviteRouteImport.update({
   path: '/api/auth/owner-invite',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthPasswordResetRoute = ApiAuthPasswordResetRouteImport.update({
+  id: '/api/auth/password-reset',
+  path: '/api/auth/password-reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthRegisterRoute = ApiAuthRegisterRouteImport.update({
   id: '/api/auth/register',
   path: '/api/auth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthVerifyEmailRoute = ApiAuthVerifyEmailRouteImport.update({
+  id: '/api/auth/verify-email',
+  path: '/api/auth/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDashboardsIndexRoute = ApiDashboardsIndexRouteImport.update({
@@ -505,6 +530,12 @@ const ApiAuthInvitationAcceptRoute = ApiAuthInvitationAcceptRouteImport.update({
   path: '/accept',
   getParentRoute: () => ApiAuthInvitationRoute,
 } as any)
+const ApiAuthPasswordResetRequestRoute =
+  ApiAuthPasswordResetRequestRouteImport.update({
+    id: '/request',
+    path: '/request',
+    getParentRoute: () => ApiAuthPasswordResetRoute,
+  } as any)
 const ApiDataSourcesIdConnectRoute = ApiDataSourcesIdConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
@@ -562,6 +593,8 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/ping': typeof PingRoute
   '/register': typeof RegisterRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   '/agent-tokens': typeof AuthedAgentTokensRoute
@@ -591,7 +624,9 @@ export interface FileRoutesByFullPath {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
+  '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
   '/api/auth/register': typeof ApiAuthRegisterRoute
+  '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
   '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
@@ -634,6 +669,7 @@ export interface FileRoutesByFullPath {
   '/api/tokens/': typeof ApiTokensIndexRoute
   '/api/workspaces/': typeof ApiWorkspacesIndexRoute
   '/api/auth/invitation/accept': typeof ApiAuthInvitationAcceptRoute
+  '/api/auth/password-reset/request': typeof ApiAuthPasswordResetRequestRoute
   '/api/data-sources/$id/connect': typeof ApiDataSourcesIdConnectRoute
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
@@ -652,6 +688,8 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/ping': typeof PingRoute
   '/register': typeof RegisterRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   '/agent-tokens': typeof AuthedAgentTokensRoute
@@ -681,7 +719,9 @@ export interface FileRoutesByTo {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
+  '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
   '/api/auth/register': typeof ApiAuthRegisterRoute
+  '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
   '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
@@ -724,6 +764,7 @@ export interface FileRoutesByTo {
   '/api/tokens': typeof ApiTokensIndexRoute
   '/api/workspaces': typeof ApiWorkspacesIndexRoute
   '/api/auth/invitation/accept': typeof ApiAuthInvitationAcceptRoute
+  '/api/auth/password-reset/request': typeof ApiAuthPasswordResetRequestRoute
   '/api/data-sources/$id/connect': typeof ApiDataSourcesIdConnectRoute
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
@@ -744,6 +785,8 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/ping': typeof PingRoute
   '/register': typeof RegisterRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   '/_authed/agent-tokens': typeof AuthedAgentTokensRoute
@@ -773,7 +816,9 @@ export interface FileRoutesById {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
+  '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
   '/api/auth/register': typeof ApiAuthRegisterRoute
+  '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
   '/api/datasets/$id': typeof ApiDatasetsIdRouteWithChildren
@@ -816,6 +861,7 @@ export interface FileRoutesById {
   '/api/tokens/': typeof ApiTokensIndexRoute
   '/api/workspaces/': typeof ApiWorkspacesIndexRoute
   '/api/auth/invitation/accept': typeof ApiAuthInvitationAcceptRoute
+  '/api/auth/password-reset/request': typeof ApiAuthPasswordResetRequestRoute
   '/api/data-sources/$id/connect': typeof ApiDataSourcesIdConnectRoute
   '/api/data-sources/$id/query': typeof ApiDataSourcesIdQueryRoute
   '/api/data-sources/$id/schema': typeof ApiDataSourcesIdSchemaRoute
@@ -836,6 +882,8 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/ping'
     | '/register'
+    | '/reset-password'
+    | '/verify-email'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/agent-tokens'
@@ -865,7 +913,9 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/owner-invite'
+    | '/api/auth/password-reset'
     | '/api/auth/register'
+    | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
     | '/api/datasets/$id'
@@ -908,6 +958,7 @@ export interface FileRouteTypes {
     | '/api/tokens/'
     | '/api/workspaces/'
     | '/api/auth/invitation/accept'
+    | '/api/auth/password-reset/request'
     | '/api/data-sources/$id/connect'
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
@@ -926,6 +977,8 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/ping'
     | '/register'
+    | '/reset-password'
+    | '/verify-email'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/agent-tokens'
@@ -955,7 +1008,9 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/owner-invite'
+    | '/api/auth/password-reset'
     | '/api/auth/register'
+    | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
     | '/api/datasets/$id'
@@ -998,6 +1053,7 @@ export interface FileRouteTypes {
     | '/api/tokens'
     | '/api/workspaces'
     | '/api/auth/invitation/accept'
+    | '/api/auth/password-reset/request'
     | '/api/data-sources/$id/connect'
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
@@ -1017,6 +1073,8 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/ping'
     | '/register'
+    | '/reset-password'
+    | '/verify-email'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/_authed/agent-tokens'
@@ -1046,7 +1104,9 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/owner-invite'
+    | '/api/auth/password-reset'
     | '/api/auth/register'
+    | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
     | '/api/datasets/$id'
@@ -1089,6 +1149,7 @@ export interface FileRouteTypes {
     | '/api/tokens/'
     | '/api/workspaces/'
     | '/api/auth/invitation/accept'
+    | '/api/auth/password-reset/request'
     | '/api/data-sources/$id/connect'
     | '/api/data-sources/$id/query'
     | '/api/data-sources/$id/schema'
@@ -1109,6 +1170,8 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   PingRoute: typeof PingRoute
   RegisterRoute: typeof RegisterRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   ApiAgentCredentialsRoute: typeof ApiAgentCredentialsRoute
@@ -1125,7 +1188,9 @@ export interface RootRouteChildren {
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthOwnerInviteRoute: typeof ApiAuthOwnerInviteRoute
+  ApiAuthPasswordResetRoute: typeof ApiAuthPasswordResetRouteWithChildren
   ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
+  ApiAuthVerifyEmailRoute: typeof ApiAuthVerifyEmailRoute
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
   ApiDatasetsIdRoute: typeof ApiDatasetsIdRouteWithChildren
@@ -1224,6 +1289,20 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/oauth-authorization-server': {
@@ -1443,11 +1522,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthOwnerInviteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/password-reset': {
+      id: '/api/auth/password-reset'
+      path: '/api/auth/password-reset'
+      fullPath: '/api/auth/password-reset'
+      preLoaderRoute: typeof ApiAuthPasswordResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/register': {
       id: '/api/auth/register'
       path: '/api/auth/register'
       fullPath: '/api/auth/register'
       preLoaderRoute: typeof ApiAuthRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/verify-email': {
+      id: '/api/auth/verify-email'
+      path: '/api/auth/verify-email'
+      fullPath: '/api/auth/verify-email'
+      preLoaderRoute: typeof ApiAuthVerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dashboards/': {
@@ -1730,6 +1823,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthInvitationAcceptRouteImport
       parentRoute: typeof ApiAuthInvitationRoute
     }
+    '/api/auth/password-reset/request': {
+      id: '/api/auth/password-reset/request'
+      path: '/request'
+      fullPath: '/api/auth/password-reset/request'
+      preLoaderRoute: typeof ApiAuthPasswordResetRequestRouteImport
+      parentRoute: typeof ApiAuthPasswordResetRoute
+    }
     '/api/data-sources/$id/connect': {
       id: '/api/data-sources/$id/connect'
       path: '/connect'
@@ -1871,6 +1971,17 @@ const ApiAuthInvitationRouteChildren: ApiAuthInvitationRouteChildren = {
 const ApiAuthInvitationRouteWithChildren =
   ApiAuthInvitationRoute._addFileChildren(ApiAuthInvitationRouteChildren)
 
+interface ApiAuthPasswordResetRouteChildren {
+  ApiAuthPasswordResetRequestRoute: typeof ApiAuthPasswordResetRequestRoute
+}
+
+const ApiAuthPasswordResetRouteChildren: ApiAuthPasswordResetRouteChildren = {
+  ApiAuthPasswordResetRequestRoute: ApiAuthPasswordResetRequestRoute,
+}
+
+const ApiAuthPasswordResetRouteWithChildren =
+  ApiAuthPasswordResetRoute._addFileChildren(ApiAuthPasswordResetRouteChildren)
+
 interface ApiDataSourcesIdRouteChildren {
   ApiDataSourcesIdConnectRoute: typeof ApiDataSourcesIdConnectRoute
   ApiDataSourcesIdQueryRoute: typeof ApiDataSourcesIdQueryRoute
@@ -1923,6 +2034,8 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   PingRoute: PingRoute,
   RegisterRoute: RegisterRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
+  VerifyEmailRoute: VerifyEmailRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
   DotwellKnownOauthProtectedResourceRoute:
@@ -1941,7 +2054,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthOwnerInviteRoute: ApiAuthOwnerInviteRoute,
+  ApiAuthPasswordResetRoute: ApiAuthPasswordResetRouteWithChildren,
   ApiAuthRegisterRoute: ApiAuthRegisterRoute,
+  ApiAuthVerifyEmailRoute: ApiAuthVerifyEmailRoute,
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,
   ApiDatasetsIdRoute: ApiDatasetsIdRouteWithChildren,

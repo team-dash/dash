@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { EmailTakenError, createSession } from "~/server/auth";
-import { getEnv } from "~/server/env";
-import { error, json, readJson, sessionCookie } from "~/server/http";
+import { EmailTakenError } from "~/server/auth";
+import { error, readJson } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 import { RegistrationDeniedError, registerAccount } from "~/server/services/account-policy";
+import { signInResponse } from "~/server/sign-in";
 
 const bodySchema = z.object({
   email: z.string().email(),
@@ -37,14 +37,7 @@ export const Route = createFileRoute("/api/auth/register")({
           }
           throw cause;
         }
-        const token = await createSession(user.id);
-        return json(
-          { user },
-          {
-            status: 201,
-            headers: { "set-cookie": sessionCookie(token, getEnv().isProduction) },
-          },
-        );
+        return signInResponse(user, 201);
       },
     },
   },

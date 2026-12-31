@@ -54,6 +54,12 @@ export async function listActiveOrganizations(): Promise<OrganizationRef[]> {
   return rows.map(organizationRef);
 }
 
+/** Each organization that has databases, also a suspended one. */
+export async function listOrganizations(): Promise<OrganizationRef[]> {
+  const rows = await (await organizations()).find({ status: { $nin: ["provisioning", "deleted"] } }).toArray();
+  return rows.map(organizationRef);
+}
+
 function cleanName(name: string): string {
   const clean = name.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (clean.length < 1 || clean.length > 80) throw new Error("An organization name needs 1 to 80 characters");

@@ -77,7 +77,12 @@ async function copyAccounts(organization: OrganizationRef): Promise<void> {
         await (await accounts()).updateOne(
           { _id: user._id },
           {
-            $set: { email: user.email, name: user.name, passwordHash: user.passwordHash },
+            $set: {
+              email: user.email,
+              name: user.name,
+              passwordHash: user.passwordHash,
+              ...(user.emailVerifiedAt ? { emailVerifiedAt: user.emailVerifiedAt } : {}),
+            },
             $setOnInsert: { createdAt: user.createdAt, disabledAt: null },
           },
           { upsert: true },
@@ -175,9 +180,9 @@ export async function returnToSingleOrganization(): Promise<OrganizationRef> {
     for (const member of members) {
       const account = await (await accounts()).findOne({ _id: member._id });
       if (!account) continue;
-      const { email, name, passwordHash, disabledAt } = account;
+      const { email, name, passwordHash, disabledAt, emailVerifiedAt = null } = account;
       // An empty hash accepts no password.
-      const set = { email, name, passwordHash: disabledAt ? "" : passwordHash };
+      const set = { email, name, passwordHash: disabledAt ? "" : passwordHash, emailVerifiedAt };
       await (await users()).updateOne({ _id: member._id }, { $set: set });
     }
     const clients = await (await oauthClients()).find().toArray();

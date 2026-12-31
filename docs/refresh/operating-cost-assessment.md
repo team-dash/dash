@@ -49,9 +49,9 @@ Dash still pays for the container time and the MongoDB store.
 | Limit | Code value | Source |
 | --- | --- | --- |
 | Enqueue cap for one workspace | 30 jobs in 60 seconds | `WORKSPACE_ENQUEUE_CAP` at `packages/web/src/server/refresh/queue.ts:21`. Window at `packages/web/src/server/refresh/queue.ts:22`. |
-| Leased jobs for one workspace | 1 | `WORKSPACE_RUNNING_CAP` at `packages/web/src/server/refresh/queue.ts:20`. Unique index at `packages/web/src/server/db-collections.ts:202`. |
-| Leased jobs for one dataset | 1 | Unique index at `packages/web/src/server/db-collections.ts:210`. |
-| Leased jobs for one source | 1 | Unique index at `packages/web/src/server/db-collections.ts:218`. The index applies when the job stores a source id. |
+| Leased jobs for one workspace | 1 | `WORKSPACE_RUNNING_CAP` at `packages/web/src/server/refresh/queue.ts:20`. Unique index at `packages/web/src/server/db-collections.ts:205`. |
+| Leased jobs for one dataset | 1 | Unique index at `packages/web/src/server/db-collections.ts:213`. |
+| Leased jobs for one source | 1 | Unique index at `packages/web/src/server/db-collections.ts:221`. The index applies when the job stores a source id. |
 | Job lease | 5 minutes | `JOB_LEASE_MS` at `packages/web/src/server/refresh/queue.ts:15`. |
 | Lease heartbeat | 30 seconds | `JOB_HEARTBEAT_MS` at `packages/web/src/server/refresh/queue.ts:16`. |
 | Retry count | 8 | `JOB_MAX_ATTEMPTS` at `packages/web/src/server/refresh/queue.ts:17`. |
@@ -65,7 +65,7 @@ Dash still pays for the container time and the MongoDB store.
 | Dataset row cap | 100000 | `MAX_MERGED_DATASET_ROWS` at `packages/core/src/dataset.ts:7`. Merge default at `packages/merge/src/source-read.ts:23`. |
 | Dataset row chunk | 200 | `DATASET_CHUNK_ROWS` at `packages/web/src/server/services/datasets.ts:57`. |
 | Good snapshot versions kept | 3 | `MAX_GOOD_SNAPSHOTS` at `packages/web/src/server/refresh/snapshots-data.ts:11`. |
-| Schema snapshot TTL | 90 days | `TTL_MS` at `packages/web/src/server/refresh/snapshots.ts:6`. TTL index at `packages/web/src/server/db-collections.ts:153`. |
+| Schema snapshot TTL | 90 days | `TTL_MS` at `packages/web/src/server/refresh/snapshots.ts:6`. TTL index at `packages/web/src/server/db-collections.ts:156`. |
 | Refresh page failure rows | 200 | `FAILURE_CAP` at `packages/web/src/server/refresh/page.ts:22`. |
 | Refresh page credential rows | 100 | `CREDENTIAL_CAP` at `packages/web/src/server/refresh/page.ts:21`. |
 | Audit page size | 100 | Literal at `packages/web/src/server/refresh/actions.ts:143`. Page route clamp at `packages/web/src/routes/api/refresh.page.ts:18`. |

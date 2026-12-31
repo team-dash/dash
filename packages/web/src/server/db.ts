@@ -38,6 +38,8 @@ export interface UserDoc {
   role: PublicUser["role"];
   passwordHash: string;
   createdAt: string;
+  /** Set when the person opened a link that Dash sent to this email. */
+  emailVerifiedAt?: string | null;
   /** Absent on older documents. Those accounts are active. */
   accountState?: "active" | "pending";
   /** Set while an admin removes this member. A started removal can still stop for the last admin. */
@@ -52,6 +54,22 @@ export interface SessionDoc {
   tokenHash: string;
   expiresAt: string;
   createdAt: string;
+}
+
+/** A single-use link that Dash sent by email. The id is the hash of the token. */
+export interface EmailTokenDoc {
+  _id: string;
+  kind: "verify" | "reset";
+  accountId: string;
+  /** A Date, so that the TTL index can delete old links. */
+  expiresAt: Date;
+}
+
+/** The number of attempts in one time window. The id is a hash, so it shows no address. */
+export interface RateLimitDoc {
+  _id: string;
+  count: number;
+  expiresAt: Date;
 }
 
 export interface ApiTokenDoc {
@@ -132,8 +150,10 @@ export interface InvitationDoc {
   _id: string;
   email: string;
   role: UserRole;
-  /** SHA-256 of the link token. The token itself is shown once and never stored. */
+  /** SHA-256 of the link token. The token itself is never stored. */
   tokenHash: string;
+  /** True when only the email contained the link. The link then proves the address. */
+  emailed?: boolean;
   status: "pending" | "accepted" | "revoked";
   invitedBy: string;
   createdAt: string;
@@ -526,6 +546,18 @@ export function sessions(): Promise<Collection<SessionDoc>> {
   return multiTenancyEnabled()
     ? platformCollection<SessionDoc>("accounts", "sessions")
     : settingsCollection<SessionDoc>("sessions");
+}
+
+export function emailTokens(): Promise<Collection<EmailTokenDoc>> {
+  return multiTenancyEnabled()
+    ? platformCollection<EmailTokenDoc>("accounts", "email_tokens")
+    : settingsCollection<EmailTokenDoc>("email_tokens");
+}
+
+export function rateLimits(): Promise<Collection<RateLimitDoc>> {
+  return multiTenancyEnabled()
+    ? platformCollection<RateLimitDoc>("accounts", "rate_limits")
+    : settingsCollection<RateLimitDoc>("rate_limits");
 }
 
 export function apiTokens(): Promise<Collection<ApiTokenDoc>> {

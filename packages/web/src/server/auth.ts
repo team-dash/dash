@@ -5,6 +5,7 @@ import {
   isApiTokenFormat,
   publicTokenPrefix,
 } from "@dash/core";
+import { needsEmailVerification } from "./account-email.ts";
 import { getEnv, multiTenancyEnabled } from "./env.ts";
 import { accounts, authenticateAccount, findActiveAccount, type AccountDoc } from "./tenancy/accounts.ts";
 import { getWorkspace } from "./services/workspaces.ts";
@@ -70,6 +71,8 @@ export async function createUser(input: {
   password: string;
   role: PublicUser["role"];
   accountState?: "pending";
+  /** True when the person opened a link that Dash sent to this email. */
+  emailVerified?: boolean;
 }): Promise<PublicUser> {
   const id = randomId();
   const createdAt = nowIso();
@@ -85,6 +88,7 @@ export async function createUser(input: {
       passwordHash,
       createdAt,
       ...(input.accountState === "pending" ? { accountState: "pending" as const } : {}),
+      ...(input.emailVerified ? { emailVerifiedAt: createdAt } : {}),
     });
   } catch (error) {
     if (error instanceof MongoServerError && error.code === 11000) {
@@ -276,6 +280,7 @@ export async function createSession(userId: string): Promise<string> {
   } else {
     await assertUserExists(userId);
   }
+  if (await needsEmailVerification(userId)) throw new Error("This person did not confirm the email address");
   const token = generateSessionToken();
   const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await (

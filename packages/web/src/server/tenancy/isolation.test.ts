@@ -10,7 +10,7 @@ import {
   createPerson,
   createTestOrganization,
   destroyTenancy,
-  send,
+  emailedToken, send,
   useFreshTenancy,
   type Caller,
   type TestPerson,
@@ -55,8 +55,11 @@ async function newToken(session: Caller): Promise<string> {
 }
 
 async function invite(session: Caller, email: string, role = "member"): Promise<string> {
-  const issued = await read<{ token: string }>(await send("POST", "/api/invitations", session, { email, role }), 201);
-  return issued.token;
+  const answer = await (await send("POST", "/api/invitations", session, { email, role })).text();
+  const token = await emailedToken(email, "/invite");
+  // The administrator must not see the link. It proves who owns the address.
+  expect(answer).not.toContain(token);
+  return token;
 }
 
 beforeEach(async () => {
@@ -191,10 +194,7 @@ describe("registration", () => {
 
 describe("member removal", () => {
   it("stops all access in one organization and keeps the other", async () => {
-    const { token: invitation } = await read<{ token: string }>(
-      await send("POST", "/api/invitations", acme.session, { email: "globex@example.com", role: "member" }),
-      201,
-    );
+    const invitation = await invite(acme.session, "globex@example.com");
     await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token: invitation, join: true }), 201);
     const id = globex.person.account._id;
     const inAcme = { cookie: globex.person.cookie, organization: acme.organization.id };
@@ -220,10 +220,7 @@ describe("member removal", () => {
   });
 
   it("does not remove the last admin when two admins remove each other", async () => {
-    const { token } = await read<{ token: string }>(
-      await send("POST", "/api/invitations", acme.session, { email: "globex@example.com", role: "admin" }),
-      201,
-    );
+    const token = await invite(acme.session, "globex@example.com", "admin");
     await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token, join: true }), 201);
     const second = { cookie: globex.person.cookie, organization: acme.organization.id };
     const ids = [globex.person.account._id, acme.person.account._id];

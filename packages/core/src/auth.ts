@@ -51,6 +51,8 @@ export interface InvitationPreview {
   organizationName: string;
   invitedByName: string | null;
   expiresAt: string;
+  /** Set only on a server with many organizations. When true, the person signs in to join. */
+  hasAccount?: boolean;
 }
 
 export interface OrganizationSettings {

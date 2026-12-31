@@ -11,7 +11,7 @@ import { installEgressGuard } from "./egress.ts";
 import { InstallModeError, claimMove } from "./install-mode.ts";
 import { createOrganization } from "./provisioning.ts";
 import { findMainOrganization, listActiveOrganizations } from "./registry.ts";
-import { TEST_PASSWORD, destroyTenancy, send, useFreshTenancy } from "./test-tenancy.ts";
+import { TEST_PASSWORD, destroyTenancy, emailedToken, send, useFreshTenancy } from "./test-tenancy.ts";
 
 const config = { kind: "postgres", host: "db.example.com", database: "sales", user: "u", password: "p" } as ConnectionConfig;
 const access = { workspaceId: "shared", includeUnowned: false };
@@ -26,6 +26,15 @@ async function restart(mode: "multi" | "single"): Promise<void> {
 async function signIn(email: string, password: string): Promise<{ status: number; cookie: string }> {
   const response = await send("POST", "/api/auth/login", {}, { email, password });
   return { status: response.status, cookie: response.headers.get("set-cookie")?.split(";")[0] ?? "" };
+}
+
+/** A member who moved has no confirmed address. The first sign-in sends a link. */
+async function confirmAddress(email: string, password: string): Promise<string> {
+  expect(await signIn(email, password)).toEqual({ status: 403, cookie: "" });
+  const token = await emailedToken(email, "/verify-email");
+  const response = await send("POST", "/api/auth/verify-email", {}, { token, password });
+  expect(response.status).toBe(200);
+  return response.headers.get("set-cookie")!.split(";")[0]!;
 }
 
 async function newApiToken(cookie: string, organization?: string): Promise<string> {
@@ -54,8 +63,7 @@ describe("the move of an existing install", () => {
     const oldSource = await createDataSource(source);
 
     await restart("multi");
-    const { cookie, status } = await signIn("ann@example.com", TEST_PASSWORD);
-    expect(status).toBe(200);
+    const cookie = await confirmAddress("ann@example.com", TEST_PASSWORD);
     const main = (await findMainOrganization())!;
     expect((await send("GET", "/api/dashboards", { token: oldToken })).status).toBe(200);
     expect((await send("GET", "/api/members", { cookie, organization: main.id })).status).toBe(200);
@@ -103,7 +111,7 @@ describe("the move of an existing install", () => {
     expect(await (await accounts()).countDocuments()).toBe(0);
     await other!.release();
     await ready;
-    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(200);
+    expect(await (await accounts()).distinct("email")).toEqual(["ann@example.com"]);
   });
 
   it("does not join two people who have the same email", async () => {
@@ -130,7 +138,7 @@ describe("the move of an existing install", () => {
     });
     await restart("multi");
     expect((await signIn("admin@dash.dev", "dashadmin")).status).toBe(401);
-    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(200);
+    expect(await (await accounts()).distinct("email")).toEqual(["ann@example.com"]);
   });
 
   it("does not show the first-admin page when a multi-tenant install starts with the flag off", async () => {
