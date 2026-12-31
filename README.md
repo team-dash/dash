@@ -114,13 +114,15 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app starts with no organization. Create one, and sign in with the password that the command shows:
+Open [http://localhost:3000](http://localhost:3000). The app starts with no organization. Create one, and invite its first administrator:
 
 ```bash
 pnpm org create --name Acme --email you@example.com
 ```
 
-A second organization for the same email also needs `--existing-account`. First make sure that this person made the account.
+With no email settings, the terminal shows the invitation email. Open its link to set a password.
+
+You can also use the operator area. The first start prints a link for the first operator. See [Operators](#operators).
 
 To use one organization with no command, set `DASH_MULTI_TENANCY=false`. Sign-in then points at `/register`, and the first account becomes the administrator. See [Organizations](#organizations).
 
@@ -168,26 +170,62 @@ One Dash server can hold many organizations. Each organization has its own datab
 In production, multi-tenant mode has more requirements:
 
 - `DASH_PUBLIC_URL` must be the `https` address of the server. Dash refuses requests for a different host.
+- `RESEND_API_KEY` and `AUTH_EMAIL_FROM` must be set. See [Email](#email).
 - Set `DASH_TRUST_PROXY=true` only when a proxy sends all requests and overwrites `X-Forwarded-Host`.
 - `DASH_CLOUD_MANAGED`, `DASH_CLOUD_GATEWAY`, and `NODE_USE_ENV_PROXY` must be off.
+- `DASH_EMAIL_VERIFICATION` must not be `false`.
 - `PGPASSWORD` and `PGPASSFILE` must be empty.
 - The database name in `MONGODB_URI` must have 44 bytes or less. On an Atlas Free or Flex cluster, the limit is 19 bytes.
 - The MongoDB user needs `readWrite` on each database that starts with that name.
 
 A person has one account and can be a member of many organizations. The page address contains `organization=<id>`. Open the account menu to change to a different organization. An API client or an agent uses one token for each organization.
 
-An administrator adds people from **Members**. A person with an account signs in and then opens the invitation link. An administrator can also remove a member. The tokens and agents of that member stop, and the administrators receive the personal workspace.
+An administrator adds people from **Members**. Dash sends the invitation by email, and the administrator does not see the link. A person with an account signs in and then opens the link. An administrator can also remove a member. The tokens and agents of that member stop, and the administrators receive the personal workspace.
 
 Some functions change in this mode:
 
 - Registration is closed. Each person needs an invitation.
+- Each person confirms the email address before the first sign-in.
 - An administrator cannot change the organization name.
 - SAP HANA, Couchbase, and Db2 sources are off. Their drivers open connections that Dash cannot check.
-- In production, a source cannot use a private or local address.
+- In production, a source cannot use a private or local address. An operator can open a private network for one organization.
 - A source needs its own credentials. BigQuery needs a service account key, and OpenSearch with a region needs AWS keys.
 - A MongoDB source uses a user name and a password. A connection string cannot name a file on the server.
 
-An existing install moves by itself at the first start in multi-tenant mode. Its organization keeps its database, passwords, tokens, and sources. Each person signs in again.
+Each organization has these limits. An operator can change them.
+
+| Limit | Default |
+| --- | --- |
+| Queries at the same time | 16 |
+| Refresh jobs in the queue | 500 |
+| Data sources | 100 |
+| Dataset rows | 5,000,000 |
+
+### Operators
+
+An operator creates organizations at `/operator`. An operator account is separate from all other accounts, and it cannot read the data of an organization.
+
+`pnpm org operator` prints a one-time link and two variables, `DASH_OPERATOR_INVITE_HASH` and `DASH_OPERATOR_INVITE_EXPIRES_AT`. Set the variables on the server, start the server again, and open the link. A development server prints a link at the first start.
+
+A session lasts 30 minutes. Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/operator*`. That path contains the pages and the API.
+
+An operator can:
+
+- Create an organization and invite its first administrator.
+- Suspend an organization and start it again.
+- Delete an organization. Dash removes its data after 30 days. Until then, an operator can stop the deletion.
+- Change the limits and the private networks of an organization.
+- Stop an account.
+
+### The move of an existing install
+
+An existing install moves by itself at the first start in multi-tenant mode. Its organization keeps its database, passwords, tokens, and sources. Each person signs in again and confirms the email address.
+
+Before the move, do these steps:
+
+1. Make a backup of the database.
+2. Run `pnpm org check` with `DASH_MULTI_TENANCY=false`. It lists the data sources that stop after the move. It opens no source.
+3. Set the variables from the list above.
 
 To return to one organization, do these steps:
 
@@ -196,13 +234,37 @@ To return to one organization, do these steps:
 3. Set `DASH_MULTI_TENANCY=false`.
 4. Start the server.
 
+### Email
+
+Dash uses [Resend](https://resend.com) to send email. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `DASH_PUBLIC_URL`. With no key, a development server prints each email in the terminal.
+
+Multi-tenant mode always uses email for invitations, address confirmation, and password reset. An install with one organization does the same with `DASH_EMAIL_VERIFICATION=true`. Without that variable, it sends no email.
+
+### Scheduler
+
+`DASH_SCHEDULER` selects what starts the scheduled refresh work:
+
+| Value | Function |
+| --- | --- |
+| `internal` | The timers of the server. This is the default |
+| `external` | A request from a scheduler of your choice |
+| `off` | Nothing. Use this value for a server that only answers requests |
+
+For `external`, set `DASH_SCHEDULER_SECRET` to 32 characters or more. The scheduler then sends this request, for example each minute:
+
+```bash
+curl -X POST -H "Authorization: Bearer $DASH_SCHEDULER_SECRET" https://dash.example.com/api/system/tick
+```
+
+The reply contains only numbers and times. `remaining` is `true` when more work waits. `nextDueAt` is the time of the next work. A 202 reply means that the server still does the work of an earlier request. Two servers do not run the same job.
+
 ### Separate data database
 
 `DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster. Set it before the first start. Dash records the location and does not start when the variable changes. Back up both databases at the same time.
 
 ## First account
 
-This section is for an install with one organization. The app starts with no users. The login page does not show a demo account.
+This section is for an install with one organization and no email verification. The app starts with no users. The login page does not show a demo account.
 
 There is no separate user-admin CLI. Accounts are created in the product:
 
@@ -473,6 +535,9 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 | POST | `/api/auth/register` | The first user becomes admin. Registration is closed when users exist and the switch is off. When the domain list is not empty, the email domain must be on that list. |
 | POST | `/api/auth/invitation` | Public. Preview an invitation from its token |
 | POST | `/api/auth/invitation/accept` | Public. Create the invited account and set `dash_session`. Works while registration is off |
+| POST | `/api/auth/verify-email` | Public. Confirms an email address from its token and the password |
+| POST | `/api/auth/password-reset/request` | Public. Sends a reset link. The reply is the same for each address |
+| POST | `/api/auth/password-reset` | Public. Sets a new password from the token. Stops all sessions, tokens, and agents of the person |
 | POST | `/api/auth/login` | Sets `dash_session` |
 | POST | `/api/auth/logout` | |
 | GET | `/api/auth/me` | |
@@ -481,7 +546,7 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 | GET | `/api/members` | Everyone in the organization |
 | PATCH | `/api/members/:id` | Change role. Admin session only. The last admin cannot be demoted |
 | DELETE | `/api/members/:id` | Remove a member. Admin session only. Multi-tenant mode only |
-| GET/POST | `/api/invitations` | Admin session only. POST returns the link token once |
+| GET/POST | `/api/invitations` | Admin session only. POST returns the link token once, or sends it by email when email verification is on |
 | DELETE | `/api/invitations/:id` | Revoke. Admin session only |
 | GET/PATCH | `/api/settings` | PATCH is admin-only. `allowedEmailDomains` lists the email domains that can create accounts. An empty list allows every domain. |
 | GET/POST | `/api/data-sources` | POST is admin-only |
@@ -505,6 +570,8 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 | DELETE | `/api/api-users/:id/tokens/:tokenId` | Session only. Revokes one token |
 | GET/POST | `/api/tokens` | Session only; token value shown once. POST issues agent tokens and requires the `mcp` scope |
 | DELETE | `/api/tokens/:id` | Revoke |
+| POST | `/api/system/tick` | Answers 404 unless `DASH_SCHEDULER` is `external`. Needs the scheduler secret. Starts the due work |
+| GET/POST/PATCH/DELETE | `/operator/api/*` | Operator session only. Multi-tenant mode only |
 | GET/POST | `/mcp` | Bearer token with `mcp` scope. A 401 has a `WWW-Authenticate` challenge that points to the OAuth metadata |
 | GET | `/.well-known/oauth-protected-resource` | Public. RFC 9728 metadata for `/mcp`. Also served at `/.well-known/oauth-protected-resource/mcp` |
 | GET | `/.well-known/oauth-authorization-server` | Public. RFC 8414 metadata |
@@ -515,7 +582,7 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 
 ## Organizations and workspaces
 
-Each Dash instance serves one organization. Accounts, organization settings, invitations, and data sources belong to that instance.
+Members, organization settings, invitations, and data sources belong to one organization. A server can hold one organization or many. See [Organizations](#organizations).
 
 Each user receives a personal workspace. Only its owner has access at first. The owner can share it with existing organization members.
 Organization admins can create shared workspaces and manage their access. Admins cannot access another person's personal workspace without an explicit grant.
@@ -569,6 +636,9 @@ A widget link opens a view of the dashboard that shows only that widget. The wid
 | --- | --- |
 | `pnpm dev` | Start `@dash/web` |
 | `pnpm org create\|list\|single` | Create or list organizations, or return to one organization |
+| `pnpm org check` | List the data sources that stop in multi-tenant mode |
+| `pnpm org verify` | Mark the email address of an account as confirmed |
+| `pnpm org operator` | Make a one-time link for a new operator, or remove an operator |
 | `pnpm dev:site` | Start the public website (`@dash/site`) on port 3001 |
 | `pnpm lint` | Biome lint and format check (`@dash/site`) |
 | `pnpm test:services:start` | Start warehouse clusters (Docker Compose) |
@@ -643,6 +713,7 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0045](docs/adr/0045-refresh-failure-records.md) — refresh failure records
 - [ADR 0046](docs/adr/0046-cloud-instance-operations.md) — Cloud instance operations
 - [ADR 0047](docs/adr/0047-cloud-mcp-gateway.md) — Cloud MCP gateway
+- [ADR 0048](docs/adr/0048-multi-tenancy.md) — many organizations in one server
 - [Cloud instance tools](docs/agents/cloud-instance-tools.md) — MCP tools for Cloud instances
 - [Cloud gateway for agents](docs/agents/cloud-gateway.md) — connect an MCP client to the Cloud gateway
 - [Cloud Phase 2](docs/cloud/phase-2.md) — Phase 2 scope and production needs

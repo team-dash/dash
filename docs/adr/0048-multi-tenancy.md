@@ -4,6 +4,7 @@
 
 Accepted. The work has three pull requests. This ADR covers all of them.
 The first pull request does not change a deployed environment.
+The second pull request turns the mode on for `demo.dash.io`.
 
 ## Context
 
@@ -76,9 +77,27 @@ The database of each organization holds its members and their roles.
 A person cannot register an account with no invitation.
 
 An admin sees the link of each invitation. That admin can create the first account for an email of a different person.
-For this reason, `pnpm org create` does not use an existing account without `--existing-account`.
-A later pull request adds verified email and emailed invitations. Customers must not use this mode before that.
+For this reason, Dash sends the link only to the invited address, and the admin does not see it.
+A person confirms the address of an account before the first sign-in.
+A confirmation link also needs the password, so a person who opens a wrong link confirms nothing.
 An invitation is valid only while its sender is an admin.
+The link in an email uses `DASH_PUBLIC_URL`. A request can contain a false host.
+
+An install with one organization can use the same email functions with `DASH_EMAIL_VERIFICATION=true`.
+
+### Operators
+
+An operator creates, suspends, and deletes organizations at `/operator`.
+Operator accounts, sessions, and records are in `dash_control`, and not in the account database.
+No customer account can become an operator, and an operator account opens no organization.
+The first operator uses a link. The server configuration contains the hash of that link.
+
+A session lasts 30 minutes. Each change needs the password again.
+Dash writes the audit line before the change. If that write fails, the change does not start.
+
+A deleted organization stops immediately, and Dash removes its data after 30 days.
+Dash removes the data key first. After that step, no copy of the connection settings can be decrypted from this database.
+The first organization, `main`, cannot be deleted, because its database is the base database.
 
 ### Outbound connections
 
@@ -87,6 +106,7 @@ Dash therefore examines the address of each outbound socket when it connects.
 A development server accepts loopback, because the local sample sources use it.
 In production, Dash refuses loopback, private, link-local, and metadata addresses, and its own MongoDB servers.
 Dash also separates the connection pools of Node by organization, so that no organization can use an open connection of a different one.
+An operator can open a private network for one organization. Metadata addresses and the MongoDB servers of Dash stay closed.
 The SAP HANA, Couchbase, and Db2 drivers are native code, and the check cannot see them.
 Those sources stay off in multi-tenant mode.
 
@@ -94,6 +114,20 @@ A driver can also find credentials on the server, and send them to the server of
 Thus, each source needs its own credentials. Dash refuses the default Google and AWS credentials.
 For MongoDB, Dash accepts only a list of connection options, and only password authentication.
 A connection string cannot name a file on the server.
+
+### Limits
+
+Each organization has limits for queries at the same time, queued jobs, data sources, and dataset rows.
+The cache of data source connections holds 50 entries for each organization and 500 in total.
+One organization thus cannot use all of a shared server.
+
+### Scheduler
+
+`DASH_SCHEDULER` selects the timers of the server, an external scheduler, or nothing.
+An external scheduler sends `POST /api/system/tick` with a shared secret.
+We did not select a job service, because each cloud has one, and the jobs are already in the database with leases.
+The request has no input, so the secret cannot select an organization or a job.
+The reply has only numbers and times. One call does the work of all organizations, and starts at a different one each time.
 
 ### Encryption
 

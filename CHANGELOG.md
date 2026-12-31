@@ -13,6 +13,13 @@ All notable changes to Dash are documented here.
   `pnpm org create` creates an organization, and `pnpm org single` returns to one organization.
   An administrator can remove a member in this mode.
   See [ADR 0048](docs/adr/0048-multi-tenancy.md) and [Organizations](README.md#organizations).
+- An operator creates, suspends, and deletes organizations at `/operator`. Each organization has limits.
+  See [Operators](README.md#operators).
+- Dash can send invitations, address confirmations, and password reset links by email.
+  Many organizations always use email. One organization uses it with `DASH_EMAIL_VERIFICATION=true`.
+  See [Email](README.md#email).
+- `DASH_SCHEDULER` lets an external scheduler start the refresh work. See [Scheduler](README.md#scheduler).
+- `pnpm org check` lists the data sources that stop in multi-tenant mode.
 - `DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster.
 - ADR 0047 records the Cloud MCP gateway for Phase 3.
   The gateway MCP URL is `/api/cloud/gateway/mcp/` on the Cloud site.
