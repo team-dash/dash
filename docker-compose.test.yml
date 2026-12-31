@@ -111,6 +111,16 @@ services:
       nofile:
         soft: 16384
         hard: 16384
+    # MongoDB keeps the files of a dropped database open for 10 minutes. A fast
+    # suite then reaches the limit above, and MongoDB stops.
+    command:
+      - mongod
+      - --setParameter
+      - wiredTigerFileHandleCloseIdleTime=5
+      - --setParameter
+      - wiredTigerFileHandleCloseScanInterval=1
+      - --setParameter
+      - wiredTigerFileHandleCloseMinimum=250
     environment:
       MONGO_INITDB_ROOT_USERNAME: dash
       MONGO_INITDB_ROOT_PASSWORD: dash
