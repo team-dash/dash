@@ -61,12 +61,8 @@ Watch these codes:
 See [ADR 0044](../adr/0044-demo-refresh-execution.md).
 `wrangler.jsonc` sets `DASH_REFRESH_EXECUTION` to `true` on Worker `dash-development`.
 `containerEnv` copies that var only when the value is `1` or `true`.
-At boot, the demo host writes the database control only when both gates allow it.
-`DEMO_ENVIRONMENT` must be true.
-The boot write upserts `settings` document `refresh_execution`.
-The boot write stores one audit row with actor `system`.
-The first refresh check writes that row when the demo gates hold.
-A workspace audit read includes that system row.
+Dash writes the `settings` document `refresh_execution` with `enabled` true when it creates an organization.
+Each organization has its own document.
 A local process and the image default keep the switch off.
 
 ## Rollback

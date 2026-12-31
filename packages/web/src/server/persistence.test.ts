@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { authenticatePassword, createSession, findUserById, issueApiToken, listTokens, resolveAuth, revokeApiToken } from "./auth.ts";
+import { authenticatePassword, createSession, issueApiToken, listTokens, resolveAuth, revokeApiToken } from "./auth.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
 import { hashSecret } from "./crypto.ts";
 import { dashboards, sessions } from "./db.ts";

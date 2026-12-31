@@ -25,7 +25,7 @@ import { requireOrganization, organizationKey } from "../tenancy/context.ts";
 import { withQuerySlot } from "../tenancy/quotas.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 
-/** Limits for a server with many organizations. The oldest adapters close when there are more. */
+/** Limits for the open connections of the server. The oldest adapters close when there are more. */
 const MAX_ORGANIZATION_ADAPTERS = 50;
 const MAX_ADAPTERS = 500;
 const IDLE_MS = 30 * 60_000;

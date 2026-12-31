@@ -6,7 +6,6 @@ import {
   publicTokenPrefix,
 } from "@dash/core";
 import { needsEmailVerification } from "./account-email.ts";
-import { getEnv } from "./env.ts";
 import { accounts, authenticateAccount, findActiveAccount, type AccountDoc } from "./tenancy/accounts.ts";
 import { getWorkspace } from "./services/workspaces.ts";
 import {
@@ -25,7 +24,6 @@ import {
   hashSecret,
   randomId,
   safeEqualHex,
-  verifyPassword,
 } from "./crypto.ts";
 import {
   type AuthContext,

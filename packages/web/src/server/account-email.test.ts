@@ -8,7 +8,6 @@ import { accounts, inEachOrganization } from "./tenancy/accounts.ts";
 import { setOrganizationSuspended } from "./tenancy/registry.ts";
 import {
   TEST_PASSWORD,
-  captureEmails,
   createPerson,
   createTestOrganization,
   destroyTenancy,
@@ -29,7 +28,7 @@ async function code(response: Response): Promise<[number, string]> {
   return [response.status, ((await response.json()) as { error: { code: string } }).error.code];
 }
 
-describe("many organizations", () => {
+describe("account email", () => {
   let ann: TestPerson;
   let acme: OrganizationRef;
 

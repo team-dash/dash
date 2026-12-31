@@ -407,7 +407,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Agents page: connect an MCP agent with OAuth or with a token
 - [x] MCP server (`POST /mcp`) for charts and dashboards
 - [x] MCP Apps tools for dashboards and single widgets. See [setup and host test steps](docs/mcp-apps.md).
-- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Local and non-demo hosts keep execution off. The demo host turns execution on at boot. See [Refresh tools for agents](docs/agents/refresh-tools.md) and [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
+- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Local and non-demo hosts keep execution off. The demo host permits execution, and each new organization has its own switch on. See [Refresh tools for agents](docs/agents/refresh-tools.md) and [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
 - [x] Public health checks (`GET /healthz`, `GET /ping`) that verify the app database
 - [x] OAuth for MCP clients (discovery, dynamic client registration, PKCE, refresh rotation)
 

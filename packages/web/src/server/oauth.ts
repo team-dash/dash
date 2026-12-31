@@ -29,7 +29,7 @@ export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 /** An agent stops after 90 days without a refresh. */
 export const AGENT_TTL_MS = 90 * 86_400_000;
 const CODE_TTL_MS = 5 * 60_000;
-/** A server with many organizations deletes a client that no person approves in this time. */
+/** Dash deletes a client that no person approves in this time. */
 const UNUSED_CLIENT_TTL_MS = 7 * 86_400_000;
 const CLIENTS_PER_HOUR = 30;
 
