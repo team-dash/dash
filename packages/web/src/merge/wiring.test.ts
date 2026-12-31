@@ -4,7 +4,7 @@ import { defaultParseSearch } from "@tanstack/react-router";
 import { MongoClient } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeAdapters } from "../server/adapters/registry.ts";
-import { createSession, createUser } from "../server/auth.ts";
+import { createSession } from "../server/auth.ts";
 import { mcpHandler } from "../server/mcp.ts";
 import { createDataSource } from "../server/services/data-sources.ts";
 import {
@@ -17,10 +17,13 @@ import {
 } from "../server/services/datasets.ts";
 import { getExportPreference } from "../server/services/export-preference.ts";
 import { ensurePersonalWorkspace } from "../server/services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../server/test-db.ts";
+import { destroyAppDatabase } from "../server/test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../server/test-organization.ts";
 import { Route as DatasetExport } from "../routes/api/datasets.export.ts";
 import { Route as DatasetIndex } from "../routes/api/datasets.index.ts";
 import { Route as Preference } from "../routes/api/workspaces.$id.export-preference.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: { id?: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -135,7 +138,7 @@ describe("merge service wiring", () => {
   let client: MongoClient;
 
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     const suffix = randomBytes(4).toString("hex");
     sourceDb = `dashsrc${suffix}`;
     destDb = `dashdst${suffix}`;

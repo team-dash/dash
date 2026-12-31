@@ -3,7 +3,7 @@ import { platformCollection } from "../db.ts";
 
 /**
  * A person who creates and stops organizations. An operator is not an account:
- * the records are in the control database, and sign-in is separate.
+ * the records are in their own collections, and sign-in is separate.
  */
 export interface OperatorDoc {
   _id: string;
@@ -61,17 +61,17 @@ export interface OperatorAuditDoc {
 }
 
 export function operators(): Promise<Collection<OperatorDoc>> {
-  return platformCollection<OperatorDoc>("control", "operators");
+  return platformCollection<OperatorDoc>("operators");
 }
 
 export function operatorSessions(): Promise<Collection<OperatorSessionDoc>> {
-  return platformCollection<OperatorSessionDoc>("control", "operator_sessions");
+  return platformCollection<OperatorSessionDoc>("operator_sessions");
 }
 
 export function operatorInvites(): Promise<Collection<OperatorInviteDoc>> {
-  return platformCollection<OperatorInviteDoc>("control", "operator_invites");
+  return platformCollection<OperatorInviteDoc>("operator_invites");
 }
 
 export function operatorAudit(): Promise<Collection<OperatorAuditDoc>> {
-  return platformCollection<OperatorAuditDoc>("control", "operator_audit");
+  return platformCollection<OperatorAuditDoc>("operator_audit");
 }

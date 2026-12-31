@@ -1,8 +1,8 @@
 import type { OperatorOrganization, OrganizationLimits } from "@dash/core";
 import { closeOrganizationAdapters } from "../adapters/registry.ts";
-import { dropOrganizationData, nowIso, users } from "../db.ts";
+import { nowIso, removeOrganizationData, users } from "../db.ts";
 import { OPERATOR, invitePerson } from "../services/members.ts";
-import { accounts, forgetOrganization } from "../tenancy/accounts.ts";
+import { accounts } from "../tenancy/accounts.ts";
 import { runInOrganization } from "../tenancy/context.ts";
 import { isPrivateRange } from "../tenancy/private-ranges.ts";
 import { provisionOrganization } from "../tenancy/provisioning.ts";
@@ -37,25 +37,19 @@ export async function findOrganization(id: string): Promise<OrganizationDoc | un
 /** True when a person can manage this organization. The operator sees only this answer, and not the members. */
 async function hasAdmin(row: OrganizationDoc): Promise<boolean> {
   const ids = await runInOrganization(organizationRef(row), async () =>
-    (await users()).distinct("_id", { role: "admin", accountState: { $ne: "pending" } }),
+    (await users()).distinct("_id", { role: "admin", removing: { $exists: false } }),
   );
   return (await (await accounts()).findOne({ _id: { $in: ids }, disabledAt: null })) !== null;
 }
 
 async function view(row: OrganizationDoc): Promise<OperatorOrganization> {
-  // One organization with a broken database must not hide the others.
-  const admin = await (row.status === "active" ? hasAdmin(row) : Promise.resolve(true)).catch((error: unknown) => {
-    console.error(`Dash cannot open the organization ${row._id}.`, error);
-    return undefined;
-  });
+  const admin = row.status !== "active" || (await hasAdmin(row));
   return {
     id: row._id,
     name: row.name,
     status: row.status,
     createdAt: row.createdAt,
-    main: row.main === true,
-    needsAdmin: admin === false,
-    unavailable: admin === undefined,
+    needsAdmin: !admin,
     privateRanges: row.privateRanges ?? [],
     limits: { ...DEFAULT_LIMITS, ...row.limits },
     deleteAfter: row.deleteAfter ?? null,
@@ -94,9 +88,6 @@ export async function complete(row: OrganizationDoc): Promise<void> {
 
 /** Stop the organization now. Dash removes its data after 30 days. */
 export async function startDeletion(row: OrganizationDoc, name: string): Promise<void> {
-  if (row.main) {
-    throw new OperatorChangeError("Dash cannot delete this organization. Its database holds the record of this server.");
-  }
   if (cleanName(name) !== row.name) throw new OperatorChangeError("The name does not match.", 400);
   const deleteAfter = new Date(Date.now() + DELETE_AFTER_MS).toISOString();
   const result = await (await organizations()).updateOne(
@@ -139,17 +130,16 @@ export async function changeLimits(row: OrganizationDoc, limits: OrganizationLim
  */
 export async function removeDeletedOrganizations(now = new Date()): Promise<number> {
   const due = await (await organizations())
-    .find({ status: "deleting", deleteAfter: { $lte: now.toISOString() }, main: { $ne: true } })
+    .find({ status: "deleting", deleteAfter: { $lte: now.toISOString() } })
     .toArray();
   const errors: unknown[] = [];
   for (const row of due) {
     const entry = { operator: "system", action: "remove_organization_data", target: row.name } as const;
     await audited({ ...entry, organizationId: row._id }, async () => {
-      await dropOrganizationData(organizationRef(row));
-      await forgetOrganization(row._id);
+      await removeOrganizationData(row._id);
       await (await organizations()).updateOne(
         { _id: row._id, status: "deleting" },
-        // A new organization can use the name again. The ids of the databases stay reserved.
+        // A new organization can use the name again. The id stays reserved.
         { $set: { status: "deleted", nameKey: `deleted:${row._id}`, updatedAt: nowIso() } },
       );
     }).catch((error: unknown) => errors.push(error));

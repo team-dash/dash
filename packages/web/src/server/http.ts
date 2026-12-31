@@ -1,16 +1,14 @@
 import type { ApiTokenKind, ApiTokenScope, PublicUser, UserRole, Workspace } from "@dash/core";
-import { multiTenancyEnabled } from "./env.ts";
 
 export const SESSION_COOKIE = "dash_session";
 
 /**
- * The name of the session cookie. In production with many organizations, a
- * browser accepts the `__Host-` cookie only from this exact address. A
+ * The name of the session cookie. In production, a browser
+ * accepts the `__Host-` cookie only from this exact address. A
  * different site below the same domain then cannot set it.
  */
 function sessionCookieName(): string {
-  const hostOnly = multiTenancyEnabled() && process.env.NODE_ENV === "production";
-  return hostOnly ? `__Host-${SESSION_COOKIE}` : SESSION_COOKIE;
+  return process.env.NODE_ENV === "production" ? `__Host-${SESSION_COOKIE}` : SESSION_COOKIE;
 }
 
 export function sessionTokenOf(request: Request): string | undefined {

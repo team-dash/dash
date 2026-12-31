@@ -5,7 +5,7 @@ import type {
   UserRole,
 } from "@dash/core";
 import { MongoServerError } from "mongodb";
-import { EmailTakenError, createUser, findActiveMember, findUserByEmail, toPublicUser } from "../auth.ts";
+import { EmailTakenError, findActiveMember, findUserByEmail, toPublicUser } from "../auth.ts";
 import { generateInvitationToken, hashSecret, randomId } from "../crypto.ts";
 import {
   agentCredentials,
@@ -19,10 +19,9 @@ import {
   type InvitationDoc,
 } from "../db.ts";
 import { emailLink, sendEmail } from "../email.ts";
-import { emailVerificationEnabled, multiTenancyEnabled } from "../env.ts";
 import { INVITE_PATH } from "../../lib/invitation.ts";
 import { takeAttempt } from "../limits.ts";
-import { addMember, createAccount, findAccountByEmail, forgetMembership } from "../tenancy/accounts.ts";
+import { addMember, createAccount, findAccountByEmail } from "../tenancy/accounts.ts";
 import { organizationKey, requireOrganization } from "../tenancy/context.ts";
 import { assertEmailDomainAllowed } from "./account-policy.ts";
 import { getSettings } from "./settings.ts";
@@ -68,12 +67,12 @@ function isExpired(row: Pick<InvitationDoc, "expiresAt">, now = Date.now()): boo
 }
 
 /**
- * Active accounts, oldest first. The founding admin leads the list. A person
- * whose removal stopped stays in the list, so that an admin can remove them again.
+ * All members, oldest first. The founding admin leads the list. A person whose
+ * removal stopped stays in the list, so that an admin can remove them again.
  */
 export async function listMembers(): Promise<PublicUser[]> {
   const rows = await (await users())
-    .find({ $or: [{ accountState: { $ne: "pending" } }, { removing: { $exists: true } }] })
+    .find({})
     .sort({ createdAt: 1, _id: 1 })
     .toArray();
   return rows.map(toPublicUser);
@@ -90,7 +89,7 @@ export async function setMemberRole(
 ): Promise<PublicUser | undefined> {
   const collection = await users();
   const before = await collection.findOneAndUpdate(
-    { _id: userId, accountState: { $ne: "pending" } },
+    { _id: userId, removing: { $exists: false } },
     { $set: { role } },
     { returnDocument: "before" },
   );
@@ -100,13 +99,13 @@ export async function setMemberRole(
   if (before.role === "admin" && role !== "admin") {
     const admins = await collection.countDocuments({
       role: "admin",
-      accountState: { $ne: "pending" },
+      removing: { $exists: false },
     });
     if (admins === 0) {
       await collection.updateOne({ _id: userId, role }, { $set: { role: "admin" } });
       throw new LastAdminError();
     }
-    if (multiTenancyEnabled()) await revokeInvitationsFrom(userId);
+    await revokeInvitationsFrom(userId);
   }
   return toPublicUser({ ...before, role });
 }
@@ -129,16 +128,16 @@ async function revokeInvitationsFrom(userId: string): Promise<void> {
 export async function removeMember(userId: string, adminId: string): Promise<boolean> {
   const collection = await users();
   await collection.updateOne(
-    { _id: userId, removing: { $exists: false }, accountState: { $ne: "pending" } },
-    { $set: { accountState: "pending", removing: "started" } },
+    { _id: userId, removing: { $exists: false } },
+    { $set: { removing: "started" } },
   );
   const member = await collection.findOne({ _id: userId, removing: { $exists: true } });
   if (!member) return false;
   if (member.removing === "started") {
     const started = { _id: userId, removing: "started" as const };
-    const admins = { role: "admin" as const, accountState: { $ne: "pending" as const } };
+    const admins = { role: "admin" as const, removing: { $exists: false } };
     if (member.role === "admin" && (await collection.countDocuments(admins)) === 0) {
-      await collection.updateOne(started, { $set: { accountState: "active" }, $unset: { removing: "" } });
+      await collection.updateOne(started, { $unset: { removing: "" } });
       throw new LastAdminError();
     }
     await collection.updateOne(started, { $set: { removing: "confirmed" } });
@@ -157,7 +156,6 @@ export async function removeMember(userId: string, adminId: string): Promise<boo
   await (await workspaces()).updateMany({ "members.userId": userId }, { $pull: { members: { userId } } });
   // A dataset refresh runs with the access of its owner. The admin takes that part.
   await (await datasets()).updateMany({ createdBy: userId }, { $set: { createdBy: adminId } });
-  await forgetMembership(userId, requireOrganization().id);
   await collection.deleteOne({ _id: userId, removing: "confirmed" });
   return true;
 }
@@ -216,7 +214,6 @@ export async function createInvitation(input: {
         $set: {
           role: input.role,
           tokenHash: hashSecret(token),
-          emailed: emailVerificationEnabled(),
           invitedBy: input.invitedBy,
           createdAt,
           expiresAt,
@@ -249,13 +246,10 @@ export async function createInvitation(input: {
 }
 
 /**
- * Invite one person. With email verification, only the email contains the
- * link. The administrator does not see it, so the link proves the address.
+ * Invite one person. Only the email contains the link. The administrator does
+ * not see it, so the link proves the address.
  */
-export async function invitePerson(
-  input: Parameters<typeof createInvitation>[0],
-): Promise<{ token?: string; invitation: PublicInvitation }> {
-  if (!emailVerificationEnabled()) return createInvitation(input);
+export async function invitePerson(input: Parameters<typeof createInvitation>[0]): Promise<PublicInvitation> {
   const allowed =
     (await takeAttempt(`invite:${organizationKey(normalizeEmail(input.email))}`, 5, HOUR)) &&
     (await takeAttempt(`invite-organization:${organizationKey()}`, 200, 24 * HOUR));
@@ -271,7 +265,7 @@ export async function invitePerson(
     url: emailLink(INVITE_PATH, token),
     expiry: "The link works one time, for 7 days. If you do not know this organization, ignore this email.",
   });
-  return { invitation };
+  return invitation;
 }
 
 /** Open invitations, newest first. Expired ones stay listed so an admin can reissue them. */
@@ -296,7 +290,6 @@ async function findOpenInvitation(token: string): Promise<InvitationDoc | undefi
   const row = await (await invitations()).findOne({
     tokenHash: hashSecret(token),
     status: "pending",
-    ...emailedOnly(),
   });
   if (!row || isExpired(row) || !(await inviterIsAdmin(row))) {
     return undefined;
@@ -304,14 +297,9 @@ async function findOpenInvitation(token: string): Promise<InvitationDoc | undefi
   return row;
 }
 
-/** An administrator saw the link of an older invitation. It does not prove the address. */
-function emailedOnly(): { emailed?: true } {
-  return emailVerificationEnabled() ? { emailed: true } : {};
-}
-
-/** An invitation is valid only while its sender is an admin. A single organization does not have this rule. */
+/** An invitation is valid only while its sender is an admin. */
 async function inviterIsAdmin(row: InvitationDoc): Promise<boolean> {
-  if (!multiTenancyEnabled() || row.invitedBy === OPERATOR) return true;
+  if (row.invitedBy === OPERATOR) return true;
   return (await findActiveMember(row.invitedBy))?.role === "admin";
 }
 
@@ -327,29 +315,19 @@ export async function previewInvitation(token: string): Promise<InvitationPrevie
     organizationName: settings.name,
     invitedByName: names.get(row.invitedBy) ?? null,
     expiresAt: row.expiresAt,
-    ...(multiTenancyEnabled() ? { hasAccount: (await findAccountByEmail(row.email)) !== undefined } : {}),
+    hasAccount: (await findAccountByEmail(row.email)) !== undefined,
   };
 }
 
 /**
- * Create the person that an invitation names. In multi-tenant mode, a person
- * with an account must be signed in to it. The same email alone joins nobody.
+ * Create the member that an invitation names. A person with an account
+ * must be signed in to it. The same email alone joins nobody.
  */
 async function createInvitedUser(
   invitation: InvitationDoc,
   input: { name: string; password: string } | { accountId: string },
 ): Promise<PublicUser> {
   const { email, role } = invitation;
-  if (!multiTenancyEnabled()) {
-    if (!("password" in input)) throw new AccountSignInRequiredError();
-    return createUser({
-      email,
-      name: input.name.trim(),
-      password: input.password,
-      role,
-      emailVerified: invitation.emailed === true,
-    });
-  }
   let account = await findAccountByEmail(email);
   if (account) {
     if (!("accountId" in input) || input.accountId !== account._id || account.disabledAt) {
@@ -357,7 +335,7 @@ async function createInvitedUser(
     }
   } else {
     if (!("password" in input)) throw new AccountSignInRequiredError();
-    account = await createAccount({ email, name: input.name.trim(), password: input.password });
+    account = await createAccount({ email, name: input.name.trim(), password: input.password, emailVerified: true });
   }
   try {
     await addMember(requireOrganization(), account, role);
@@ -382,7 +360,7 @@ export async function acceptInvitation(
   const collection = await invitations();
   const acceptedAt = nowIso();
   const claimed = await collection.findOneAndUpdate(
-    { tokenHash: hashSecret(input.token), status: "pending", expiresAt: { $gt: acceptedAt }, ...emailedOnly() },
+    { tokenHash: hashSecret(input.token), status: "pending", expiresAt: { $gt: acceptedAt } },
     { $set: { status: "accepted", acceptedAt } },
     { returnDocument: "after" },
   );

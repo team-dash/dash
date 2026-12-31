@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { USER_ROLES } from "@dash/core";
-import { multiTenancyEnabled } from "~/server/env";
 import { isResponse, requireAdminSession } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
 import { LastAdminError, removeMember, setMemberRole } from "~/server/services/members";
@@ -40,10 +39,6 @@ export const Route = createFileRoute("/api/members/$id")({
         const auth = await requireAdminSession(request);
         if (isResponse(auth)) {
           return auth;
-        }
-        // A single-organization install has no separate account that can stay.
-        if (!multiTenancyEnabled()) {
-          return error(405, "This install cannot remove a member", "not_available");
         }
         if (params.id === auth.user.id) {
           return error(409, "You cannot remove yourself", "own_account");

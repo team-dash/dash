@@ -26,9 +26,8 @@ export interface AccountOrganization {
   role: UserRole;
 }
 
-/** The signed-in person, without an organization. The list is empty when the server holds one organization. */
+/** The signed-in person and their organizations. */
 export interface AccountOrganizations {
-  multiTenant: boolean;
   account: { id: string; email: string; name: string };
   organizations: AccountOrganization[];
 }
@@ -50,12 +49,8 @@ export interface OperatorOrganization {
   name: string;
   status: "provisioning" | "active" | "suspended" | "deleting" | "deleted";
   createdAt: string;
-  /** The organization that this server had before multi-tenancy. An operator cannot delete it. */
-  main: boolean;
   /** True when no person can manage this organization. */
   needsAdmin: boolean;
-  /** True when Dash cannot open the databases of this organization. */
-  unavailable: boolean;
   /** Private networks that its data sources can use, in CIDR notation. */
   privateRanges: string[];
   limits: OrganizationLimits;
@@ -81,14 +76,13 @@ export interface InvitationPreview {
   organizationName: string;
   invitedByName: string | null;
   expiresAt: string;
-  /** Set only on a server with many organizations. When true, the person signs in to join. */
-  hasAccount?: boolean;
+  /** When true, the person signs in to join. */
+  hasAccount: boolean;
 }
 
 export interface OrganizationSettings {
   name: string;
-  allowRegistration: boolean;
-  /** Host names that can create accounts. An empty list allows every domain. */
+  /** Host names that can join by invitation. An empty list allows every domain. */
   allowedEmailDomains: string[];
 }
 

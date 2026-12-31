@@ -3,9 +3,8 @@ import { isGoogleApiHost, bigQueryEndpoint } from "@dash/adapter-bigquery";
 import { resolveDocumentDbTarget } from "@dash/adapter-documentdb";
 import { resolveMongoTarget } from "@dash/adapter-mongodb";
 import { openSearchSession } from "@dash/adapter-opensearch";
-import { multiTenancyEnabled } from "../env.ts";
+import { getEnv } from "../env.ts";
 import { egressGuardInstalled } from "./egress.ts";
-import { isDashDatabaseName } from "./names.ts";
 
 /** These drivers open connections in native code, where the connection guard cannot see them. */
 const NATIVE_KINDS = new Map([
@@ -84,22 +83,21 @@ function mongoDatabase(config: ConnectionConfig): string | undefined {
   return undefined;
 }
 
-/** The reason that a server with more than one organization refuses these settings, or undefined. */
+/** The reason that Dash refuses these settings, or undefined. */
 export function connectionProblem(config: ConnectionConfig): string | undefined {
   const native = NATIVE_KINDS.get(config.kind);
-  if (native) return `${native} is not available on a server with more than one organization`;
+  if (native) return `${native} is not available. Dash cannot check the connections of its driver`;
   const problem = serverIdentityProblem(config);
   if (problem) return problem;
   const database = mongoDatabase(config);
-  if (database && isDashDatabaseName(database)) {
+  if (database === getEnv().databaseName) {
     return "This database name belongs to Dash. Use a different database.";
   }
   return undefined;
 }
 
-/** Refuse a connection that can leave the area of an organization. Multi-tenant mode only. */
+/** Refuse a connection that can leave the area of an organization. */
 export function assertConnectionAllowed(config: ConnectionConfig): void {
-  if (!multiTenancyEnabled()) return;
   const problem = connectionProblem(config);
   if (problem) throw new ConnectionNotAllowedError(problem);
   // A process with no guard opens no connection for an organization.

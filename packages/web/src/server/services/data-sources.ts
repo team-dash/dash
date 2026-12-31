@@ -22,12 +22,12 @@ import {
   type DataSourceKind,
   type DataSourceRecord,
 } from "@dash/core";
-import { assertUserExists, findUserById, isActiveAccount, toPublicUser } from "../auth.ts";
+import { assertUserExists, findUserById, isActiveMember, toPublicUser } from "../auth.ts";
 import { randomId } from "../crypto.ts";
 import { assertConnectionAllowed } from "../tenancy/connections.ts";
 import { assertSourceFits } from "../tenancy/quotas.ts";
 import { sourceCipher, type SourceCipher } from "../tenancy/data-key.ts";
-import { dataSources, nowIso, settingsCollection, type DataSourceDoc } from "../db.ts";
+import { dataSources, nowIso, organizationCollection, type DataSourceDoc } from "../db.ts";
 import { getWorkspace, listWorkspaces, personalWorkspaceId } from "./workspaces.ts";
 
 /** The workspace a caller selected, and whether that caller may see a source with no owner. */
@@ -74,7 +74,7 @@ export async function dataSourceAccessForDataset(dataset: {
   createdBy: string;
 }): Promise<DataSourceAccess | undefined> {
   const owner = await findUserById(dataset.createdBy);
-  if (!owner || !isActiveAccount(owner)) return undefined;
+  if (!owner || !isActiveMember(owner)) return undefined;
   const user = {
     id: owner._id,
     email: owner.email,
@@ -144,7 +144,7 @@ async function ownerCanQuerySourceWorkspace(
 ): Promise<boolean> {
   if (!access.ownerUserId) return false;
   const owner = await findUserById(access.ownerUserId);
-  if (!owner || !isActiveAccount(owner)) return false;
+  if (!owner || !isActiveMember(owner)) return false;
   const user = toPublicUser(owner);
   const workspacesForOwner = await listWorkspaces(user);
   for (const workspace of workspacesForOwner) {
@@ -165,7 +165,7 @@ interface SampleSeedDoc {
 }
 
 async function sampleWorkspaceBySource(): Promise<Map<string, string>> {
-  const row = await (await settingsCollection<SampleSeedDoc>("settings")).findOne({ _id: "dev-seed" });
+  const row = await (await organizationCollection<SampleSeedDoc>("settings")).findOne({ _id: "dev-seed" });
   const workspaceId = nonEmpty(row?.workspaceId);
   const map = new Map<string, string>();
   if (!workspaceId || !row?.owned) return map;

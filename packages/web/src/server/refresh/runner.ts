@@ -28,7 +28,6 @@ import { recordDatasetSchema, recordSourceSchema } from "./snapshots.ts";
 import { writeDatasetSnapshot } from "./snapshots-data.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import type { RefreshJobDoc } from "../db.ts";
-import { multiTenancyEnabled } from "../env.ts";
 import { organizationJob, organizationStillActive } from "../tenancy/jobs.ts";
 
 const RUNNER_OWNER = `runner:${randomId()}`;
@@ -324,9 +323,7 @@ let jobTimer: ReturnType<typeof setInterval> | undefined;
 export function startJobRunner(): void {
   if (jobTimer) return;
   // One job for each turn, so that an organization with many jobs does not delay the others.
-  const drain = multiTenancyEnabled()
-    ? organizationJob("refresh job runner", async () => (await drainRefreshJobs(undefined, 1)) > 0)
-    : drainRefreshJobs;
+  const drain = organizationJob("refresh job runner", async () => (await drainRefreshJobs(undefined, 1)) > 0);
   jobTimer = setInterval(() => {
     void drain().catch((error: unknown) => {
       console.error("The refresh job runner failed.", error);

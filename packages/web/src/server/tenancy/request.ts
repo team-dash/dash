@@ -1,8 +1,9 @@
 import { isIP } from "node:net";
-import { multiTenancyEnabled, trustsProxy } from "../env.ts";
+import { trustsProxy } from "../env.ts";
 import { isCsrfRequestAllowed } from "@tanstack/react-start";
+import { isGatewayCredential } from "@dash/cloud";
+import { gatewayOrganization } from "../gateway-auth.ts";
 import { bearerToken, sessionTokenOf } from "../http.ts";
-import { tenancyReady } from "./adoption.ts";
 import { runInOrganization, runWithRefusal, type OrganizationRef, type OrganizationRefusal } from "./context.ts";
 import { organizationOfToken } from "./credentials.ts";
 import { findActiveOrganization } from "./registry.ts";
@@ -39,7 +40,7 @@ async function resolveOrganization(request: Request, path: string): Promise<Reso
   const token = bearerToken(request);
   const named = request.headers.get(ORGANIZATION_HEADER)?.trim();
   if (token) {
-    const organization = await organizationOfToken(token);
+    const organization = await (isGatewayCredential(token) ? gatewayOrganization() : organizationOfToken(token));
     if (!organization) return { refusal: UNAUTHENTICATED };
     if (named && named !== organization.id) {
       return {
@@ -126,12 +127,8 @@ async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
   );
 }
 
-/**
- * Run a request in the context of its organization. In single-organization
- * mode this function only calls `next`.
- */
+/** Check a request, and then run it in the context of its organization. */
 export async function withRequestTenant<T>(request: Request, next: () => T | Promise<T>): Promise<T | Response> {
-  if (!multiTenancyEnabled()) return next();
   const path = new URL(request.url).pathname;
   const area = routeClass(path, request.method);
   if (area !== "system" && !acceptsHost(request)) {
@@ -153,7 +150,6 @@ export async function withRequestTenant<T>(request: Request, next: () => T | Pro
     );
   }
   if (area === undefined || area === "system" || area === "public") return next();
-  await tenancyReady();
   if (area !== "organization") return next();
   const resolved = await resolveOrganization(request, path.replace(/\/+$/, ""));
   return "organization" in resolved

@@ -3,7 +3,7 @@ import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { MongoClient } from "mongodb";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { getDb } from "../db.ts";
+import { checkDatabase } from "../db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { appDatabaseLookup, egressAllowed, installEgressGuard } from "./egress.ts";
@@ -14,7 +14,7 @@ let port: number;
 let clientPorts: (number | undefined)[] = [];
 
 function organization(name: string): OrganizationRef {
-  return { id: name, name, settingsDatabase: name, dataDatabase: name };
+  return { id: name, name };
 }
 
 function connectResult(connect: () => net.Socket): Promise<string> {
@@ -109,7 +109,7 @@ describe("connection guard in production", () => {
     vi.stubEnv("NODE_ENV", "production");
     await useFreshAppDatabase();
     try {
-      expect((await (await getDb()).command({ ping: 1 })).ok).toBe(1);
+      expect(await checkDatabase()).toEqual({ ok: true });
       const other = new MongoClient(process.env.MONGODB_URI!, { serverSelectionTimeoutMS: 300 });
       await expect(other.connect()).rejects.toThrow(/does not connect/);
       await other.close();

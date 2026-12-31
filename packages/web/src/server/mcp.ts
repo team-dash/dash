@@ -9,7 +9,7 @@ import { randomId } from "./crypto.ts";
 import type { WorkspaceAuthContext } from "./http.ts";
 import { nowIso } from "./db.ts";
 import { publicOrigin } from "./oauth.ts";
-import { currentOrganization } from "./tenancy/context.ts";
+import { requireOrganization } from "./tenancy/context.ts";
 import { jsonBytes, MAX_DASHBOARD_SNAPSHOT_BYTES, snapshotBytes, snapshotRowsSchema } from "./widget-schema.ts";
 import { dashboardUrl, widgetUrl } from "../lib/dashboard-links.ts";
 import {
@@ -51,7 +51,7 @@ function definedFields<T extends Record<string, unknown>>(value: T): Partial<T> 
  * `widgetUrl` that opens only that widget.
  */
 function buildServer(auth: WorkspaceAuthContext, origin: string): McpServer {
-  const organization = currentOrganization()?.id;
+  const organization = requireOrganization().id;
   const linked = (dashboard: Dashboard) => ({
     ...dashboard,
     dashboardUrl: dashboardUrl(origin, dashboard, organization),

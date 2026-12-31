@@ -2,7 +2,7 @@ import type { OrganizationLimits } from "@dash/core";
 import { MongoServerError, type Collection } from "mongodb";
 import { nowIso, platformCollection } from "../db.ts";
 import type { OrganizationRef } from "./context.ts";
-import { isOrganizationId } from "./names.ts";
+import { isOrganizationId, newOrganizationId } from "./organization-id.ts";
 
 export type OrganizationStatus = "provisioning" | "active" | "suspended" | "deleting" | "deleted";
 
@@ -11,13 +11,7 @@ export interface OrganizationDoc {
   name: string;
   /** The name in lower case. Two organizations cannot have names that differ only in case. */
   nameKey: string;
-  settingsDatabase: string;
-  dataDatabase: string;
-  /** Both database names. One unique index covers them for all organizations. */
-  databases: string[];
   status: OrganizationStatus;
-  /** Set on the organization that owns credentials with no organization id. */
-  main?: true;
   createdAt: string;
   updatedAt: string;
   privateRanges?: string[];
@@ -34,12 +28,12 @@ export class OrganizationNameTakenError extends Error {
 }
 
 export function organizations(): Promise<Collection<OrganizationDoc>> {
-  return platformCollection<OrganizationDoc>("control", "organizations");
+  return platformCollection<OrganizationDoc>("organizations");
 }
 
 export function organizationRef(row: OrganizationDoc): OrganizationRef {
-  const { _id: id, name, settingsDatabase, dataDatabase, privateRanges, limits } = row;
-  return { id, name, settingsDatabase, dataDatabase, privateRanges, limits };
+  const { _id: id, name, privateRanges, limits } = row;
+  return { id, name, privateRanges, limits };
 }
 
 /** Read the registry each time, so that a suspension applies to the next request. */
@@ -49,21 +43,17 @@ export async function findActiveOrganization(id: string): Promise<OrganizationRe
   return row ? organizationRef(row) : undefined;
 }
 
-/** The organization that owns each credential with no organization id. */
-export async function findMainOrganization(): Promise<OrganizationRef | undefined> {
-  const row = await (await organizations()).findOne({ main: true, status: "active" });
-  return row ? organizationRef(row) : undefined;
-}
-
 export async function listActiveOrganizations(): Promise<OrganizationRef[]> {
   const rows = await (await organizations()).find({ status: "active" }).sort({ createdAt: 1, _id: 1 }).toArray();
   return rows.map(organizationRef);
 }
 
-/** Each organization that has databases, also a suspended one. */
-export async function listOrganizations(): Promise<OrganizationRef[]> {
-  const rows = await (await organizations()).find({ status: { $nin: ["provisioning", "deleted"] } }).toArray();
-  return rows.map(organizationRef);
+/** The organizations with these ids that hold data, also a suspended one. */
+export async function findOrganizations(ids: string[]): Promise<{ organization: OrganizationRef; active: boolean }[]> {
+  const rows = await (await organizations())
+    .find({ _id: { $in: ids }, status: { $nin: ["provisioning", "deleted"] } })
+    .toArray();
+  return rows.map((row) => ({ organization: organizationRef(row), active: row.status === "active" }));
 }
 
 export function cleanName(name: string): string {
@@ -72,16 +62,13 @@ export function cleanName(name: string): string {
   return clean;
 }
 
-export async function insertOrganization(
-  input: Pick<OrganizationDoc, "_id" | "name" | "settingsDatabase" | "dataDatabase"> & { main?: true },
-): Promise<OrganizationDoc> {
-  const name = cleanName(input.name);
+export async function insertOrganization(input: string): Promise<OrganizationDoc> {
+  const name = cleanName(input);
   const now = nowIso();
   const row: OrganizationDoc = {
-    ...input,
+    _id: newOrganizationId(),
     name,
     nameKey: name.toLowerCase(),
-    databases: [...new Set([input.settingsDatabase, input.dataDatabase])],
     status: "provisioning",
     createdAt: now,
     updatedAt: now,

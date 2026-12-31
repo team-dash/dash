@@ -1,26 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  EmailTakenError,
-  authenticatePassword,
-  countUsers,
-  createSession,
-  createUser,
-  findUserById,
-  grantInitialAdmin,
-  issueApiToken,
-  listTokens,
-  resolveAuth,
-  revokeApiToken,
-} from "./auth.ts";
+import { authenticatePassword, createSession, findUserById, issueApiToken, listTokens, resolveAuth, revokeApiToken } from "./auth.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
-import { createApiUser } from "./services/api-users.ts";
 import { hashSecret } from "./crypto.ts";
-import { apiTokens, apiUsers, dashboards, dataSources, nowIso, organizationSettings, sessions, users, workspaces } from "./db.ts";
+import { dashboards, sessions } from "./db.ts";
 import { SESSION_COOKIE } from "./http.ts";
-import { ensureSeeded, resetSeedForTests } from "./seed.ts";
 import { appendDashboardWidget, createDashboard, listDashboards, updateDashboard } from "./services/dashboards.ts";
 import { getSettings, InvalidEmailDomainError, updateSettings } from "./services/settings.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
+
+inTestOrganization();
 
 function sessionRequest(token: string): Request {
   return new Request("http://localhost/api/auth/me", {
@@ -30,7 +19,7 @@ function sessionRequest(token: string): Request {
 
 describe("app database", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {
@@ -44,15 +33,6 @@ describe("app database", () => {
       password: "password123",
       role: "admin",
     });
-    expect(await countUsers()).toBe(1);
-    await expect(
-      createUser({
-        email: "ada@example.com",
-        name: "Other",
-        password: "password123",
-        role: "member",
-      }),
-    ).rejects.toBeInstanceOf(EmailTakenError);
 
     const authenticated = await authenticatePassword("ada@example.com", "password123");
     expect(authenticated?.id).toBe(user.id);
@@ -94,36 +74,12 @@ describe("app database", () => {
   });
 
   it("round-trips organization settings and dashboards", async () => {
-    expect(await getSettings()).toEqual({
-      name: "Dash",
-      allowRegistration: true,
-      allowedEmailDomains: [],
-    });
-    await Promise.all([
-      updateSettings({ name: "Acme" }),
-      updateSettings({ allowRegistration: false }),
-    ]);
-    expect(await getSettings()).toEqual({
-      name: "Acme",
-      allowRegistration: false,
-      allowedEmailDomains: [],
-    });
-    expect(
-      await updateSettings({ allowedEmailDomains: ["@Acme.com", "acme.com"] }),
-    ).toMatchObject({ allowedEmailDomains: ["acme.com"] });
+    expect(await getSettings()).toEqual({ name: "Test", allowedEmailDomains: [] });
+    expect(await updateSettings({ allowedEmailDomains: ["@Acme.com", "acme.com"] })).toMatchObject({ allowedEmailDomains: ["acme.com"] });
     await expect(updateSettings({ allowedEmailDomains: ["not a domain"] })).rejects.toBeInstanceOf(
       InvalidEmailDomainError,
     );
     expect((await getSettings()).allowedEmailDomains).toEqual(["acme.com"]);
-    await (await organizationSettings()).updateOne(
-      { _id: "organization" },
-      { $unset: { allowedEmailDomains: "" } },
-    );
-    expect(await getSettings()).toEqual({
-      name: "Acme",
-      allowRegistration: false,
-      allowedEmailDomains: [],
-    });
 
     const admin = await createUser({
       email: "admin@example.com",
@@ -175,192 +131,5 @@ describe("app database", () => {
     const renamed = await updateDashboard(workspaceId, second.id, { name: "Renamed" });
     expect(renamed?.name).toBe("Renamed");
     expect(renamed?.widgets.map((widget) => widget.id).sort()).toEqual(["w1", "w2"]);
-  });
-
-  it("promotes only one of two concurrent first users", async () => {
-    const [first, second] = await Promise.all([
-      createUser({
-        email: "one@example.com",
-        name: "One",
-        password: "password123",
-        role: "member",
-      }),
-      createUser({
-        email: "two@example.com",
-        name: "Two",
-        password: "password123",
-        role: "member",
-      }),
-    ]);
-    const [firstAdmin, secondAdmin] = await Promise.all([
-      grantInitialAdmin(first.id),
-      grantInitialAdmin(second.id),
-    ]);
-    expect([firstAdmin, secondAdmin].filter(Boolean)).toHaveLength(1);
-    const winner = firstAdmin ? first.id : second.id;
-    expect((await findUserById(winner))?.role).toBe("admin");
-    const loser = firstAdmin ? second.id : first.id;
-    expect((await findUserById(loser))?.role).toBe("member");
-  });
-
-  it("removes admin@dash.dev when the published password still matches", async () => {
-    const admin = await createUser({
-      email: "admin@dash.dev",
-      name: "Dash Admin",
-      password: "dashadmin",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(admin.id)).toBe(true);
-    const workspaceId = await ensurePersonalWorkspace(admin.id);
-    const session = await createSession(admin.id);
-    await issueApiToken({ userId: admin.id, workspaceId, name: "ci", scopes: ["read"], expiresAt: null });
-    await createApiUser({ ownerId: admin.id, workspaceId, name: "sync", scopes: ["read"] });
-
-    resetSeedForTests();
-    await ensureSeeded();
-    expect(await findUserById(admin.id)).toBeUndefined();
-    expect(await authenticatePassword("admin@dash.dev", "dashadmin")).toBeUndefined();
-    expect(await (await sessions()).countDocuments({ userId: admin.id })).toBe(0);
-    expect(await (await apiTokens()).countDocuments({ userId: admin.id, revokedAt: null })).toBe(0);
-    expect(await (await apiUsers()).countDocuments({ ownerId: admin.id, deletedAt: null })).toBe(0);
-    expect(await (await users()).countDocuments({ email: "admin@dash.dev" })).toBe(0);
-
-    const next = await createUser({
-      email: "ada@example.com",
-      name: "Ada",
-      password: "password123",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(next.id)).toBe(true);
-    expect((await findUserById(next.id))?.role).toBe("admin");
-    expect(session).toEqual(expect.any(String));
-  });
-
-  it("lets the next account become admin when cleanup stopped after the user delete", async () => {
-    const admin = await createUser({
-      email: "admin@dash.dev",
-      name: "Dash Admin",
-      password: "dashadmin",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(admin.id)).toBe(true);
-    await (await users()).deleteOne({ _id: admin.id });
-
-    resetSeedForTests();
-    await ensureSeeded();
-    const next = await createUser({
-      email: "ada@example.com",
-      name: "Ada",
-      password: "password123",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(next.id)).toBe(true);
-    expect((await findUserById(next.id))?.role).toBe("admin");
-  });
-
-  it("keeps the first-admin record when the published account is absent", async () => {
-    const owner = await createUser({
-      email: "owner@example.com",
-      name: "Owner",
-      password: "password123",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(owner.id)).toBe(true);
-
-    resetSeedForTests();
-    await ensureSeeded();
-    const next = await createUser({
-      email: "ada@example.com",
-      name: "Ada",
-      password: "password123",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(next.id)).toBe(false);
-    expect((await findUserById(owner.id))?.role).toBe("admin");
-    expect((await findUserById(next.id))?.role).toBe("member");
-  });
-
-  it("gives the admin role to another member before it removes admin@dash.dev", async () => {
-    const admin = await createUser({
-      email: "admin@dash.dev",
-      name: "Dash Admin",
-      password: "dashadmin",
-      role: "member",
-    });
-    expect(await grantInitialAdmin(admin.id)).toBe(true);
-    const pending = await createUser({
-      email: "pending@example.com",
-      name: "Pending",
-      password: "password123",
-      role: "member",
-      accountState: "pending",
-    });
-    const member = await createUser({
-      email: "ada@example.com",
-      name: "Ada",
-      password: "password123",
-      role: "member",
-    });
-
-    resetSeedForTests();
-    await ensureSeeded();
-    expect(await findUserById(admin.id)).toBeUndefined();
-    expect((await findUserById(pending.id))?.role).toBe("member");
-    expect((await findUserById(pending.id))?.accountState).toBe("pending");
-    expect((await findUserById(member.id))?.role).toBe("admin");
-  });
-
-  it("keeps admin@dash.dev when the password is no longer the published one", async () => {
-    const admin = await createUser({
-      email: "admin@dash.dev",
-      name: "Dash Admin",
-      password: "a-private-password",
-      role: "admin",
-    });
-    const session = await createSession(admin.id);
-
-    resetSeedForTests();
-    await ensureSeeded();
-    expect((await findUserById(admin.id))?.email).toBe("admin@dash.dev");
-    expect(await authenticatePassword("admin@dash.dev", "a-private-password")).toMatchObject({ id: admin.id });
-    expect(await authenticatePassword("admin@dash.dev", "dashadmin")).toBeUndefined();
-    expect(await (await sessions()).countDocuments({ userId: admin.id })).toBe(1);
-    expect(session).toEqual(expect.any(String));
-  });
-
-  it("retires built-in sample warehouse sources and the widgets that read them", async () => {
-    const owner = await createUser({ email: "owner@example.com", name: "Owner", password: "password123", role: "admin" });
-    const workspaceId = await ensurePersonalWorkspace(owner.id);
-    await (await dataSources()).insertOne({
-      _id: "old-demo",
-      name: "Sample warehouse",
-      kind: "demo" as never,
-      description: "",
-      configEncrypted: "v1.legacy",
-      createdBy: owner.id,
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
-    });
-    const widget = (id: string, dataSourceId: string) => ({
-      id,
-      type: "table" as const,
-      title: id,
-      layout: { x: 0, y: 0, w: 6, h: 4 },
-      dataSourceId,
-      query: { resource: "monthly_revenue" },
-    });
-    const mixed = await createDashboard({ workspaceId, name: "Mixed", description: "", widgets: [widget("old", "old-demo"), widget("kept", "warehouse")], createdBy: owner.id });
-    await createDashboard({ workspaceId, name: "Growth overview", description: "", widgets: [widget("a", "old-demo"), widget("b", "old-demo")], createdBy: owner.id });
-    const untouched = await createDashboard({ workspaceId, name: "Other", description: "", widgets: [widget("c", "warehouse")], createdBy: owner.id });
-
-    for (let run = 0; run < 2; run += 1) {
-      resetSeedForTests();
-      await ensureSeeded();
-      expect(await (await dataSources()).countDocuments({ _id: "old-demo" })).toBe(0);
-      const pages = await listDashboards(workspaceId);
-      expect(pages.map((page) => page.id).sort()).toEqual([mixed.id, untouched.id].sort());
-      expect(pages.find((page) => page.id === mixed.id)?.widgets.map((item) => item.id)).toEqual(["kept"]);
-      expect(pages.find((page) => page.id === untouched.id)?.widgets.map((item) => item.id)).toEqual(["c"]);
-    }
   });
 });

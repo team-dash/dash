@@ -1,6 +1,4 @@
-import { multiTenancyEnabled } from "../env.ts";
-import { tenancyReady } from "./adoption.ts";
-import { currentOrganization, runInOrganization } from "./context.ts";
+import { requireOrganization, runInOrganization } from "./context.ts";
 import { findActiveOrganization, listActiveOrganizations } from "./registry.ts";
 
 /** The organizations that one job works on at the same time in one process. */
@@ -10,8 +8,7 @@ const PARALLEL_ORGANIZATIONS = 4;
 type OrganizationWork = () => Promise<boolean>;
 
 /**
- * Build the timer function of a background job. With one organization, it does
- * the work once. In multi-tenant mode it goes through the active organizations.
+ * Build the timer function of a background job. It goes through the active organizations.
  * An organization with more work goes to the end of the line, and it is never
  * in the line twice.
  */
@@ -43,11 +40,6 @@ export function organizationJob(name: string, work: OrganizationWork, parallel =
   }
 
   return async function tick(): Promise<void> {
-    if (!multiTenancyEnabled()) {
-      await work();
-      return;
-    }
-    await tenancyReady();
     for (const { id } of await listActiveOrganizations()) {
       if (known.has(id)) continue;
       known.add(id);
@@ -59,6 +51,5 @@ export function organizationJob(name: string, work: OrganizationWork, parallel =
 
 /** False when the organization of this work is no longer active. A job checks this before it writes a result. */
 export async function organizationStillActive(): Promise<boolean> {
-  const organization = currentOrganization();
-  return !organization || (await findActiveOrganization(organization.id)) !== undefined;
+  return (await findActiveOrganization(requireOrganization().id)) !== undefined;
 }

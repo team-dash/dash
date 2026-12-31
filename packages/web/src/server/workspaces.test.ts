@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PublicUser } from "@dash/core";
-import { createSession, createUser, issueApiToken } from "./auth.ts";
+import { createSession, issueApiToken } from "./auth.ts";
 import { workspaces } from "./db.ts";
-import { destroyAppDatabase, uniqueAppMongoUri, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase, uniqueAppMongoUri } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { ensurePersonalWorkspace, listWorkspaces } from "./services/workspaces.ts";
 import { Route as WorkspaceIndex } from "../routes/api/workspaces.index.ts";
 import { Route as WorkspaceItem } from "../routes/api/workspaces.$id.ts";
@@ -11,6 +12,8 @@ import { Route as DashboardIndex } from "../routes/api/dashboards.index.ts";
 import { Route as DashboardItem } from "../routes/api/dashboards.$id.ts";
 import { Route as DataSources } from "../routes/api/data-sources.index.ts";
 import { Route as Tokens } from "../routes/api/tokens.index.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: { id: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -45,7 +48,7 @@ describe("organization workspaces", () => {
   let adminSession: string;
   let memberSession: string;
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     admin = await createUser({
       email: "admin@example.com",
       name: "Admin",

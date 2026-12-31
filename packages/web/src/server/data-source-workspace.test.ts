@@ -11,15 +11,18 @@ import { Route as DataSources } from "../routes/api/data-sources.index.ts";
 import { Route as WorkspaceMembers } from "../routes/api/workspaces.$id.members.ts";
 import { Route as WorkspaceIndex } from "../routes/api/workspaces.index.ts";
 import { closeAdapters } from "./adapters/registry.ts";
-import { createSession, createUser, issueApiToken } from "./auth.ts";
-import { dataSources, getDb } from "./db.ts";
+import { createSession, issueApiToken } from "./auth.ts";
+import { dataSources, organizationCollection } from "./db.ts";
 import { mcpHandler } from "./mcp.ts";
 import { createDataSource, sourceReadable } from "./services/data-sources.ts";
 import { createDashboard } from "./services/dashboards.ts";
 import { resolveDashboardView } from "./services/dashboard-view.ts";
 import { importMergedDataset } from "./services/datasets.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -137,7 +140,7 @@ describe("workspace data source access", () => {
   let client: MongoClient;
 
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     database = `wscope${randomBytes(4).toString("hex")}`;
     client = new MongoClient(mongoUri("admin"));
     await client.connect();
@@ -325,7 +328,7 @@ describe("workspace data source access", () => {
   });
 
   it("lets the sample workspace read a source that the sample record names", async () => {
-    await (await getDb()).collection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings").updateOne(
+    await (await organizationCollection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")).updateOne(
       { _id: "dev-seed" },
       { $set: { workspaceId: workspaceB, owned: [{ sourceId: sourceA }] } },
       { upsert: true },

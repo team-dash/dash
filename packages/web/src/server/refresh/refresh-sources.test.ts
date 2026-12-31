@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MongoClient } from "mongodb";
 import pg from "pg";
-import { createUser, issueApiToken } from "../auth.ts";
+import { issueApiToken } from "../auth.ts";
 import { closeAdapters } from "../adapters/registry.ts";
-import { dataSources, datasets, getDb, refreshExecutionControl, refreshHistory, refreshJobsV2, users } from "../db.ts";
+import { dataSources, datasets, organizationCollection, refreshExecutionControl, refreshHistory, refreshJobsV2, users } from "../db.ts";
 import { createDataSource, dataSourceAccess, dataSourceAccessForDataset, getDataSourceConfig, listDataSources } from "../services/data-sources.ts";
 import { saveBuiltDataset } from "../services/dataset-build.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { claimNextRefreshJob, enqueueRefreshJobInsert } from "./queue.ts";
 import { runClaimedRefreshJob } from "./runner.ts";
+
+inTestOrganization();
 
 function mongoEndpoint() {
   return {
@@ -149,7 +152,7 @@ const joinSpec = (leftId: string, rightId: string) => ({
 
 describe("refresh source access", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {
@@ -412,9 +415,7 @@ describe("refresh source access", () => {
       createdBy: seedUser.id,
       workspaceId: seedPersonal,
     });
-    await (await getDb())
-      .collection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")
-      .updateOne(
+    await (await organizationCollection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")).updateOne(
         { _id: "dev-seed" },
         { $set: { workspaceId: fernway, owned: [{ sourceId: left.id }, { sourceId: right.id }] } },
         { upsert: true },
@@ -506,9 +507,7 @@ describe("refresh source access", () => {
       createdBy: seedUser.id,
       workspaceId: seedPersonal,
     });
-    await (await getDb())
-      .collection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")
-      .updateOne(
+    await (await organizationCollection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")).updateOne(
         { _id: "dev-seed" },
         { $set: { workspaceId: fernway, owned: [{ sourceId: left.id }, { sourceId: right.id }] } },
         { upsert: true },
@@ -783,9 +782,7 @@ describe("refresh source access", () => {
       createdBy: admin.id,
       workspaceId: personal,
     });
-    await (await getDb())
-      .collection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")
-      .updateOne(
+    await (await organizationCollection<{ _id: string; workspaceId: string; owned: Array<{ sourceId: string }> }>("settings")).updateOne(
         { _id: "dev-seed" },
         { $set: { workspaceId: fernway, owned: [{ sourceId: left.id }, { sourceId: right.id }] } },
         { upsert: true },
@@ -1037,7 +1034,7 @@ describe("refresh source access", () => {
     expectSourceLookupMiss(ran.job?.errorDetail, left.id);
   });
 
-  it("does not refresh when the dataset owner is pending", { timeout: 20_000 }, async () => {
+  it("does not refresh while an admin removes the dataset owner", { timeout: 20_000 }, async () => {
     const member = await createUser({
       email: "pending-owner@example.com",
       name: "Member",
@@ -1065,11 +1062,11 @@ describe("refresh source access", () => {
       createdBy: member.id,
       origin: "https://dash.example.com",
       access,
-      payload: storedJoinPayload("Pending owner", left.id, right.id),
+      payload: storedJoinPayload("Removed owner", left.id, right.id),
     });
-    await (await users()).updateOne({ _id: member.id }, { $set: { accountState: "pending" } });
+    await (await users()).updateOne({ _id: member.id }, { $set: { removing: "started" } });
     expect(await dataSourceAccessForDataset({ workspaceId, createdBy: member.id })).toBeUndefined();
-    const ran = await runQueuedRefresh(workspaceId, built.id, "pending-owner-1");
+    const ran = await runQueuedRefresh(workspaceId, built.id, "removed-owner-1");
     expect(ran.result).toMatchObject({ ok: false, code: "not_found" });
     expect(ran.job?.errorDetail).toBe("schema: The dataset owner cannot use this workspace.");
   });

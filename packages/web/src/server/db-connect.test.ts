@@ -1,8 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { MongoClient } from "mongodb";
-import { closeDb, getDb } from "./db.ts";
-import { resetSeedForTests } from "./seed.ts";
+import { closeDb, platformCollection } from "./db.ts";
 
 function endpoint() {
   return {
@@ -25,7 +24,6 @@ describe("Atlas SCRAM connection", () => {
 
   afterEach(async () => {
     await closeDb();
-    resetSeedForTests();
     if (admin) {
       for (const entry of created.splice(0)) {
         await admin.db(entry.database).dropDatabase().catch(() => undefined);
@@ -56,7 +54,6 @@ describe("Atlas SCRAM connection", () => {
     delete process.env.DEMO_ENVIRONMENT;
     delete process.env.NODE_ENV;
     await closeDb();
-    resetSeedForTests();
     return { user, database, uri };
   }
 
@@ -64,7 +61,7 @@ describe("Atlas SCRAM connection", () => {
     const { database, uri } = await asRole("dbAdmin");
     expect(uri).not.toContain("authSource");
 
-    await expect(getDb()).rejects.toThrow(/readWrite role/);
+    await expect(platformCollection("accounts")).rejects.toThrow(/readWrite role/);
 
     const names = (await admin!.db().admin().listDatabases()).databases.map((entry) => entry.name);
     expect(names).toContain(database);
@@ -73,12 +70,9 @@ describe("Atlas SCRAM connection", () => {
   it("connects a readWrite user when the URI omits authSource", async () => {
     const { database } = await asRole("readWrite");
 
-    const db = await getDb();
-    expect(db.databaseName).toBe(database);
-    const settings = db.collection<{ _id: string; name: string; allowRegistration: boolean }>(
-      "settings",
-    );
-    await settings.insertOne({ _id: "organization", name: "Dash", allowRegistration: true });
-    expect(await settings.countDocuments({ _id: "organization" })).toBe(1);
+    const accounts = await platformCollection<{ _id: string }>("accounts");
+    expect(accounts.dbName).toBe(database);
+    await accounts.insertOne({ _id: "ada" });
+    expect(await accounts.countDocuments()).toBe(1);
   });
 });

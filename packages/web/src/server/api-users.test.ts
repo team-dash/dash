@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PublicApiToken, PublicApiUser, PublicUser } from "@dash/core";
-import { authenticatePassword, createSession, createUser, issueApiToken } from "./auth.ts";
+import { authenticatePassword, createSession, issueApiToken } from "./auth.ts";
 import { generateApiToken, hashSecret } from "./crypto.ts";
 import { apiTokens, apiUsers, nowIso } from "./db.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
 import { Route as ApiUserIndex } from "../routes/api/api-users.index.ts";
 import { Route as ApiUserItem } from "../routes/api/api-users.$id.ts";
@@ -15,6 +16,8 @@ import { Route as Settings } from "../routes/api/settings.ts";
 import { Route as DashboardIndex } from "../routes/api/dashboards.index.ts";
 import { Route as WorkspaceIndex } from "../routes/api/workspaces.index.ts";
 import { Route as WorkspaceMembers } from "../routes/api/workspaces.$id.members.ts";
+
+inTestOrganization();
 
 type Params = { id?: string; tokenId?: string };
 type Auth = { session?: string; token?: string };
@@ -48,7 +51,7 @@ describe("API users", () => {
   let session: string;
 
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     ada = await createUser({ email: "ada@example.com", name: "Ada", password: "password123", role: "admin" });
     session = await createSession(ada.id);
   });
@@ -264,9 +267,9 @@ describe("API users", () => {
     const profile = await call(Profile, "PATCH", { token }, { body: { password: "taken-over-1" } });
     expect(profile.status).toBe(403);
     expect(await authenticatePassword("ada@example.com", "password123")).toBeDefined();
-    const settings = await call(Settings, "PATCH", { token }, { body: { allowRegistration: false } });
+    const settings = await call(Settings, "PATCH", { token }, { body: { allowedEmailDomains: [] } });
     expect(settings.status).toBe(403);
     expect((await call(Profile, "PATCH", { session }, { body: { name: "Ada L." } })).status).toBe(200);
-    expect((await call(Settings, "PATCH", { session }, { body: { allowRegistration: false } })).status).toBe(200);
+    expect((await call(Settings, "PATCH", { session }, { body: { allowedEmailDomains: [] } })).status).toBe(200);
   });
 });

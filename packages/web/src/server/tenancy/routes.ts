@@ -1,5 +1,5 @@
 /**
- * The class of a server route in multi-tenant mode.
+ * The class of a server route.
  *
  * - `organization`: the request must name an organization. The handler gets its context.
  * - `account`: the handler works for a person, a client, or a scheduler, with no organization.
@@ -34,7 +34,6 @@ const RULES: readonly RouteRule[] = [
   { path: "/api/auth/owner-invite", class: "account" },
   { path: "/api/auth/password-reset", class: "account" },
   { path: "/api/auth/password-reset/request", class: "account" },
-  { path: "/api/auth/register", class: "account" },
   { path: "/api/auth/verify-email", class: "account" },
   { path: "/api/auth/me", class: "organization" },
   // The person sees the client before the choice of an organization.

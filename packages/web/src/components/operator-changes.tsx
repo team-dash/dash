@@ -176,23 +176,21 @@ export function changesFor(organization: OperatorOrganization): OperatorChange[]
       patch({ action: "resume", title: `Resume ${name}`, confirm: "Resume", done: () => `${name} is active.` }),
     );
   }
-  if (!organization.main) {
-    list.push(
-      patch({
-        action: "delete",
-        title: `Delete ${name}`,
-        note: "The organization stops now. After 30 days, Dash removes its data. You can stop the deletion before that time.",
-        confirm: "Delete",
-        destructive: true,
-        fields: (
-          <Field label={`Type ${name} to continue`}>
-            <TextInput name="name" autoComplete="off" required />
-          </Field>
-        ),
-        body: (form) => ({ name: text(form, "name") }),
-        done: () => `Dash deletes ${name} after 30 days.`,
-      }),
-    );
-  }
+  list.push(
+    patch({
+      action: "delete",
+      title: `Delete ${name}`,
+      note: "The organization stops now. After 30 days, Dash removes its data. You can stop the deletion before that time.",
+      confirm: "Delete",
+      destructive: true,
+      fields: (
+        <Field label={`Type ${name} to continue`}>
+          <TextInput name="name" autoComplete="off" required />
+        </Field>
+      ),
+      body: (form) => ({ name: text(form, "name") }),
+      done: () => `Dash deletes ${name} after 30 days.`,
+    }),
+  );
   return list;
 }

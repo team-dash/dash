@@ -243,7 +243,7 @@ export function AuthCard({
 }: {
   title: string;
   subtitle: string;
-  children: ReactNode;
+  children?: ReactNode;
   onSubmit?: (event: FormEvent) => void;
   footer?: ReactNode;
 }) {

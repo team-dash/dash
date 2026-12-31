@@ -6,7 +6,6 @@ import { isResponse, requireAdminSession } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
 import { EmailDomainNotAllowedError } from "~/server/services/account-policy";
 import { EmailNotSentError } from "~/server/email";
-import { emailVerificationEnabled } from "~/server/env";
 import { TooManyInvitationsError, invitePerson, listInvitations } from "~/server/services/members";
 
 const createSchema = z.object({
@@ -22,7 +21,7 @@ export const Route = createFileRoute("/api/invitations/")({
         if (isResponse(auth)) {
           return auth;
         }
-        return json({ invitations: await listInvitations(), byEmail: emailVerificationEnabled() });
+        return json({ invitations: await listInvitations() });
       },
       POST: async ({ request }) => {
         const auth = await requireAdminSession(request);
@@ -34,12 +33,12 @@ export const Route = createFileRoute("/api/invitations/")({
           return error(400, "Invalid invitation payload", "invalid_body");
         }
         try {
-          const issued = await invitePerson({
+          const invitation = await invitePerson({
             email: parsed.data.email,
             role: parsed.data.role,
             invitedBy: auth.user.id,
           });
-          return json(issued, { status: 201 });
+          return json({ invitation }, { status: 201 });
         } catch (cause) {
           if (cause instanceof EmailTakenError) {
             return error(409, "That email already belongs to a member", "email_taken");

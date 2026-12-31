@@ -86,6 +86,8 @@ async function owner(email = ada.email, organization = ada.organization) {
   return { account, cookie: `${SESSION_COOKIE}=${session.token}` };
 }
 
+const INSTANCE_ORGANIZATION = "0123456789abcdef";
+
 async function seedWorkspace(
   databaseName: string,
   email: string,
@@ -97,41 +99,24 @@ async function seedWorkspace(
   const client = new MongoClient(uri);
   try {
     await client.connect();
-    const userId = `user_${workspaceId}`;
-    await client
-      .db(databaseName)
-      .collection<{
-        _id: string;
-        email: string;
-        name: string;
-        role: string;
-        accountState: string;
-      }>("users")
-      .insertOne({
-        _id: userId,
-        email,
-        name: "Owner",
-        role: "admin",
-        accountState: "active",
-      });
-    await client
-      .db(databaseName)
-      .collection<{
-        _id: string;
-        name: string;
-        kind: string;
-        ownerId: string;
-        members: [];
-        createdAt: string;
-      }>("workspaces")
-      .insertOne({
-        _id: workspaceId,
+    // Dash stores these documents. The prefix of each id is the organization.
+    const accountId = `user_${workspaceId}`;
+    const database = client.db(databaseName);
+    await database.collection<{ _id: string }>("users").insertOne({
+      _id: `${INSTANCE_ORGANIZATION}:${accountId}`,
+      ...{ organizationId: INSTANCE_ORGANIZATION, accountId, email, name: "Owner", role: "admin" },
+    });
+    await database.collection<{ _id: string }>("workspaces").insertOne({
+      _id: `${INSTANCE_ORGANIZATION}:${workspaceId}`,
+      ...{
+        organizationId: INSTANCE_ORGANIZATION,
         name,
         kind: "personal",
-        ownerId: userId,
+        ownerId: accountId,
         members: [],
         createdAt: "2026-12-28T00:00:00.000Z",
-      });
+      },
+    });
   } finally {
     await client.close();
   }

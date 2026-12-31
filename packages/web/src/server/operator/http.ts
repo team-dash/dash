@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { EmailNotSentError } from "../email.ts";
-import { multiTenancyEnabled } from "../env.ts";
 import { error } from "../http.ts";
 import { TooManyInvitationsError } from "../services/members.ts";
 import { EmailDomainNotAllowedError } from "../services/account-policy.ts";
@@ -22,12 +21,9 @@ function errorResponse(cause: unknown): Response {
   throw cause;
 }
 
-/** A route of the operator area. An install with one organization does not have this area. */
+/** A route of the operator area. */
 export function operatorArea(handler: Handler): Handler {
-  return async (context) => {
-    if (!multiTenancyEnabled()) return error(404, "This server has no operator area", "not_found");
-    return handler(context).catch(errorResponse);
-  };
+  return (context) => handler(context).catch(errorResponse);
 }
 
 /** A route that reads. It needs an operator session. */

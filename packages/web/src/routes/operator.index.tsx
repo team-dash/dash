@@ -251,18 +251,12 @@ function OrganizationRow({
     <tr>
       <td className="font-medium">
         {organization.name}
-        {organization.main ? <span className="ml-2 text-xs text-muted-foreground">(first)</span> : null}
       </td>
       <td className="whitespace-nowrap">
         <Badge tone={tone}>{label}</Badge>
         {organization.needsAdmin ? (
           <Badge tone="warning" className="ml-2">
             No admin
-          </Badge>
-        ) : null}
-        {organization.unavailable ? (
-          <Badge tone="negative" className="ml-2">
-            Database error
           </Badge>
         ) : null}
         {organization.deleteAfter ? (

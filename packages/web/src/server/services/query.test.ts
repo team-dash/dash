@@ -1,11 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { inTestOrganization } from "../test-organization.ts";
 import { testConnectionConfig } from "./query.ts";
+
+inTestOrganization();
+
+beforeAll(() => void vi.stubEnv("DASH_SECRET", "unit-test-secret").stubEnv("MONGODB_URI", "mongodb://127.0.0.1:1/dash"));
+afterAll(() => void vi.unstubAllEnvs());
 
 describe("testConnectionConfig", () => {
   it("reports an invalid BigQuery project as a failed connection test", async () => {
     const result = await testConnectionConfig({
       kind: "bigquery",
       projectId: "not a project",
+      credentials: { client_email: "reader@example.com", private_key: "key" },
     });
     expect(result.ok).toBe(false);
     expect(result.latencyMs).toBe(0);
@@ -72,35 +79,6 @@ describe("testConnectionConfig", () => {
     expect(result.message).not.toContain("super-secret");
   });
 
-  it("reports an invalid Db2 host without echoing the password", async () => {
-    const result = await testConnectionConfig({
-      kind: "db2",
-      host: "not a host",
-      database: "DASH",
-      user: "db2inst1",
-      password: "super-secret",
-    });
-    expect(result.ok).toBe(false);
-    expect(result.latencyMs).toBe(0);
-    expect(result.message).toMatch(/host/i);
-    expect(result.message).not.toContain("not a host");
-    expect(result.message).not.toContain("super-secret");
-  });
-
-  it("reports an invalid SAP HANA host without echoing the password", async () => {
-    const result = await testConnectionConfig({
-      kind: "hana",
-      host: "not a host",
-      user: "dash",
-      password: "super-secret",
-    });
-    expect(result.ok).toBe(false);
-    expect(result.latencyMs).toBe(0);
-    expect(result.message).toMatch(/host/i);
-    expect(result.message).not.toContain("not a host");
-    expect(result.message).not.toContain("super-secret");
-  });
-
   it("reports an invalid MariaDB connection URI as a failed connection test", async () => {
     const result = await testConnectionConfig({
       kind: "mariadb",
@@ -109,18 +87,6 @@ describe("testConnectionConfig", () => {
     expect(result.ok).toBe(false);
     expect(result.latencyMs).toBe(0);
     expect(result.message).toMatch(/mariadb:\/\//);
-  });
-
-  it("rejects a SAP HANA URI that tries to set a driver option", async () => {
-    const result = await testConnectionConfig({
-      kind: "hana",
-      connectionString: "hana://dash:super-secret@hana.internal/HXE?traceFile=/tmp/hana.log",
-    });
-    expect(result.ok).toBe(false);
-    expect(result.latencyMs).toBe(0);
-    expect(result.message).toMatch(/unsupported sap hana connection parameter/i);
-    expect(result.message).not.toContain("super-secret");
-    expect(result.message).not.toContain("traceFile");
   });
 
   it("reports an invalid MySQL connection URI as a failed connection test", async () => {
@@ -224,33 +190,6 @@ describe("testConnectionConfig", () => {
     expect(result.message).toMatch(/host/i);
     expect(result.message).not.toContain("not a host");
     expect(result.message).not.toContain("super-secret");
-  });
-
-  it("reports an invalid Couchbase host without echoing the password", async () => {
-    const result = await testConnectionConfig({
-      kind: "couchbase",
-      host: "not a host",
-      bucket: "dash",
-      user: "dash",
-      password: "super-secret",
-    });
-    expect(result.ok).toBe(false);
-    expect(result.latencyMs).toBe(0);
-    expect(result.message).toMatch(/host/i);
-    expect(result.message).not.toContain("not a host");
-    expect(result.message).not.toContain("super-secret");
-  });
-
-  it("rejects a Couchbase URI that sets a driver option", async () => {
-    const result = await testConnectionConfig({
-      kind: "couchbase",
-      connectionString: "couchbase://dash:super-secret@127.0.0.1:11210/dash?tls_verify=none",
-    });
-    expect(result.ok).toBe(false);
-    expect(result.latencyMs).toBe(0);
-    expect(result.message).toMatch(/unsupported couchbase connection parameter/i);
-    expect(result.message).not.toContain("super-secret");
-    expect(result.message).not.toMatch(/tls_verify/i);
   });
 
   it("rejects a Stripe URI that names another host without echoing the key", async () => {

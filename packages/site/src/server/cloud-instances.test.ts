@@ -84,8 +84,8 @@ describe("cloud instance registry", () => {
       await client.connect();
       const invite = await client
         .db(created.instance.databaseName)
-        .collection<{ _id: string; tokenHash?: string }>("owner_invites")
-        .findOne({ _id: "current" });
+        .collection<{ _id: string; tokenHash?: string }>("cloud_instance")
+        .findOne({ _id: "owner_invite" });
       expect(invite?.tokenHash).toBe(created.instance.ownerInviteHash);
       expect(JSON.stringify(invite)).not.toContain(created.ownerInviteToken);
     } finally {

@@ -31,34 +31,10 @@ function LoginPage() {
       </FullPageMessage>
     );
   }
-  if (bootstrap.data.needsSetup) {
-    return <SetupPrompt />;
-  }
   if (bootstrap.data.organizationNeeded) {
     return <OrganizationNeeded />;
   }
-  return (
-    <LoginForm
-      allowRegistration={bootstrap.data.allowRegistration}
-      passwordReset={bootstrap.data.emailVerification === true}
-    />
-  );
-}
-
-function SetupPrompt() {
-  return (
-    <AuthCard
-      title="Create the first account"
-      subtitle="This organization has no users yet. The first account is the administrator. Additional people register after that, until an admin turns registration off in Settings."
-    >
-      <Link
-        to="/register"
-        className={cn(buttonClass("primary"), "w-full")}
-      >
-        Create administrator
-      </Link>
-    </AuthCard>
-  );
+  return <LoginForm ownerInvite={bootstrap.data.ownerInviteRequired} />;
 }
 
 function OrganizationNeeded() {
@@ -75,7 +51,7 @@ function OrganizationNeeded() {
   );
 }
 
-function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: boolean; passwordReset: boolean }) {
+function LoginForm({ ownerInvite }: { ownerInvite: boolean }) {
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
   const queryClient = useQueryClient();
@@ -117,11 +93,11 @@ function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: bo
       }
       onSubmit={(event) => void onSubmit(event)}
       footer={
-        allowRegistration ? (
+        ownerInvite ? (
           <>
             New here?{" "}
             <Link to="/register" className="link">
-              Create an account
+              Use your owner invite
             </Link>
           </>
         ) : (
@@ -151,13 +127,11 @@ function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: bo
       <Button variant="primary" type="submit" disabled={pending} className="w-full">
         {pending ? "Signing in…" : "Log in"}
       </Button>
-      {passwordReset ? (
-        <p>
-          <Link to="/reset-password" className="link">
-            Forgot your password?
-          </Link>
-        </p>
-      ) : null}
+      <p>
+        <Link to="/reset-password" className="link">
+          Forgot your password?
+        </Link>
+      </p>
     </AuthCard>
   );
 }

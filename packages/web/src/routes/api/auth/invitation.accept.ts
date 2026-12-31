@@ -1,9 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { EmailTakenError, sessionAccount } from "~/server/auth";
-import { multiTenancyEnabled } from "~/server/env";
 import { error, json, readJson } from "~/server/http";
-import { ensureSeeded } from "~/server/seed";
 import { EmailDomainNotAllowedError } from "~/server/services/account-policy";
 import { AccountSignInRequiredError, acceptInvitation } from "~/server/services/members";
 import { signInResponse } from "~/server/sign-in";
@@ -11,24 +9,22 @@ import { withInvitationOrganization } from "~/server/tenancy/invitations";
 
 const token = z.string().min(1).max(200);
 
-/** `join` uses the signed-in account. Only a server with more than one organization accepts it. */
+/** `join` uses the signed-in account. */
 const bodySchema = z.union([
   z.object({ token, join: z.literal(true) }),
   z.object({ token, name: z.string().trim().min(1).max(80), password: z.string().min(8) }),
 ]);
 
-/** Accepting an invitation works even while open registration is turned off. */
 export const Route = createFileRoute("/api/auth/invitation/accept")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        await ensureSeeded();
         const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) {
           return error(400, "Invalid invitation payload", "invalid_body");
         }
         const body = parsed.data;
-        const account = "join" in body && multiTenancyEnabled() ? await sessionAccount(request) : undefined;
+        const account = "join" in body ? await sessionAccount(request) : undefined;
         if ("join" in body && !account) {
           return error(401, "Authentication required", "unauthenticated");
         }

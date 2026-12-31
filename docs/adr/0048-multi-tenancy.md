@@ -2,9 +2,8 @@
 
 ## Status
 
-Accepted. The work has three pull requests. This ADR covers all of them.
-The first pull request does not change a deployed environment.
-The second pull request turns the mode on for `demo.dash.io`.
+Accepted. [ADR 0049](0049-one-database.md) replaces these parts: the option, the databases, `main`, the move of an existing install, and the switch.
+The parts about accounts, operators, outbound connections, limits, the scheduler, and encryption stay correct.
 
 ## Context
 

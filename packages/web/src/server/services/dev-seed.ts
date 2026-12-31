@@ -1,15 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { ConnectionConfig, MongoConnectionConfig, PublicUser } from "@dash/core";
-import { resolveMongoTarget } from "@dash/adapter-mongodb";
-import { ConnectionString } from "mongodb-connection-string-url";
+import type { ConnectionConfig, PublicUser } from "@dash/core";
 import type { PlanSource, SeedDomainKey, SeedPlan, SeedSize } from "@dash/seed";
-import { dashboards, settingsCollection, workspaces } from "../db.ts";
+import { dashboards, organizationCollection, workspaces } from "../db.ts";
 import { getEnv } from "../env.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 import { createDashboard, deleteDashboard } from "./dashboards.ts";
 import { ConnectionNotAllowedError } from "../tenancy/connections.ts";
 import { organizationKey } from "../tenancy/context.ts";
-import { isDashDatabaseName } from "../tenancy/names.ts";
 import { getDataSourceConfig, listDataSources, type DataSourceAccess } from "./data-sources.ts";
 import { createWorkspace } from "./workspaces.ts";
 
@@ -152,7 +149,7 @@ export function devSeedEnabled(): boolean {
 }
 
 function stateCollection() {
-  return settingsCollection<DevSeedDoc>("settings");
+  return organizationCollection<DevSeedDoc>("settings");
 }
 
 function emptyDoc(): DevSeedDoc {
@@ -207,35 +204,6 @@ export async function getDevSeedState(): Promise<DevSeedState> {
   };
 }
 
-function normalizeHost(host: string): string {
-  // `localhost.` and `db.internal.` name the same hosts without the final dot.
-  const lower = host.toLowerCase().replace(/\.(?=:\d+$|$)/, "");
-  const withPort = /:\d+$/.test(lower) ? lower : `${lower}:27017`;
-  return withPort.replace(/^(localhost|\[::1\]):/, "127.0.0.1:");
-}
-
-function hostsOf(uri: string): string[] {
-  try {
-    return new ConnectionString(uri).hosts.map(normalizeHost);
-  } catch {
-    return [];
-  }
-}
-
-/** True when a MongoDB data source points at the Dash app database. */
-export function isAppDatabase(config: MongoConnectionConfig): boolean {
-  const env = getEnv();
-  let target: ReturnType<typeof resolveMongoTarget>;
-  try {
-    target = resolveMongoTarget(config);
-  } catch {
-    return false;
-  }
-  if (!isDashDatabaseName(target.database)) return false;
-  const app = new Set([env.mongoUri, env.dataDatabase?.uri].flatMap((uri) => (uri ? hostsOf(uri) : [])));
-  return hostsOf(target.uri).some((host) => app.has(host));
-}
-
 async function planSources(access: DataSourceAccess): Promise<{ sources: PlanSource[]; configs: Map<string, ConnectionConfig> }> {
   const records = await listDataSources(access);
   const configs = new Map<string, ConnectionConfig>();
@@ -259,9 +227,6 @@ async function planSources(access: DataSourceAccess): Promise<{ sources: PlanSou
       kind: record.kind,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
-      ...(config.kind === "mongodb" && isAppDatabase(config)
-        ? { refusal: "This source is the Dash app database. Point it at a different database." }
-        : {}),
     });
   }
   return { sources, configs };

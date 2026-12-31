@@ -58,13 +58,12 @@ type ReadPreference =
   | "secondaryPreferred"
   | "nearest";
 
+/** Db2, SAP HANA, and Couchbase are not in this list. The server refuses their native drivers. */
 const KIND_OPTIONS: SelectOption<SourceKind>[] = [
   { value: "postgres", label: "PostgreSQL" },
   { value: "cockroachdb", label: "CockroachDB" },
   { value: "mysql", label: "MySQL" },
   { value: "mariadb", label: "MariaDB" },
-  { value: "db2", label: "IBM Db2" },
-  { value: "hana", label: "SAP HANA" },
   { value: "oracle", label: "Oracle Database" },
   { value: "redshift", label: "Amazon Redshift" },
   { value: "clickhouse", label: "ClickHouse" },
@@ -75,7 +74,6 @@ const KIND_OPTIONS: SelectOption<SourceKind>[] = [
   { value: "databricks", label: "Databricks SQL" },
   { value: "stripe", label: "Stripe" },
   { value: "opensearch", label: "Amazon OpenSearch" },
-  { value: "couchbase", label: "Couchbase" },
   { value: "neo4j", label: "Neo4j" },
   { value: "cassandra", label: "Apache Cassandra" },
   { value: "dynamodb", label: "Amazon DynamoDB" },

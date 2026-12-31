@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, createUser, issueApiToken } from "../auth.ts";
+import { createSession, issueApiToken } from "../auth.ts";
 import { issueAgentCredential, revokeAgentCredential } from "../agent-credentials.ts";
 import { datasets, refreshAudit, refreshExecutionControl, refreshJobsV2, schemaSnapshots } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { setRefreshSchedule, triggerDatasetRefresh } from "./actions.ts";
 import { getRefreshPage } from "./page.ts";
@@ -14,6 +15,8 @@ import { Route as Trigger } from "../../routes/api/refresh.trigger-dataset.ts";
 import { Route as TriggerSource } from "../../routes/api/refresh.trigger-source.ts";
 import { Route as Schedule } from "../../routes/api/refresh.schedule.ts";
 import { Route as Settings } from "../../routes/api/refresh.dataset-settings.ts";
+
+inTestOrganization();
 
 function authFor(
   user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string },
@@ -79,7 +82,7 @@ async function seed(userId: string, workspaceId: string, name = "Joined") {
 
 describe("refresh page", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {
@@ -274,7 +277,7 @@ describe("refresh page", () => {
     });
     expect(foreign.status).toBe(404);
     process.env.DASH_REFRESH_EXECUTION = "true";
-    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
     const on = await getRefreshPage(authFor(owner, workspace.id));
     expect(on.ok).toBe(true);
     if (on.ok) expect(on.executionAllowed).toBe(true);

@@ -52,7 +52,6 @@ import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth/me'
 import { Route as ApiAuthOwnerInviteRouteImport } from './routes/api/auth/owner-invite'
 import { Route as ApiAuthPasswordResetRouteImport } from './routes/api/auth/password-reset'
-import { Route as ApiAuthRegisterRouteImport } from './routes/api/auth/register'
 import { Route as ApiAuthVerifyEmailRouteImport } from './routes/api/auth/verify-email'
 import { Route as ApiDashboardsIndexRouteImport } from './routes/api/dashboards.index'
 import { Route as ApiDashboardsIdRouteImport } from './routes/api/dashboards.$id'
@@ -328,11 +327,6 @@ const ApiAuthOwnerInviteRoute = ApiAuthOwnerInviteRouteImport.update({
 const ApiAuthPasswordResetRoute = ApiAuthPasswordResetRouteImport.update({
   id: '/api/auth/password-reset',
   path: '/api/auth/password-reset',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthRegisterRoute = ApiAuthRegisterRouteImport.update({
-  id: '/api/auth/register',
-  path: '/api/auth/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthVerifyEmailRoute = ApiAuthVerifyEmailRouteImport.update({
@@ -676,7 +670,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
-  '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -779,7 +772,6 @@ export interface FileRoutesByTo {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
-  '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -884,7 +876,6 @@ export interface FileRoutesById {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
-  '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -989,7 +980,6 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/owner-invite'
     | '/api/auth/password-reset'
-    | '/api/auth/register'
     | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1092,7 +1082,6 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/owner-invite'
     | '/api/auth/password-reset'
-    | '/api/auth/register'
     | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1196,7 +1185,6 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/owner-invite'
     | '/api/auth/password-reset'
-    | '/api/auth/register'
     | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1288,7 +1276,6 @@ export interface RootRouteChildren {
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthOwnerInviteRoute: typeof ApiAuthOwnerInviteRoute
   ApiAuthPasswordResetRoute: typeof ApiAuthPasswordResetRouteWithChildren
-  ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiAuthVerifyEmailRoute: typeof ApiAuthVerifyEmailRoute
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
@@ -1640,13 +1627,6 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/password-reset'
       fullPath: '/api/auth/password-reset'
       preLoaderRoute: typeof ApiAuthPasswordResetRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/register': {
-      id: '/api/auth/register'
-      path: '/api/auth/register'
-      fullPath: '/api/auth/register'
-      preLoaderRoute: typeof ApiAuthRegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/verify-email': {
@@ -2218,7 +2198,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthOwnerInviteRoute: ApiAuthOwnerInviteRoute,
   ApiAuthPasswordResetRoute: ApiAuthPasswordResetRouteWithChildren,
-  ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiAuthVerifyEmailRoute: ApiAuthVerifyEmailRoute,
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,

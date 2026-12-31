@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, createUser, issueApiToken } from "./auth.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { createSession, issueApiToken } from "./auth.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { createDataSource } from "./services/data-sources.ts";
 import { importMergedDataset, readDatasetRows } from "./services/datasets.ts";
 import { ensurePersonalWorkspace, createWorkspace, setWorkspaceMember } from "./services/workspaces.ts";
 import { Route as DatasetIndex } from "../routes/api/datasets.index.ts";
 import { Route as DatasetExport } from "../routes/api/datasets.$id.export.ts";
 import { Route as Preference } from "../routes/api/workspaces.$id.export-preference.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: { id?: string } }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -32,7 +35,7 @@ async function call(
 
 describe("dataset export", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {

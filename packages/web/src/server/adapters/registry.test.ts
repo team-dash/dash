@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { inTestOrganization } from "../test-organization.ts";
 import { adapterCacheKey, closeAdapters, getAdapter } from "./registry.ts";
+
+inTestOrganization();
 
 const config = {
   kind: "postgres" as const,
@@ -12,10 +15,13 @@ const config = {
 
 describe("adapter cache key", () => {
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await closeAdapters();
   });
 
   it("keeps a separate connection for each workspace", () => {
+    vi.stubEnv("DASH_SECRET", "unit-test-secret");
+    vi.stubEnv("MONGODB_URI", "mongodb://127.0.0.1:1/dash_app");
     const left = getAdapter("workspace-a", "source-1", config);
     const right = getAdapter("workspace-b", "source-1", config);
     const again = getAdapter("workspace-a", "source-1", config);

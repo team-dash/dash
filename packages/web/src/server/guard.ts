@@ -1,29 +1,17 @@
 import type { ApiTokenScope } from "@dash/core";
 import { resolveAuth, sessionAccount } from "./auth.ts";
-import { multiTenancyEnabled } from "./env.ts";
 import { organizationRefusal } from "./tenancy/context.ts";
 import { ORGANIZATION_NOT_FOUND } from "./tenancy/request.ts";
-import { ensureSeeded } from "./seed.ts";
 import { bearerToken, error, hasScope, isAdmin, type AuthContext, type WorkspaceAuthContext } from "./http.ts";
 import { ensurePersonalWorkspace, getWorkspace, WorkspaceError } from "./services/workspaces.ts";
-
-export async function withSeed<T>(fn: () => Promise<T> | T): Promise<T> {
-  await ensureSeeded();
-  return fn();
-}
 
 /**
  * Require a signed-in browser session, with no organization. The consent page
  * uses this check before the person selects an organization.
  */
 export async function requireBrowserSession(request: Request): Promise<Response | undefined> {
-  if (multiTenancyEnabled()) {
-    if (!bearerToken(request) && (await sessionAccount(request))) return undefined;
-    return error(401, "Authentication required", "unauthenticated");
-  }
-  const auth = await requireUser(request, "read");
-  if (isResponse(auth)) return auth;
-  return auth.via === "session" ? undefined : error(403, "Sign in to Dash in the browser", "forbidden");
+  if (!bearerToken(request) && (await sessionAccount(request))) return undefined;
+  return error(401, "Authentication required", "unauthenticated");
 }
 
 export async function requireUser(
@@ -34,11 +22,10 @@ export async function requireUser(
   if (refusal) {
     return error(refusal.status, refusal.message, refusal.code);
   }
-  await ensureSeeded();
   const auth = await resolveAuth(request);
   if (!auth) {
     // The person is signed in, but this organization does not have them as a member.
-    if (multiTenancyEnabled() && !bearerToken(request) && (await sessionAccount(request))) {
+    if (!bearerToken(request) && (await sessionAccount(request))) {
       const { status, message, code } = ORGANIZATION_NOT_FOUND;
       return error(status, message, code);
     }

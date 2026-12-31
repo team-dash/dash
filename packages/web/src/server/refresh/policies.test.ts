@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createUser } from "../auth.ts";
 import { datasets, refreshExecutionControl } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { datasetViewer, getDataset, importMergedDataset, readDatasetRows } from "../services/datasets.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { mcpHandler } from "../mcp.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { executeDatasetRefresh, onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
@@ -13,6 +13,8 @@ import { getRefreshPolicies, updateDatasetRefreshSettings } from "./policies.ts"
 import { refreshRoleGate } from "./permissions.ts";
 import { writeDatasetSnapshot, readCurrentDatasetRows } from "./snapshots-data.ts";
 import { envAllowsRefreshExecution, refreshExecutionAllowed } from "./switch.ts";
+
+inTestOrganization();
 
 function authFor(
   user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string },
@@ -95,7 +97,7 @@ async function seedDataset(userId: string, workspaceId: string) {
 
 describe("refresh policies", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
 
@@ -137,7 +139,7 @@ describe("refresh policies", () => {
     });
     expect(updated).toMatchObject({ ok: true, policy: { autoRefreshOnSourceUpdate: true } });
     process.env.DASH_REFRESH_EXECUTION = "true";
-    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
     const result = await onSourceDataChange({ workspaceId, sourceId, changed: true });
     expect(result.queuedDatasetIds).toEqual([datasetId]);
     expect(await listQueuedJobs(workspaceId, datasetId)).toHaveLength(1);
@@ -148,7 +150,7 @@ describe("refresh policies", () => {
     const workspaceId = await ensurePersonalWorkspace(admin.id);
     const { datasetId } = await seedDataset(admin.id, workspaceId);
     process.env.DASH_REFRESH_EXECUTION = "true";
-    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
     const result = await requestDatasetRefresh({ workspaceId, datasetId, trigger: "manual", actorUserId: admin.id });
     expect(result).toMatchObject({ ok: true, queued: true });
     expect(await listQueuedJobs(workspaceId, datasetId)).toHaveLength(1);
@@ -250,7 +252,7 @@ describe("refresh policies", () => {
     expect(blocked).toMatchObject({ ok: false, code: "refresh_disabled" });
     expect(await readCurrentDatasetRows(workspaceId, datasetId)).toEqual(before);
     process.env.DASH_REFRESH_EXECUTION = "true";
-    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
     const ran = await executeDatasetRefresh({
       workspaceId,
       datasetId,

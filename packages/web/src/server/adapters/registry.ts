@@ -21,7 +21,7 @@ import { OracleAdapter } from "@dash/adapter-oracle";
 import { StripeAdapter } from "@dash/adapter-stripe";
 import { SnowflakeAdapter } from "@dash/adapter-snowflake";
 import { assertConnectionAllowed } from "../tenancy/connections.ts";
-import { currentOrganization, organizationKey } from "../tenancy/context.ts";
+import { requireOrganization, organizationKey } from "../tenancy/context.ts";
 import { withQuerySlot } from "../tenancy/quotas.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 
@@ -155,11 +155,11 @@ export function getAdapter(
   config: ConnectionConfig,
 ): DataAdapter {
   const cache = adapters();
-  const organization = currentOrganization();
+  const organization = requireOrganization();
   const key = adapterCacheKey(workspaceId, dataSourceId);
   const existing = cache.get(key);
   // An open connection stays open after an operator closes a private range. A new adapter does not have it.
-  const mark = JSON.stringify([config, organization?.privateRanges ?? []]);
+  const mark = JSON.stringify([config, organization.privateRanges ?? []]);
   if (existing && existing.fingerprint === mark) {
     existing.usedAt = Date.now();
     // The last entry is the newest one.
@@ -168,11 +168,10 @@ export function getAdapter(
     return existing.adapter;
   }
   void existing?.adapter.close().catch(() => undefined);
-  const created = createAdapter(config);
-  const adapter = organization ? withLimit(created) : created;
+  const adapter = withLimit(createAdapter(config));
   cache.delete(key);
-  cache.set(key, { organization: organization?.id ?? "", fingerprint: mark, adapter, usedAt: Date.now() });
-  if (organization) trim(organization.id);
+  cache.set(key, { organization: organization.id, fingerprint: mark, adapter, usedAt: Date.now() });
+  trim(organization.id);
   return adapter;
 }
 
@@ -198,6 +197,5 @@ onServerClose(closeAdapters);
 export async function testAdapter(
   config: ConnectionConfig,
 ): Promise<DataAdapter> {
-  const adapter = createAdapter(config);
-  return currentOrganization() ? withLimit(adapter) : adapter;
+  return withLimit(createAdapter(config));
 }

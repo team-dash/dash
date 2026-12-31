@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MongoClient } from "mongodb";
-import { createUser } from "../auth.ts";
 import { issueAgentCredential, revokeAgentCredential } from "../agent-credentials.ts";
 import { closeAdapters } from "../adapters/registry.ts";
 import { refreshExecutionControl, refreshJobsV2, schemaSnapshots } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { datasetViewer, importMergedDataset, readDatasetRows } from "../services/datasets.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { mcpHandler } from "../mcp.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
@@ -26,6 +26,8 @@ import { recordSourceSchema } from "./snapshots.ts";
 import { schemaForDataSource } from "../services/query.ts";
 import { readCurrentDatasetRows } from "./snapshots-data.ts";
 import { Route as Audit } from "../../routes/api/refresh.audit.ts";
+
+inTestOrganization();
 
 function authFor(
   user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string },
@@ -66,7 +68,7 @@ function mongoUri(database: string): string {
 
 async function enableSwitch() {
   process.env.DASH_REFRESH_EXECUTION = "true";
-  await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+  await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
 }
 
 async function seedPostgres(userId: string, workspaceId: string, name = "Joined") {
@@ -111,7 +113,7 @@ async function seedPostgres(userId: string, workspaceId: string, name = "Joined"
 
 describe("refresh jobs", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {

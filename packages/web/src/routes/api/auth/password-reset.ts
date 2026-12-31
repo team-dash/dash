@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { resetPassword } from "~/server/account-email";
-import { emailVerificationEnabled } from "~/server/env";
 import { error, json, readJson } from "~/server/http";
 
 const bodySchema = z.object({
@@ -14,7 +13,6 @@ export const Route = createFileRoute("/api/auth/password-reset")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!emailVerificationEnabled()) return error(404, "Password reset by email is off", "not_available");
         const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) return error(400, "Invalid payload", "invalid_body");
         if (!(await resetPassword(request, parsed.data.token, parsed.data.password))) {

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, createUser, issueApiToken } from "../auth.ts";
+import { createSession, issueApiToken } from "../auth.ts";
 import { apiTokens, refreshAudit } from "../db.ts";
 import { issueAgentCredential, revokeAgentCredential } from "../agent-credentials.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { mcpHandler } from "../mcp.ts";
 import { Route as TriggerDataset } from "../../routes/api/refresh.trigger-dataset.ts";
 import { Route as TriggerSource } from "../../routes/api/refresh.trigger-source.ts";
@@ -19,6 +20,8 @@ import { refreshExecutionControl } from "../db.ts";
 import { updateDatasetRefreshSettings } from "./policies.ts";
 import { setRefreshSchedule, triggerDatasetRefresh, triggerSourceRefresh } from "./actions.ts";
 import { cronMeetsMinimumInterval } from "./schedule.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -120,7 +123,7 @@ async function seed(userId: string, workspaceId: string) {
 
 describe("agent roles", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
   afterEach(async () => {
     delete process.env.DASH_REFRESH_EXECUTION;
@@ -160,7 +163,7 @@ describe("agent roles", () => {
     const { datasetId, sourceId } = await seed(admin.id, workspaceId);
     const manager = authFor(admin, workspaceId, { via: "session", refreshRole: "data_management" });
     process.env.DASH_REFRESH_EXECUTION = "true";
-    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
     const triggered = await triggerDatasetRefresh(manager, datasetId);
     expect(triggered).toMatchObject({ ok: true, queued: true });
     const source = await triggerSourceRefresh(manager, sourceId);

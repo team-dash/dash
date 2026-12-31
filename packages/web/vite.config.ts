@@ -43,7 +43,6 @@ export default defineConfig({
       plugins: [
         "./src/server/plugins/tenancy.ts",
         "./src/server/plugins/shutdown.ts",
-        "./src/server/plugins/demo-refresh-execution.ts",
         "./src/server/plugins/refresh-scan.ts",
       ],
       // Leave ibm_db external. A bundle cannot find odbc_bindings.node.

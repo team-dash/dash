@@ -1,5 +1,4 @@
 import { clientAddress } from "./client-address.ts";
-import { multiTenancyEnabled } from "./env.ts";
 import { error } from "./http.ts";
 import { clearAttempts, takeAttempt } from "./limits.ts";
 
@@ -32,15 +31,13 @@ async function take(key: string, max: number): Promise<void> {
  * address, and one email from all addresses. The last limit is higher, so one
  * caller cannot lock out a different person. Each attempt counts before the
  * check, so parallel requests cannot pass a limit. A correct password clears
- * the counts of the email, but not the count of the address. An install with
- * one organization has no limit.
+ * the counts of the email, but not the count of the address.
  */
 export async function limitedPasswordCheck<T>(
   request: Request,
   email: string,
   check: () => Promise<T | undefined>,
 ): Promise<T | undefined> {
-  if (!multiTenancyEnabled()) return check();
   await take(`sign-in-address:${clientAddress(request)}`, PER_ADDRESS);
   await take(callerKey(request, email), PER_CALLER);
   await take(`sign-in:${email}`, PER_EMAIL);
@@ -60,7 +57,6 @@ export async function forgetAttempts(request: Request, email: string): Promise<v
  * a caller with no session cannot use it up.
  */
 export async function confirmPassword<T>(person: string, check: () => Promise<T | undefined>): Promise<T | undefined> {
-  if (!multiTenancyEnabled()) return check();
   const key = `confirm-password:${person}`;
   await take(key, PER_CALLER);
   const result = await check();

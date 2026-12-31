@@ -1,6 +1,4 @@
 import {
-  createCipheriv,
-  createDecipheriv,
   createHash,
   randomBytes,
   type ScryptOptions,
@@ -96,35 +94,4 @@ export function generateInvitationToken(): string {
 
 export function generateApiToken(): string {
   return `${API_TOKEN_PREFIX}${newCredentialBody()}`;
-}
-
-export function deriveKey(secret: string): Buffer {
-  return createHash("sha256").update(`dash-aes:${secret}`).digest();
-}
-
-export function encryptJson(value: unknown, secret: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", deriveKey(secret), iv);
-  const plaintext = Buffer.from(JSON.stringify(value), "utf8");
-  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return `v1.${iv.toString("base64url")}.${tag.toString("base64url")}.${encrypted.toString("base64url")}`;
-}
-
-export function decryptJson<T>(payload: string, secret: string): T {
-  const [version, ivPart, tagPart, dataPart] = payload.split(".");
-  if (version !== "v1" || !ivPart || !tagPart || !dataPart) {
-    throw new Error("Invalid encrypted payload");
-  }
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    deriveKey(secret),
-    Buffer.from(ivPart, "base64url"),
-  );
-  decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataPart, "base64url")),
-    decipher.final(),
-  ]);
-  return JSON.parse(decrypted.toString("utf8")) as T;
 }

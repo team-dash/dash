@@ -3,31 +3,31 @@ import {
   managedInstanceEnabled,
   ownerInviteHashesEqual,
 } from "@dash/cloud";
-import type { PublicUser } from "@dash/core";
+import type { Collection } from "mongodb";
+import { platformCollection } from "../db.ts";
 import {
-  EmailTakenError,
-  countUsers,
-  createUser,
-  finishBootstrapAdmin,
-  grantInitialAdmin,
-  releasePendingAccount,
-} from "../auth.ts";
-import { settingsCollection } from "../db.ts";
-import { RegistrationDeniedError } from "./account-policy.ts";
+  AccountEmailTakenError,
+  accounts,
+  addMember,
+  createAccount,
+  type AccountDoc,
+} from "../tenancy/accounts.ts";
+import { provisionOrganization } from "../tenancy/provisioning.ts";
+import { insertOrganization, organizations } from "../tenancy/registry.ts";
 
 type OwnerInviteDoc = {
-  _id: "current";
+  _id: "owner_invite";
   tokenHash: string;
   expiresAt: string;
   usedAt: string | null;
 };
 
-export function managedInstanceOn(): boolean {
+function managedInstanceOn(): boolean {
   return managedInstanceEnabled(process.env.DASH_CLOUD_MANAGED);
 }
 
-function invites() {
-  return settingsCollection<OwnerInviteDoc>("owner_invites");
+function invites(): Promise<Collection<OwnerInviteDoc>> {
+  return platformCollection<OwnerInviteDoc>("cloud_instance");
 }
 
 /** Store the invite hash. The token itself is not stored. */
@@ -35,7 +35,7 @@ export async function storeOwnerInvite(tokenHash: string, expiresAt: string): Pr
   await (
     await invites()
   ).updateOne(
-    { _id: "current" },
+    { _id: "owner_invite" },
     { $set: { tokenHash, expiresAt, usedAt: null } },
     { upsert: true },
   );
@@ -47,14 +47,14 @@ export async function installOwnerInviteFromEnv(): Promise<void> {
   const tokenHash = process.env.DASH_OWNER_INVITE_HASH?.trim().toLowerCase();
   const expiresAt = process.env.DASH_OWNER_INVITE_EXPIRES_AT?.trim();
   if (!tokenHash || !expiresAt) return;
-  const current = await (await invites()).findOne({ _id: "current" });
+  const current = await (await invites()).findOne({ _id: "owner_invite" });
   if (current?.usedAt) return;
   if (current?.tokenHash === tokenHash) return;
   await storeOwnerInvite(tokenHash, expiresAt);
 }
 
 export class OwnerInviteError extends Error {
-  readonly code: "invite_invalid" | "invite_expired" | "invite_used" | "owner_exists";
+  readonly code: "registration_closed" | "invite_invalid" | "invite_expired" | "invite_used" | "owner_exists";
   constructor(code: OwnerInviteError["code"], message: string) {
     super(message);
     this.name = "OwnerInviteError";
@@ -62,28 +62,30 @@ export class OwnerInviteError extends Error {
   }
 }
 
+/** True when a managed instance has no account, so that the first person needs the owner invite. */
+export async function ownerInviteWaits(): Promise<boolean> {
+  return managedInstanceOn() && (await (await accounts()).findOne({}, { projection: { _id: 1 } })) === null;
+}
+
 /**
- * Create the first owner from a single-use invite.
- * Public registration cannot create this owner.
+ * Create the first organization and its admin from a single-use invite. The
+ * invite does not prove the email, so the person confirms it before the first sign-in.
  */
 export async function claimOwnerInvite(input: {
   token: string;
   email: string;
   name: string;
   password: string;
-}): Promise<PublicUser> {
+}): Promise<AccountDoc> {
   if (!managedInstanceOn()) {
-    throw new RegistrationDeniedError({
-      code: "registration_closed",
-      message: "Registration is closed",
-    });
+    throw new OwnerInviteError("registration_closed", "Registration is closed");
   }
   await installOwnerInviteFromEnv();
-  if ((await countUsers()) !== 0) {
+  if (!(await ownerInviteWaits())) {
     throw new OwnerInviteError("owner_exists", "This instance already has an owner.");
   }
   const presented = await hashOwnerInviteToken(input.token);
-  const current = await (await invites()).findOne({ _id: "current" });
+  const current = await (await invites()).findOne({ _id: "owner_invite" });
   if (!current || !ownerInviteHashesEqual(current.tokenHash, presented)) {
     throw new OwnerInviteError("invite_invalid", "The owner invite is not valid.");
   }
@@ -96,47 +98,34 @@ export async function claimOwnerInvite(input: {
   const claimed = await (
     await invites()
   ).findOneAndUpdate(
-    { _id: "current", tokenHash: current.tokenHash, usedAt: null },
+    { _id: "owner_invite", tokenHash: current.tokenHash, usedAt: null },
     { $set: { usedAt: new Date().toISOString() } },
     { returnDocument: "after" },
   );
   if (!claimed) {
     throw new OwnerInviteError("invite_used", "The owner invite is already used.");
   }
-  const email = input.email.trim().toLowerCase();
-  const name = input.name.trim();
-  let userId: string;
+  let account: AccountDoc | undefined;
   try {
-    userId = (
-      await createUser({
-        email,
-        name,
-        password: input.password,
-        role: "member",
-        accountState: "pending",
-      })
-    ).id;
+    account = await createAccount({
+      email: input.email.trim().toLowerCase(),
+      name: input.name.trim(),
+      password: input.password,
+      emailVerified: false,
+    });
+    // An earlier call can stop after it made the organization.
+    const row = (await (await organizations()).findOne({})) ?? (await insertOrganization("Dash"));
+    await addMember(await provisionOrganization(row), account, "admin");
+    return account;
   } catch (error) {
+    // The person can use the invite again.
+    if (account) await (await accounts()).deleteOne({ _id: account._id });
     await (
       await invites()
-    ).updateOne({ _id: "current", tokenHash: current.tokenHash }, { $set: { usedAt: null } });
-    if (error instanceof EmailTakenError) {
+    ).updateOne({ _id: "owner_invite", tokenHash: current.tokenHash }, { $set: { usedAt: null } });
+    if (error instanceof AccountEmailTakenError) {
       throw new OwnerInviteError("invite_invalid", "The owner invite is not valid.");
     }
-    throw error;
-  }
-  try {
-    if (!(await grantInitialAdmin(userId))) {
-      throw new Error("The owner account was not activated");
-    }
-    const admin = await finishBootstrapAdmin(userId);
-    if (!admin) throw new Error("The owner account was not activated");
-    return admin;
-  } catch (error) {
-    await releasePendingAccount(userId);
-    await (
-      await invites()
-    ).updateOne({ _id: "current", tokenHash: current.tokenHash }, { $set: { usedAt: null } });
     throw error;
   }
 }

@@ -67,7 +67,7 @@ export async function endOperatorSession(request: Request): Promise<void> {
   if (token) await (await operatorSessions()).deleteOne({ _id: hashSecret(token) });
 }
 
-/** The operator of this browser session. A session of an account never matches, because it is in a different database. */
+/** The operator of this browser session. A session of an account never matches, because it is in a different collection. */
 export async function sessionOperator(request: Request): Promise<OperatorDoc | undefined> {
   const token = operatorTokenOf(request);
   if (!token) return undefined;

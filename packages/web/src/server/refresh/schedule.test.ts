@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSession, createUser, issueApiToken } from "../auth.ts";
+import { createSession, issueApiToken } from "../auth.ts";
 import { refreshExecutionControl, refreshJobsV2, refreshSchedules } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { mcpHandler } from "../mcp.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { setRefreshSchedule } from "./actions.ts";
@@ -18,6 +19,8 @@ import { Route as Tick } from "../../routes/api/refresh.tick.ts";
 import { Route as Schedule } from "../../routes/api/refresh.schedule.ts";
 import { Route as Policies } from "../../routes/api/refresh.policies.ts";
 import { toolAllowedForRole } from "./roles.ts";
+
+inTestOrganization();
 
 function authFor(
   user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string },
@@ -83,7 +86,7 @@ async function seed(userId: string, workspaceId: string) {
 
 describe("refresh schedules", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {
@@ -255,7 +258,7 @@ describe("refresh schedules", () => {
     const { datasetId } = await seed(admin.id, workspaceId);
     await setRefreshSchedule(authFor(admin, workspaceId), { datasetId, kind: "hourly", minute: 0 });
     process.env.DASH_REFRESH_EXECUTION = "true";
-    await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+    await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
     await (await refreshSchedules()).updateOne({ workspaceId, datasetId }, { $set: { nextRunAt: "2020-01-01T00:00:00.000Z" } });
     const first = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), workspaceId);
     const overlap = scanDueSchedules(new Date("2026-12-24T12:00:00.000Z"), workspaceId);

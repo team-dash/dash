@@ -131,7 +131,6 @@ it("refuses a wrong secret, and a server that does not use an external scheduler
 });
 
 it("does not start with a wrong scheduler configuration", () => {
-  vi.stubEnv("DASH_MULTI_TENANCY", "false");
   vi.stubEnv("DASH_SCHEDULER_SECRET", "short");
   expect(startTenancy).toThrow("32 characters");
   vi.stubEnv("DASH_SCHEDULER", "cron");

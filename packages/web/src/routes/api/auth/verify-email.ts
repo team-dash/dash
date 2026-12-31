@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { confirmEmail } from "~/server/account-email";
-import { emailVerificationEnabled } from "~/server/env";
 import { error, readJson } from "~/server/http";
 import { signInResponse } from "~/server/sign-in";
 import { tooManyAttempts } from "~/server/sign-in-limit";
@@ -15,7 +14,6 @@ export const Route = createFileRoute("/api/auth/verify-email")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!emailVerificationEnabled()) return error(404, "Email verification is off", "not_available");
         const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) return error(400, "Invalid payload", "invalid_body");
         const result = await confirmEmail(request, parsed.data.token, parsed.data.password).catch(tooManyAttempts);

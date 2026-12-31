@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { ConnectionConfig } from "@dash/core";
-import { encryptJson } from "../crypto.ts";
 import { dataSources } from "../db.ts";
-import { getEnv } from "../env.ts";
 import { createDataSource, getDataSourceConfig } from "../services/data-sources.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
@@ -39,14 +37,5 @@ it("opens connection settings only in their own organization and data source", a
   await runInOrganization(two, async () => {
     await (await dataSources()).insertOne(row);
     await expect(getDataSourceConfig(access, first)).rejects.toThrow();
-  });
-});
-
-it("does not read the old format, which names no organization", async () => {
-  await runInOrganization(one, async () => {
-    const { id } = await add();
-    const old = encryptJson(config, getEnv().secret);
-    await (await dataSources()).updateOne({ _id: id }, { $set: { configEncrypted: old } });
-    await expect(getDataSourceConfig(access, id)).rejects.toThrow();
   });
 });

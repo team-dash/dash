@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MongoClient } from "mongodb";
 import pg from "pg";
-import { createUser } from "../auth.ts";
 import { closeAdapters } from "../adapters/registry.ts";
 import { datasets, refreshExecutionControl, refreshHistory, refreshJobsV2, refreshSchedules } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { saveBuiltDataset } from "../services/dataset-build.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { getRefreshHistory, setRefreshSchedule } from "./actions.ts";
 import { safeRefreshStage, sanitizeRefreshMessage } from "./failure.ts";
 import { getRefreshPage } from "./page.ts";
@@ -15,6 +15,8 @@ import { scanDueSchedules } from "./scan.ts";
 import { claimNextRefreshJob, enqueueRefreshJobInsert } from "./queue.ts";
 import { drainRefreshJobs, runClaimedRefreshJob } from "./runner.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
+
+inTestOrganization();
 
 function authFor(
   user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string },
@@ -62,7 +64,7 @@ function postgresEndpoint() {
 
 async function enableSwitch() {
   process.env.DASH_REFRESH_EXECUTION = "true";
-  await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+  await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
 }
 
 async function dropPostgres(name: string): Promise<void> {
@@ -79,7 +81,7 @@ async function dropPostgres(name: string): Promise<void> {
 
 describe("refresh run", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {

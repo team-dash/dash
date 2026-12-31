@@ -1,12 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashSecret, safeEqualHex } from "./crypto.ts";
 import { refreshJobsV2, refreshSchedules } from "./db.ts";
-import { multiTenancyEnabled } from "./env.ts";
 import { removeDeletedOrganizations } from "./operator/organizations.ts";
 import { drainRefreshJobs } from "./refresh/runner.ts";
 import { scanDueSchedules } from "./refresh/scan.ts";
 import { refreshExecutionAllowed } from "./refresh/switch.ts";
-import { tenancyReady } from "./tenancy/adoption.ts";
 import { runInOrganization } from "./tenancy/context.ts";
 import { findActiveOrganization, listActiveOrganizations } from "./tenancy/registry.ts";
 
@@ -59,9 +57,8 @@ export interface WorkSummary {
 /** The organizations that one call works on at the same time. */
 const PARALLEL = 4;
 
-/** One organization, or the whole install when it has only one. */
+/** One organization with its work. */
 interface Unit {
-  /** Empty for an install with one organization. */
   id: string;
   run<T>(work: () => Promise<T>): Promise<T | undefined>;
 }
@@ -75,7 +72,7 @@ const working = new Set<string>();
 
 /** Run a job, and remember the organization until the job ends. */
 async function tracked<T>(unit: Unit, work: () => Promise<T>): Promise<T | undefined> {
-  if (unit.id) working.add(unit.id);
+  working.add(unit.id);
   try {
     return await unit.run(work);
   } finally {
@@ -84,8 +81,6 @@ async function tracked<T>(unit: Unit, work: () => Promise<T>): Promise<T | undef
 }
 
 async function units(): Promise<Unit[]> {
-  if (!multiTenancyEnabled()) return [{ id: "", run: (work) => work() }];
-  await tenancyReady();
   const list = (await listActiveOrganizations()).map(
     ({ id }): Unit => ({
       id,
@@ -167,7 +162,7 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
     true,
   );
   await Promise.race([jobs, sleep(until - Date.now(), undefined, { ref: false })]);
-  if (multiTenancyEnabled() && Date.now() >= nextRemoval) {
+  if (Date.now() >= nextRemoval) {
     nextRemoval = Date.now() + REMOVAL_MS;
     await removeDeletedOrganizations().catch((error: unknown) => {
       summary.failed += 1;
@@ -208,7 +203,6 @@ export async function schedulerTick(limitMs = TICK_MS): Promise<WorkSummary | "b
 
 /** Remove deleted organizations each hour, on a server that uses its own timers. */
 export function startRemovalTimer(): () => void {
-  if (!multiTenancyEnabled()) return () => undefined;
   const timer = setInterval(() => {
     removeDeletedOrganizations().catch((error: unknown) => {
       console.error("Dash could not remove the data of a deleted organization.", error);
