@@ -295,7 +295,8 @@ function clientFor(role: ClientRole): Promise<MongoClient> {
 async function prepare(settings: Db, data: Db): Promise<void> {
   const separate = settings !== data;
   await Promise.all([assertWritable(settings), ...(separate ? [assertWritable(data)] : [])]);
-  // The location check comes before the indexes. A wrong database must stay unchanged.
+  // Both checks come before the indexes. A wrong database must stay unchanged.
+  if (!getEnv().multiTenancy) await assertSingleInstall(settings);
   await confirmDataLocation(settings, data, separate);
   await Promise.all([ensureSettingsIndexes(settings), ensureDataIndexes(data)]);
 }
@@ -304,7 +305,6 @@ async function openSingle(): Promise<OpenDatabases> {
   const { databaseName, dataDatabase } = getEnv();
   const settings = (await clientFor("settings")).db(databaseName);
   const data = dataDatabase ? (await clientFor("data")).db(dataDatabase.name) : settings;
-  await assertSingleInstall(settings);
   await prepare(settings, data);
   return { settings, data };
 }
