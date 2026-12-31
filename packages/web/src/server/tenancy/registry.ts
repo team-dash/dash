@@ -1,5 +1,6 @@
 import { MongoServerError, type Collection } from "mongodb";
 import { claimOrganizationDatabases, getDb, nowIso, platformCollection } from "../db.ts";
+import { ensureDataKey } from "./data-key.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { isOrganizationId, newOrganizationId, organizationDatabaseNames } from "./names.ts";
 
@@ -92,7 +93,10 @@ export async function insertOrganization(
 export async function provisionOrganization(row: OrganizationDoc): Promise<OrganizationRef> {
   const ref = organizationRef(row);
   await claimOrganizationDatabases(ref);
-  await runInOrganization(ref, () => getDb());
+  await runInOrganization(ref, async () => {
+    await getDb();
+    await ensureDataKey(false);
+  });
   await (await organizations()).updateOne(
     { _id: row._id, status: "provisioning" },
     { $set: { status: "active", updatedAt: nowIso() } },

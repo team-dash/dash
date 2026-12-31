@@ -27,6 +27,7 @@ import { getEnv, multiTenancyEnabled, type DatabaseTarget } from "./env.ts";
 import { explainDatabaseError } from "./mongo-error.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "./shutdown.ts";
 import { requireOrganization, type OrganizationRef } from "./tenancy/context.ts";
+import { appDatabaseLookup } from "./tenancy/egress.ts";
 import { platformDatabaseName, type PlatformDatabase } from "./tenancy/names.ts";
 
 export interface UserDoc {
@@ -265,6 +266,8 @@ async function connect(role: ClientRole, generation: number): Promise<MongoClien
   const client = new MongoClient(target.uri, {
     serverSelectionTimeoutMS: 5_000,
     appName: "dash",
+    // The connection guard recognizes the client of Dash by this function.
+    lookup: appDatabaseLookup(),
     ...(target.authSource ? { authSource: target.authSource } : {}),
   });
   try {
@@ -454,7 +457,30 @@ export type DatabaseCheck =
   | { ok: false; message: string };
 
 /** Confirm the cached app database accepts commands. Drops a failed client so the next check reconnects. */
+/**
+ * Check the registry, the accounts, and the data cluster. A failed check keeps
+ * the clients open, because each organization uses them. The driver connects again.
+ */
+async function checkPlatform(): Promise<DatabaseCheck> {
+  try {
+    const [control, accounts] = await Promise.all([
+      platformCollection("control", "organizations"),
+      platformCollection("accounts", "accounts"),
+    ]);
+    const data = getEnv().dataDatabase ? [(await clientFor("data")).db("admin")] : [];
+    await Promise.all([
+      control.findOne({}, { projection: { _id: 1 } }),
+      accounts.findOne({}, { projection: { _id: 1 } }),
+      ...data.map((db) => db.command({ ping: 1 })),
+    ]);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Database unavailable" };
+  }
+}
+
 export async function checkDatabase(): Promise<DatabaseCheck> {
+  if (multiTenancyEnabled()) return checkPlatform();
   try {
     const { settings, data } = await openDatabases();
     const results = await Promise.all(

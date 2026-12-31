@@ -41,6 +41,7 @@ export default defineConfig({
     nitro({
       // Close database clients on SIGTERM so the process exits after the listener stops.
       plugins: [
+        "./src/server/plugins/tenancy.ts",
         "./src/server/plugins/shutdown.ts",
         "./src/server/plugins/demo-refresh-execution.ts",
         "./src/server/plugins/refresh-scan.ts",

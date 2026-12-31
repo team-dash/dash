@@ -484,7 +484,3 @@ export async function updateUser(
   await (await users()).updateOne({ _id: userId }, { $set: { name, passwordHash } });
   return { ...toPublicUser(user), name };
 }
-
-export function getSecret(): string {
-  return getEnv().secret;
-}

@@ -7,6 +7,9 @@ import { dashboards, settingsCollection, workspaces } from "../db.ts";
 import { getEnv } from "../env.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 import { createDashboard, deleteDashboard } from "./dashboards.ts";
+import { ConnectionNotAllowedError } from "../tenancy/connections.ts";
+import { organizationKey } from "../tenancy/context.ts";
+import { isDashDatabaseName } from "../tenancy/names.ts";
 import { getDataSourceConfig, listDataSources, type DataSourceAccess } from "./data-sources.ts";
 import { createWorkspace } from "./workspaces.ts";
 
@@ -228,8 +231,8 @@ export function isAppDatabase(config: MongoConnectionConfig): boolean {
   } catch {
     return false;
   }
-  if (target.database !== env.databaseName) return false;
-  const app = new Set(hostsOf(env.mongoUri));
+  if (!isDashDatabaseName(target.database)) return false;
+  const app = new Set([env.mongoUri, env.dataDatabase?.uri].flatMap((uri) => (uri ? hostsOf(uri) : [])));
   return hostsOf(target.uri).some((host) => app.has(host));
 }
 
@@ -241,9 +244,11 @@ async function planSources(access: DataSourceAccess): Promise<{ sources: PlanSou
     let config: ConnectionConfig | undefined;
     try {
       config = await getDataSourceConfig(access, record.id);
-    } catch {
+    } catch (error) {
       // A config saved with another DASH_SECRET cannot be read.
-      sources.push({ id: record.id, name: record.name, kind: record.kind, createdAt: record.createdAt, updatedAt: record.updatedAt, refusal: "Dash cannot read the saved connection settings." });
+      const refusal =
+        error instanceof ConnectionNotAllowedError ? error.message : "Dash cannot read the saved connection settings.";
+      sources.push({ id: record.id, name: record.name, kind: record.kind, createdAt: record.createdAt, updatedAt: record.updatedAt, refusal });
       continue;
     }
     if (!config) continue;
@@ -311,8 +316,8 @@ export async function getDevSeedErasePreview(access: DataSourceAccess, sourceId?
   };
 }
 
-let currentRun: Promise<void> | undefined;
-let currentAbort: AbortController | undefined;
+/** The active run of each organization in this process. */
+const currentRuns = new Map<string, { run: Promise<void>; abort: AbortController }>();
 
 /**
  * True while a seed run, a fresh start, or a removal is active.
@@ -320,14 +325,15 @@ let currentAbort: AbortController | undefined;
  */
 export async function isDevSeedRunning(): Promise<boolean> {
   if (!devSeedEnabled()) return false;
-  if (currentRun) return true;
+  if (currentRuns.has(organizationKey())) return true;
   const doc = await readDoc();
   return doc.status === "running" && !isStale(doc);
 }
 
 onServerClose(async () => {
-  currentAbort?.abort(new ServerClosingError());
-  await currentRun?.catch(() => undefined);
+  const runs = [...currentRuns.values()];
+  for (const { abort } of runs) abort.abort(new ServerClosingError());
+  await Promise.all(runs.map(({ run }) => run.catch(() => undefined)));
 });
 
 /**
@@ -336,7 +342,7 @@ onServerClose(async () => {
  * heartbeat looks old.
  */
 async function claim(action: DevSeedAction, user: PublicUser, patch: Partial<DevSeedDoc>): Promise<DevSeedDoc | null> {
-  if (currentRun) return null;
+  if (currentRuns.has(organizationKey())) return null;
   const collection = await stateCollection();
   const { _id: _ignored, ...initial } = emptyDoc();
   await collection.updateOne({ _id: "dev-seed" }, { $setOnInsert: initial }, { upsert: true });
@@ -548,20 +554,18 @@ function launch(runId: string, task: (signal: AbortSignal, update: Update) => Pr
   // A long table still needs a heartbeat between batch updates.
   const heartbeat = setInterval(() => void update({}).catch(() => undefined), HEARTBEAT_MS);
   heartbeat.unref?.();
-  currentAbort = controller;
   // The dataset build is synchronous. Run it on a later turn so this POST can return.
-  currentRun = afterRequestTurn()
+  const key = organizationKey();
+  const run = afterRequestTurn()
     .then(() => task(controller.signal, update))
     .catch(async (error: unknown) => {
       await update({ status: "failed", error: message(error), finishedAt: new Date().toISOString() }).catch(() => undefined);
     })
     .finally(() => {
       clearInterval(heartbeat);
-      if (currentAbort === controller) {
-        currentAbort = undefined;
-        currentRun = undefined;
-      }
+      if (currentRuns.get(key)?.abort === controller) currentRuns.delete(key);
     });
+  currentRuns.set(key, { run, abort: controller });
 }
 
 /**

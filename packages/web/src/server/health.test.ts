@@ -1,5 +1,6 @@
+import net from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDatabase, closeDb, getDb } from "./db.ts";
+import { checkDatabase, closeDb, getDb, platformCollection } from "./db.ts";
 import { healthResponse, pingResponse } from "./health.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
 
@@ -27,6 +28,38 @@ describe("database health checks", () => {
       database: "connected",
     });
   });
+
+  it("keeps the shared connections after a failed check on a server with many organizations", async () => {
+    await useFreshAppDatabase();
+    process.env.DASH_MULTI_TENANCY = "true";
+    // A relay in front of MongoDB can stop and start again.
+    const target = new URL(process.env.MONGODB_URI!);
+    const open = new Set<net.Socket>();
+    const relay = net.createServer((client) => {
+      const server = net.connect(Number(target.port), target.hostname);
+      for (const [from, to] of [[client, server], [server, client]] as const) {
+        open.add(from);
+        from.on("error", () => to.destroy()).on("close", () => to.destroy()).pipe(to);
+      }
+    });
+    await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
+    const { port } = relay.address() as net.AddressInfo;
+    process.env.MONGODB_URI = process.env.MONGODB_URI!.replace(target.host, `127.0.0.1:${port}`);
+    try {
+      expect(await checkDatabase()).toEqual({ ok: true });
+      const organizations = await platformCollection("control", "organizations");
+      const stopped = new Promise((resolve) => relay.close(resolve));
+      for (const socket of open) socket.destroy();
+      await stopped;
+      expect((await healthResponse()).status).toBe(503);
+      await new Promise<void>((resolve) => relay.listen(port, "127.0.0.1", resolve));
+      expect(await organizations.countDocuments()).toBe(0);
+    } finally {
+      await destroyAppDatabase();
+      process.env.DASH_MULTI_TENANCY = "false";
+      relay.close();
+    }
+  }, 20_000);
 
   it("returns 503 when the database URI is invalid", async () => {
     await closeDb();

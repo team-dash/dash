@@ -28,6 +28,8 @@ import { recordDatasetSchema, recordSourceSchema } from "./snapshots.ts";
 import { writeDatasetSnapshot } from "./snapshots-data.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import type { RefreshJobDoc } from "../db.ts";
+import { multiTenancyEnabled } from "../env.ts";
+import { organizationJob, organizationStillActive } from "../tenancy/jobs.ts";
 
 const RUNNER_OWNER = `runner:${randomId()}`;
 
@@ -239,6 +241,9 @@ export async function runClaimedRefreshJob(job: RefreshJobDoc): Promise<{ ok: tr
     if (!(await jobLeaseHeld(job._id, job.leaseOwner))) {
       return { ok: false, code: "refresh_timeout" };
     }
+    if (!(await organizationStillActive())) {
+      return failJob(job, "refresh_disabled", null, false, "snapshot: The organization is not active.", "snapshot");
+    }
     stage = "snapshot";
     const written = await writeDatasetSnapshot({
       workspaceId: job.workspaceId,
@@ -318,8 +323,12 @@ let jobTimer: ReturnType<typeof setInterval> | undefined;
 /** In-process job runner while the container is awake. */
 export function startJobRunner(): void {
   if (jobTimer) return;
+  // One job for each turn, so that an organization with many jobs does not delay the others.
+  const drain = multiTenancyEnabled()
+    ? organizationJob("refresh job runner", async () => (await drainRefreshJobs(undefined, 1)) > 0)
+    : drainRefreshJobs;
   jobTimer = setInterval(() => {
-    void drainRefreshJobs().catch((error: unknown) => {
+    void drain().catch((error: unknown) => {
       console.error("The refresh job runner failed.", error);
     });
   }, 15_000);

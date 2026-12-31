@@ -120,6 +120,19 @@ describe("isolation between organizations", () => {
   });
 });
 
+describe("connections", () => {
+  it.each([
+    ["a native driver", { kind: "db2", host: "db.example.com", port: 50000, database: "d", username: "u", password: "p" }],
+    ["a Dash database", { kind: "mongodb", connectionString: process.env.MONGODB_URI }],
+  ])("refuses %s", async (_name, config) => {
+    const settings = config.kind === "mongodb" ? { ...config, connectionString: process.env.MONGODB_URI } : config;
+    const response = await send("POST", "/api/data-sources", acme.session, { name: "x", description: "", config: settings });
+    const body = await response.text();
+    expect(response.status, body).toBe(400);
+    expect(body).toMatch(/not available on a server|belongs to Dash/);
+  });
+});
+
 describe("one person in two organizations", () => {
   async function invite(session: Caller, email: string, role = "member"): Promise<string> {
     const issued = await read<{ token: string }>(await send("POST", "/api/invitations", session, { email, role }), 201);

@@ -55,6 +55,11 @@ export function organizationRefusal(): OrganizationRefusal | undefined {
   return storage().getStore()?.refusal;
 }
 
+/** A key for a map that all organizations share. An id such as a workspace id is unique only in one organization. */
+export function organizationKey(value = ""): string {
+  return `${currentOrganization()?.id ?? ""}\0${value}`;
+}
+
 export function currentOrganization(): OrganizationRef | undefined {
   return storage().getStore()?.organization;
 }

@@ -4,7 +4,7 @@ import { dashboardUrl, widgetUrl } from "../../lib/dashboard-links.ts";
 import { getDashboard } from "./dashboards.ts";
 import { queryDataSource } from "./query.ts";
 import type { DataSourceAccess } from "./data-sources.ts";
-import { currentOrganization } from "../tenancy/context.ts";
+import { currentOrganization, organizationKey } from "../tenancy/context.ts";
 
 const activeCallers = new Set<string>();
 const MAX_VIEW_BYTES = 2 * 1024 * 1024;
@@ -38,14 +38,15 @@ function withinByteBudget(value: unknown): boolean {
 
 /** Limit each caller to one view and each server process to 16 concurrent views. */
 export async function resolveDashboardView(workspaceId: string, origin: string, dashboardId: string, mode: DashView["mode"], widgetIds: string[] | undefined, callerId: string): Promise<DashView> {
-  if (activeCallers.has(callerId) || activeCallers.size >= 16) {
+  const caller = organizationKey(callerId);
+  if (activeCallers.has(caller) || activeCallers.size >= 16) {
     return { mode, dashboardId, widgetIds, title: "Dash", url: origin, resolvedAt: new Date().toISOString(), widgets: [], errors: ["A view request is already active or the server is busy. Try again later."] };
   }
-  activeCallers.add(callerId);
+  activeCallers.add(caller);
   try {
     return await resolveView(workspaceId, origin, dashboardId, mode, widgetIds);
   } finally {
-    activeCallers.delete(callerId);
+    activeCallers.delete(caller);
   }
 }
 
