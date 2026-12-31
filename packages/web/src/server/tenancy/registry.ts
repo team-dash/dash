@@ -90,7 +90,7 @@ export async function insertOrganization(input: string): Promise<OrganizationDoc
   return row;
 }
 
-/** Complete a creation. An organization that an operator suspended does not become active here. */
+/** Complete a creation. An organization that a System Admin suspended does not become active here. */
 export async function activateOrganization(id: string): Promise<void> {
   await (await organizations()).updateOne(
     { _id: id, status: "provisioning" },

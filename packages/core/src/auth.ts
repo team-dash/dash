@@ -28,11 +28,12 @@ export interface AccountOrganization {
 
 /** The signed-in person and their organizations. */
 export interface AccountOrganizations {
-  account: { id: string; email: string; name: string };
+  /** A System Admin manages all organizations at `/system`. */
+  account: { id: string; email: string; name: string; systemAdmin: boolean };
   organizations: AccountOrganization[];
 }
 
-/** What one organization can use, so that it cannot take the server from the others. An operator can change a limit. */
+/** What one organization can use, so that it cannot take the server from the others. A System Admin can change a limit. */
 export interface OrganizationLimits {
   /** Queries to data sources at the same time, in one server process. */
   queries: number;
@@ -43,19 +44,30 @@ export interface OrganizationLimits {
   rows: number;
 }
 
-/** An organization as an operator sees it. It has no data of the organization. */
-export interface OperatorOrganization {
+/** An organization as a System Admin sees it. It has no data of the organization. */
+export interface SystemOrganization {
   id: string;
   name: string;
   status: "provisioning" | "active" | "suspended" | "deleting" | "deleted";
   createdAt: string;
   /** True when no person can manage this organization. */
   needsAdmin: boolean;
+  /** True when the System Admin who reads the list is a member. */
+  member: boolean;
   /** Private networks that its data sources can use, in CIDR notation. */
   privateRanges: string[];
   limits: OrganizationLimits;
   /** Set while the status is `deleting`. Dash then removes the data. */
   deleteAfter: string | null;
+}
+
+/** A change that can give a System Admin access to the data of an organization. Its admins see each one. */
+export interface SystemAccessEntry {
+  id: string;
+  at: string;
+  /** The email of the System Admin. */
+  by: string;
+  action: "join_organization" | "leave_organization" | "invite_admin";
 }
 
 /** A pending invitation as administrators see it. The link token is never listed. */

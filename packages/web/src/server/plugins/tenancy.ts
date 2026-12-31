@@ -1,5 +1,5 @@
 import { definePlugin } from "nitro";
-import { printFirstOperatorLink } from "../operator/operators.ts";
+import { printFirstSystemAdminLink } from "../system/admins.ts";
 import { startTenancy } from "../tenancy/startup.ts";
 
 /** Stop the process when the configuration is not safe. A server with no guard must not answer. */
@@ -10,7 +10,7 @@ export default definePlugin(() => {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }
-  printFirstOperatorLink().catch((error: unknown) => {
-    console.error("Dash could not create an operator link.", error);
+  printFirstSystemAdminLink().catch((error: unknown) => {
+    console.error("Dash could not create a link for the first System Admin.", error);
   });
 });

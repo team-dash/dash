@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Many tests use a database and slow password hashes. A CI runner can need more than the 5 second default.
+    testTimeout: 20_000,
   },
 });

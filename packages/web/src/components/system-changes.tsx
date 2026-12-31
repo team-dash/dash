@@ -1,5 +1,5 @@
-import type { OperatorOrganization, OrganizationLimits } from "@dash/core";
-import type { OperatorChange } from "~/components/operator-confirm";
+import type { SystemOrganization, OrganizationLimits } from "@dash/core";
+import type { SystemChange } from "~/components/system-confirm";
 import { Field, TextArea, TextInput } from "~/components/ui";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
@@ -12,12 +12,12 @@ const LIMIT_LABELS: Record<keyof OrganizationLimits, string> = {
 };
 const LIMITS = Object.keys(LIMIT_LABELS) as (keyof OrganizationLimits)[];
 
-export const createOrganizationChange: OperatorChange = {
+export const createOrganizationChange: SystemChange = {
   title: "Create an organization",
   note: "Dash sends an invitation to the first admin by email.",
   confirm: "Create",
   method: "POST",
-  path: "/operator/api/organizations",
+  path: "/system/api/organizations",
   fields: (
     <>
       <Field label="Name">
@@ -35,12 +35,12 @@ export const createOrganizationChange: OperatorChange = {
       : "Dash created the organization, but could not send the email. Use Invite an admin to try again.",
 };
 
-export const accountChange: OperatorChange = {
+export const accountChange: SystemChange = {
   title: "Disable or enable an account",
   note: "A disabled person cannot sign in to any organization. Their tokens and agents do not work.",
   confirm: "Save",
   method: "PATCH",
-  path: "/operator/api/accounts",
+  path: "/system/api/accounts",
   fields: (
     <>
       <Field label="Email of the person">
@@ -61,15 +61,37 @@ export const accountChange: OperatorChange = {
   done: () => "Dash changed the account.",
 };
 
+/** Give the role to a person, or take it away. */
+export function systemAdminChange(remove?: { email: string }): SystemChange {
+  const email = remove?.email;
+  return {
+    title: email ? `Remove ${email}` : "Add a System Admin",
+    note: email
+      ? "The person cannot manage this server after this change. Their account and organizations do not change."
+      : "The person can manage all organizations and accounts of this server. They must have an account.",
+    confirm: email ? "Remove" : "Add",
+    destructive: email !== undefined,
+    method: "PATCH",
+    path: "/system/api/admins",
+    fields: email ? undefined : (
+      <Field label="Email of the person">
+        <TextInput name="email" type="email" autoComplete="off" required />
+      </Field>
+    ),
+    body: (form) => ({ email: email ?? text(form, "email"), systemAdmin: email === undefined }),
+    done: () => "Dash changed the System Admins.",
+  };
+}
+
 /** The changes that are possible for the status of one organization. */
-export function changesFor(organization: OperatorOrganization): OperatorChange[] {
+export function changesFor(organization: SystemOrganization): SystemChange[] {
   const { name, status, limits } = organization;
   const patch = (
-    change: Omit<OperatorChange, "method" | "path" | "body"> & { action: string; body?: OperatorChange["body"] },
-  ): OperatorChange => ({
+    change: Omit<SystemChange, "method" | "path" | "body"> & { action: string; body?: SystemChange["body"] },
+  ): SystemChange => ({
     ...change,
     method: "PATCH",
-    path: `/operator/api/organizations/${organization.id}`,
+    path: `/system/api/organizations/${organization.id}`,
     body: (form) => ({ action: change.action, ...change.body?.(form) }),
   });
 
@@ -85,7 +107,7 @@ export function changesFor(organization: OperatorOrganization): OperatorChange[]
     ];
   }
 
-  const list: OperatorChange[] = [];
+  const list: SystemChange[] = [];
   if (status === "provisioning") {
     list.push(
       patch({
@@ -111,6 +133,27 @@ export function changesFor(organization: OperatorOrganization): OperatorChange[]
         ),
         body: (form) => ({ email: text(form, "email") }),
         done: () => "Dash sent the invitation.",
+      }),
+    );
+  }
+  if (organization.member && status === "active") {
+    list.push(
+      patch({
+        action: "leave",
+        title: `Leave ${name}`,
+        note: "You lose the access to its data. A different admin gets your datasets.",
+        confirm: "Leave",
+        done: () => `You are not a member of ${name} now.`,
+      }),
+    );
+  } else if (status === "active") {
+    list.push(
+      patch({
+        action: "join",
+        title: `Join ${name}`,
+        note: "You become an admin and can see its data. Its admins see that you joined.",
+        confirm: "Join",
+        done: () => `You are an admin of ${name} now.`,
       }),
     );
   }

@@ -3,7 +3,8 @@
 ## Status
 
 Accepted. [ADR 0049](0049-one-database.md) replaces these parts: the option, the databases, `main`, the move of an existing install, and the switch.
-The parts about accounts, operators, outbound connections, limits, the scheduler, and encryption stay correct.
+[ADR 0050](0050-system-admins.md) replaces the operators.
+The parts about accounts, outbound connections, limits, the scheduler, and encryption stay correct.
 
 ## Context
 

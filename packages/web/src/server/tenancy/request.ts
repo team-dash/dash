@@ -96,8 +96,8 @@ function hidesRoute(path: string, method: string): boolean {
     return true;
   }
   plain = plain.toLowerCase().replace(/[/\\]+/g, "/");
-  const operator = (value: string) => /^\/operator(?:\/|$)/.test(value);
-  return routeClass(plain, method) !== routeClass(path, method) || operator(plain) !== operator(path);
+  const system = (value: string) => /^\/system(?:\/|$)/.test(value);
+  return routeClass(plain, method) !== routeClass(path, method) || system(plain) !== system(path);
 }
 
 /** Requests that read data. A browser can send these from a different site with no harm. */
@@ -110,8 +110,8 @@ const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
  */
 async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
   if (READ_METHODS.includes(request.method)) return true;
-  const operator = path.startsWith("/operator/");
-  if (!operator && (!path.startsWith("/api/") || bearerToken(request))) return true;
+  const system = path.startsWith("/system/");
+  if (!system && (!path.startsWith("/api/") || bearerToken(request))) return true;
   const configured = process.env.DASH_PUBLIC_URL?.trim();
   const context = { request } as Parameters<typeof isCsrfRequestAllowed>[1];
   return isCsrfRequestAllowed(
@@ -121,7 +121,7 @@ async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
         (configured !== undefined && URL.canParse(configured) && new URL(configured).origin === origin) ||
         (process.env.NODE_ENV !== "production" && URL.canParse(origin) && new URL(origin).host === hostOf(request)?.host),
       // A browser always names the origin of a write. A script with no cookie does not need one.
-      allowRequestsWithoutOriginCheck: !operator && sessionTokenOf(request) === undefined,
+      allowRequestsWithoutOriginCheck: !system && sessionTokenOf(request) === undefined,
     },
     context,
   );
@@ -131,7 +131,7 @@ async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
 export async function withRequestTenant<T>(request: Request, next: () => T | Promise<T>): Promise<T | Response> {
   const path = new URL(request.url).pathname;
   const area = routeClass(path, request.method);
-  if (area !== "system" && !acceptsHost(request)) {
+  if (area !== "health" && !acceptsHost(request)) {
     return Response.json(
       { error: { message: "Dash does not serve this address", code: "wrong_host" } },
       { status: 421, headers: { "cache-control": "no-store" } },
@@ -149,7 +149,6 @@ export async function withRequestTenant<T>(request: Request, next: () => T | Pro
       { status: 403, headers: { "cache-control": "no-store" } },
     );
   }
-  if (area === undefined || area === "system" || area === "public") return next();
   if (area !== "organization") return next();
   const resolved = await resolveOrganization(request, path.replace(/\/+$/, ""));
   return "organization" in resolved

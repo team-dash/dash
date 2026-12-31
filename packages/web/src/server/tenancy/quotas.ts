@@ -12,7 +12,7 @@ const QUERY_LIMIT_MS = 5 * 60_000;
 
 export class OrganizationLimitError extends Error {
   constructor(what: string) {
-    super(`This organization reached its limit for ${what}. Ask the operator of this server for more.`);
+    super(`This organization reached its limit for ${what}. Ask a System Admin for more.`);
     this.name = "OrganizationLimitError";
   }
 }

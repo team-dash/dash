@@ -84,7 +84,7 @@ export function egressAllowed(address: string, port: number): boolean {
   const family = version === 6 ? "ipv6" : "ipv4";
   // The documented local setup keeps its sample sources on loopback.
   if (process.env.NODE_ENV !== "production" && loopback.check(ip, family)) return true;
-  // The servers of the Dash databases stay closed, also in a range that an operator opened.
+  // The servers of the Dash databases stay closed, also in a range that a System Admin opened.
   if (state().own.get(port)?.check(ip, family)) return false;
   return !privateRanges.check(ip, family) || inPrivateRanges(currentOrganization()?.privateRanges, ip, family);
 }
@@ -156,7 +156,7 @@ function guardSockets(): void {
 
 type Dispatcher = { dispatch(options: unknown, handler: unknown): boolean };
 
-/** The key has the private ranges, so an open connection has no use after an operator closes a range. */
+/** The key has the private ranges, so an open connection has no use after a System Admin closes a range. */
 function poolKey(): string {
   const organization = currentOrganization();
   return organization ? [organization.id, ...(organization.privateRanges ?? [])].join(" ") : "none";

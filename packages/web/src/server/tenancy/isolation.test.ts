@@ -328,7 +328,7 @@ describe("a write from a different site", () => {
     expect([response.status, await response.text()]).toEqual([403, expect.stringContaining("wrong_origin")]);
   });
 
-  it.each(["/API/auth/login", "/%61pi/auth/login", "/Operator/api/session", "/%2561pi/auth/login", "//api/auth/login"])(
+  it.each(["/API/auth/login", "/%61pi/auth/login", "/System/api/session", "/%2561pi/auth/login", "//api/auth/login"])(
     "is refused at %s, which the router reads as a protected path",
     async (path) => {
       const next = vi.fn();

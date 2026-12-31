@@ -45,7 +45,7 @@ One lists the memberships of one account. The other one removes all data of a de
 
 ### The platform collections
 
-Accounts, sessions, email links, OAuth clients, the organization registry, and the operator records belong to no organization.
+Accounts, sessions, email links, OAuth clients, the organization registry, and the records of the system area belong to no organization.
 `platformCollection()` opens them. A collection is in one of the two lists, and never in both.
 
 ### Encryption
@@ -65,7 +65,7 @@ Its owner invite makes that organization and the first admin.
 The invite works until a person confirms the email address, so a wrong address or a stopped claim does not lock the instance.
 
 A gateway credential names no organization. Dash and the gateway accept it only while the instance has exactly one, and a suspended one also counts.
-An operator can delete that organization and create a new one. The old grant then applies to the new one, for the same person only.
+A System Admin can delete that organization and create a new one. The old grant then applies to the new one, for the same person only.
 
 ### Datasets
 

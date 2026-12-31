@@ -4,7 +4,7 @@ import {
   ownerInviteHashesEqual,
 } from "@dash/cloud";
 import type { Collection } from "mongodb";
-import { platformCollection, users } from "../db.ts";
+import { membershipsOfAccount, platformCollection, users } from "../db.ts";
 import {
   accounts,
   addMember,
@@ -68,9 +68,23 @@ export class OwnerInviteError extends Error {
 
 const ownerExists = () => new OwnerInviteError("owner_exists", "This instance already has an owner.");
 
+/**
+ * True when a person with a confirmed email owns this instance. A System Admin
+ * runs the server, and is an owner only as a member of the organization.
+ */
+async function hasOwner(): Promise<boolean> {
+  const confirmed = { emailVerifiedAt: { $ne: null } };
+  const collection = await accounts();
+  if (await collection.findOne({ ...confirmed, systemAdmin: { $exists: false } })) return true;
+  for (const { _id } of await collection.find({ ...confirmed, systemAdmin: true }).toArray()) {
+    if ((await membershipsOfAccount(_id)).length > 0) return true;
+  }
+  return false;
+}
+
 /** True until the owner of a managed instance confirms the email. The first person then needs the owner invite. */
 export async function ownerInviteWaits(): Promise<boolean> {
-  return managedInstanceOn() && (await (await accounts()).findOne({ emailVerifiedAt: { $ne: null } })) === null;
+  return managedInstanceOn() && !(await hasOwner());
 }
 
 /**
@@ -78,10 +92,9 @@ export async function ownerInviteWaits(): Promise<boolean> {
  * address, and the records of a claim that stopped.
  */
 async function removeUnconfirmedOwner(organization: OrganizationRef): Promise<void> {
-  const collection = await accounts();
-  await collection.deleteMany({ emailVerifiedAt: null });
+  await (await accounts()).deleteMany({ emailVerifiedAt: null });
   // A person can confirm the email at the same time. That person stays the owner.
-  if (await collection.findOne({})) throw ownerExists();
+  if (await hasOwner()) throw ownerExists();
   await runInOrganization(organization, async () => {
     await (await users()).deleteMany({});
   });

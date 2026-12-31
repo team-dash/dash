@@ -15,6 +15,7 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
+  const { redirect } = Route.useSearch();
   const bootstrap = useQuery({
     queryKey: ["auth-bootstrap"],
     queryFn: () => api<AuthBootstrap>("/api/auth/bootstrap"),
@@ -31,7 +32,8 @@ function LoginPage() {
       </FullPageMessage>
     );
   }
-  if (bootstrap.data.organizationNeeded) {
+  // A System Admin signs in before the first organization exists.
+  if (bootstrap.data.organizationNeeded && !redirect?.startsWith("/system")) {
     return <OrganizationNeeded />;
   }
   return <LoginForm ownerInvite={bootstrap.data.ownerInviteRequired} />;
@@ -41,11 +43,11 @@ function OrganizationNeeded() {
   return (
     <AuthCard title="Create an organization" subtitle="This server has no organization yet.">
       <p className="text-muted-foreground">
-        An operator creates organizations. In local development, the terminal shows a link that creates the first
-        operator. Emails also appear there.
+        A System Admin creates organizations. In local development, the terminal shows a link that makes the first
+        System Admin. Emails also appear there.
       </p>
-      <Link to="/operator" className={cn(buttonClass("primary"), "w-full")}>
-        Go to operator sign-in
+      <Link to="/login" search={{ redirect: "/system" }} className={cn(buttonClass("primary"), "w-full")}>
+        Sign in as a System Admin
       </Link>
     </AuthCard>
   );

@@ -12,7 +12,7 @@ export class InvalidEmailDomainError extends Error {
   }
 }
 
-/** The registry holds the name. Only an operator can change it. */
+/** The registry holds the name. Only a System Admin can change it. */
 export async function getSettings(): Promise<OrganizationSettings> {
   const { name } = requireOrganization();
   const row = await (await organizationSettings()).findOne({ _id: SETTINGS_ID });

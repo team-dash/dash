@@ -71,7 +71,7 @@ function SettingsPage() {
               <Field label="Organization name">
                 <TextInput value={current.name} disabled />
               </Field>
-              <p className="text-[13px] text-muted-foreground">Only an operator can change the name.</p>
+              <p className="text-[13px] text-muted-foreground">Only a System Admin can change the name.</p>
               <Field label="Email domains that can join">
                 <TextArea
                   value={domainsText ?? current.allowedEmailDomains.join("\n")}

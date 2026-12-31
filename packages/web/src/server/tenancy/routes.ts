@@ -3,11 +3,11 @@
  *
  * - `organization`: the request must name an organization. The handler gets its context.
  * - `account`: the handler works for a person, a client, or a scheduler, with no organization.
- * - `operator`: the operator area. It has its own sessions and no organization.
- * - `system`: a health check. It skips the host check.
+ * - `system`: the system area. It needs a System Admin, and no organization.
+ * - `health`: a health check. It skips the host check.
  * - `public`: the handler opens no database.
  */
-export type RouteClass = "organization" | "account" | "operator" | "system" | "public";
+export type RouteClass = "organization" | "account" | "system" | "health" | "public";
 
 interface RouteRule {
   /** An exact path, or a path that ends with `*` for each path below it. */
@@ -18,10 +18,10 @@ interface RouteRule {
 
 /** The first rule that matches applies. A server route with no rule fails the route test. */
 const RULES: readonly RouteRule[] = [
-  { path: "/healthz", class: "system" },
-  { path: "/ping", class: "system" },
+  { path: "/healthz", class: "health" },
+  { path: "/ping", class: "health" },
   { path: "/.well-known/*", class: "public" },
-  { path: "/operator/api/*", class: "operator" },
+  { path: "/system/api/*", class: "system" },
   { path: "/oauth/register", class: "account" },
   { path: "/oauth/token", class: "account" },
   { path: "/api/account/organizations", class: "account" },
@@ -49,6 +49,7 @@ const RULES: readonly RouteRule[] = [
   { path: "/api/members*", class: "organization" },
   { path: "/api/refresh/*", class: "organization" },
   { path: "/api/settings", class: "organization" },
+  { path: "/api/system-access", class: "organization" },
   { path: "/api/tokens*", class: "organization" },
   { path: "/api/users/me", class: "organization" },
   { path: "/api/workspaces*", class: "organization" },

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hashOwnerInviteToken, newOwnerInviteToken } from "@dash/cloud";
 import { getAuthBootstrap } from "../bootstrap.ts";
-import { accounts } from "../tenancy/accounts.ts";
+import { accounts, createAccount } from "../tenancy/accounts.ts";
 import { installEgressGuard } from "../tenancy/egress.ts";
 import { TEST_PASSWORD, destroyTenancy, emailedToken, send, useFreshTenancy } from "../tenancy/test-tenancy.ts";
 import { withRawDatabase } from "../test-db.ts";
@@ -75,6 +75,20 @@ describe("managed owner invite", () => {
       expect(await db.collection("users").distinct("email")).toEqual(["ada@example.com"]);
       expect(await db.collection("organizations").countDocuments()).toBe(1);
     });
+  });
+
+  it("does not take a System Admin for the owner, but keeps an owner who gets that role", async () => {
+    const input = { name: "Sys", password: TEST_PASSWORD, emailVerified: true };
+    const { _id } = await createAccount({ ...input, email: "sys@example.com" });
+    const system = { $set: { systemAdmin: true as const } };
+    await (await accounts()).updateOne({ _id }, system);
+    expect((await claim(await newInvite())).status).toBe(201);
+    expect(await (await accounts()).distinct("email")).toEqual(["ada@example.com", "sys@example.com"]);
+
+    // An open invite would let a different person take the organization.
+    const confirmed = { $set: { ...system.$set, emailVerifiedAt: new Date().toISOString() } };
+    await (await accounts()).updateOne({ email: "ada@example.com" }, confirmed);
+    expect(await refusal(await claim(await newInvite(), "eve@example.com"))).toEqual([403, "owner_exists"]);
   });
 
   it("refuses an expired invite", async () => {

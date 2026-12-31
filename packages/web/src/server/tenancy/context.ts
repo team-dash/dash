@@ -5,9 +5,9 @@ import type { OrganizationLimits } from "@dash/core";
 export interface OrganizationRef {
   id: string;
   name: string;
-  /** Private networks that an operator opened for the data sources of this organization, in CIDR notation. */
+  /** Private networks that a System Admin opened for the data sources of this organization, in CIDR notation. */
   privateRanges?: readonly string[];
-  /** Limits that an operator changed. */
+  /** Limits that a System Admin changed. */
   limits?: Partial<OrganizationLimits>;
 }
 

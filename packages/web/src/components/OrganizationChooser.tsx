@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import type { AccountOrganizations } from "@dash/core";
 import { USER_ROLE_LABELS } from "@dash/core";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "~/lib/api";
-import { organizationHref } from "~/lib/organization";
+import { organizationHref, pageOrganizationId } from "~/lib/organization";
 import { AuthCard, FullPageMessage } from "./ui";
 
 export function useAccountOrganizations(enabled = true) {
@@ -12,6 +13,13 @@ export function useAccountOrganizations(enabled = true) {
     queryFn: () => api<AccountOrganizations>("/api/account/organizations"),
     enabled,
   });
+}
+
+/** The organization of this page. A page of a person with one organization can have no organization in its address. */
+export function useOrganizationName(): string | undefined {
+  const organizations = useAccountOrganizations().data?.organizations;
+  const id = pageOrganizationId();
+  return (id ? organizations?.find((item) => item.id === id) : organizations?.[0])?.name;
 }
 
 /** True for an answer that the person can solve with a choice of organization. */
@@ -64,6 +72,11 @@ export function OrganizationChooser({ href, notFound }: { href: string; notFound
           ))}
         </ul>
       )}
+      {account.data.account.systemAdmin ? (
+        <Link to="/system" className="link">
+          Manage this server
+        </Link>
+      ) : null}
     </AuthCard>
   );
 }

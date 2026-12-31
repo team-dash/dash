@@ -122,7 +122,7 @@ pnpm org create --name Acme --email you@example.com
 
 With no email settings, the terminal shows the invitation email. Open its link to set a password.
 
-You can also use the operator area. The first start prints a link for the first operator. See [Operators](#operators).
+You can also use the system area. The first start prints a link that makes the first System Admin. See [System Admins](#system-admins).
 
 Set `MONGODB_URI` in `.env` or the environment before starting the app. `pnpm dev` reads the repo `.env`; a variable already set in the environment wins. The path is the database name (`/dash`). Dash creates that database the first time it connects. It does not start on a database of an older Dash version. A username without `authSource` authenticates against `admin`, where Atlas stores SCRAM users, and that user needs the `readWrite` role on the database. Change `DASH_SECRET` before exposing the app.
 
@@ -172,13 +172,13 @@ These rules apply to each organization:
 
 - Registration is closed. Each person needs an invitation.
 - An invitation proves the email address. Without that proof, a person confirms the address before the first sign-in.
-- Only an operator can change the organization name.
+- Only a System Admin can change the organization name.
 - SAP HANA, Couchbase, and Db2 sources are off. Their drivers open connections that Dash cannot check.
-- In production, a source cannot use a private or local address. An operator can open a private network for one organization, for example the network of a server that you host.
+- In production, a source cannot use a private or local address. A System Admin can open a private network for one organization, for example the network of a server that you host.
 - A source needs its own credentials. BigQuery needs a service account key, and OpenSearch with a region needs AWS keys.
 - A MongoDB source uses a user name and a password. A connection string cannot name a file on the server.
 
-Each organization has these limits. An operator can change them.
+Each organization has these limits. A System Admin can change them.
 
 | Limit | Default |
 | --- | --- |
@@ -187,31 +187,41 @@ Each organization has these limits. An operator can change them.
 | Data sources | 100 |
 | Dataset rows | 5,000,000 |
 
-### Operators
+### System Admins
 
-An operator creates organizations at `/operator`. An operator account is separate from all other accounts, and it cannot read the data of an organization.
+Dash has three roles:
 
-`pnpm org operator` prints a one-time link for a new operator. `DASH_SECRET` signs the link, so the server needs no other setting. Run the command with the `DASH_SECRET` and the `DASH_PUBLIC_URL` of the server:
+| Role | Can do |
+| --- | --- |
+| User | Work in an organization |
+| Admin | Manage one organization |
+| System Admin | Manage all organizations, their limits, and the accounts |
+
+A System Admin has a normal account and opens the system area at `/system`. The role gives no access to the data of an organization. To see that data, a System Admin joins the organization as an admin. The admins of the organization see each such change on the **Members** page.
+
+`pnpm org system-admin` prints a one-time link that makes a System Admin. `DASH_SECRET` signs the link, so the server needs no other setting. Run the command with the `DASH_SECRET` and the `DASH_PUBLIC_URL` of the server:
 
 ```bash
 read -rs DASH_SECRET && export DASH_SECRET
 ```
 
 ```bash
-DASH_PUBLIC_URL=https://dash.example.com pnpm org operator
+DASH_PUBLIC_URL=https://dash.example.com pnpm org system-admin
 ```
 
-The link works for 24 hours. Use `--hours` for a different time, up to 168 hours. A person with `DASH_SECRET` can make an operator, so keep it safe. A development server prints a link at the first start.
+The link works for 24 hours. Use `--hours` for a different time, up to 168 hours. The person enters the password of their account, or makes a new account. A person with `DASH_SECRET` can make a System Admin, so keep it safe. A development server prints a link at the first start.
 
-A session lasts 30 minutes. Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/operator*`. That path contains the pages and the API.
+Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/system*`. That path contains the pages and the API.
 
-An operator can:
+A System Admin can:
 
 - Create an organization and invite its first administrator.
 - Suspend an organization and start it again.
-- Delete an organization. Dash removes its data after 30 days. Before that time, an operator can stop the deletion.
+- Delete an organization. Dash removes its data after 30 days. Before that time, a System Admin can stop the deletion.
 - Change the limits and the private networks of an organization.
 - Stop an account.
+- Give the role to a person who has an account, and take it away.
+- Join an organization and leave it.
 
 ### Email
 
@@ -382,7 +392,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Login, invitations, and password reset by email
 - [x] User profile
 - [x] Many organizations in one server, each with multiple workspaces
-- [x] Operator area: create, limit, suspend, and delete organizations
+- [x] System area: create, limit, suspend, and delete organizations
 - [x] Personal workspaces, private by default, with access for selected organization members
 - [x] Shared workspaces that organization admins create and manage
 - [x] Viewer and editor access, with workspace checks for dashboard API and MCP requests
@@ -534,7 +544,8 @@ A session request must name its organization in the `x-dash-organization-id` hea
 | GET/POST | `/api/tokens` | Session only; token value shown once. POST issues agent tokens and requires the `mcp` scope |
 | DELETE | `/api/tokens/:id` | Revoke |
 | POST | `/api/system/tick` | Answers 404 unless `DASH_SCHEDULER` is `external`. Needs the scheduler secret. Starts the due work |
-| GET/POST/PATCH/DELETE | `/operator/api/*` | Operator session only |
+| GET/POST/PATCH/DELETE | `/system/api/*` | Session of a System Admin only. `session` and `link` are public. Each change needs the password |
+| GET | `/api/system-access` | Admin session only. Lists when a System Admin joined or left the organization |
 | GET/POST | `/mcp` | Bearer token with `mcp` scope. A 401 has a `WWW-Authenticate` challenge that points to the OAuth metadata |
 | GET | `/.well-known/oauth-protected-resource` | Public. RFC 9728 metadata for `/mcp`. Also served at `/.well-known/oauth-protected-resource/mcp` |
 | GET | `/.well-known/oauth-authorization-server` | Public. RFC 8414 metadata |
@@ -600,7 +611,7 @@ A widget link opens a view of the dashboard that shows only that widget. The wid
 | `pnpm dev` | Start `@dash/web` |
 | `pnpm org create\|list` | Create or list organizations |
 | `pnpm org verify` | Mark the email address of an account as confirmed |
-| `pnpm org operator` | Make a one-time link for a new operator, or remove an operator |
+| `pnpm org system-admin` | Make a one-time link for a new System Admin, or remove the role |
 | `pnpm dev:site` | Start the public website (`@dash/site`) on port 3001 |
 | `pnpm lint` | Biome lint and format check (`@dash/site`) |
 | `pnpm test:services:start` | Start warehouse clusters (Docker Compose) |
@@ -719,7 +730,7 @@ pnpm exec wrangler secret put RESEND_API_KEY
 
 `wrangler.jsonc` sets `EMAIL_FROM` to `hello@dash.io`. Resend must have `dash.io` as a verified domain.
 
-The demo holds many organizations. Make a link for the first operator with `pnpm org operator`. See [Operators](#operators).
+The demo holds many organizations. Make a link for the first System Admin with `pnpm org system-admin`. See [System Admins](#system-admins).
 
 Until each secret is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on that database. The database must be empty at the first start.
 

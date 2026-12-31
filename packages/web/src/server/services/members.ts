@@ -29,8 +29,8 @@ import { releasePersonalWorkspace } from "./workspaces.ts";
 
 const HOUR = 1000 * 60 * 60;
 export const INVITATION_TTL_MS = HOUR * 24 * 7;
-/** The sender of the first invitation of an organization. An operator has no user in the organization. */
-export const OPERATOR = "operator";
+/** The sender of the first invitation of an organization. A System Admin can have no user in the organization. */
+export const SYSTEM = "system";
 
 export class LastAdminError extends Error {
   constructor() {
@@ -299,7 +299,7 @@ async function findOpenInvitation(token: string): Promise<InvitationDoc | undefi
 
 /** An invitation is valid only while its sender is an admin. */
 async function inviterIsAdmin(row: InvitationDoc): Promise<boolean> {
-  if (row.invitedBy === OPERATOR) return true;
+  if (row.invitedBy === SYSTEM) return true;
   return (await findActiveMember(row.invitedBy))?.role === "admin";
 }
 

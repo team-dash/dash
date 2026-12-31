@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
-import type { PublicInvitation, PublicUser, UserRole } from "@dash/core";
+import type { PublicInvitation, PublicUser, SystemAccessEntry, UserRole } from "@dash/core";
 import { USER_ROLE_LABELS, USER_ROLES } from "@dash/core";
 import { api } from "~/lib/api";
 import { fetchMe } from "~/lib/session";
@@ -43,6 +43,11 @@ function MembersPage() {
   const invitations = useQuery({
     queryKey: ["invitations"],
     queryFn: async () => (await api<{ invitations: PublicInvitation[] }>("/api/invitations")).invitations,
+    enabled: isAdmin,
+  });
+  const access = useQuery({
+    queryKey: ["system-access"],
+    queryFn: async () => (await api<{ entries: SystemAccessEntry[] }>("/api/system-access")).entries,
     enabled: isAdmin,
   });
   const [sent, setSent] = useState<PublicInvitation | null>(null);
@@ -99,6 +104,14 @@ function MembersPage() {
                 {invitations.isPending ? "Loading invitations…" : "No open invitations."}
               </p>
             )}
+          </Panel>
+        ) : null}
+
+        {access.isError ? (
+          <p className="text-negative">{access.error.message}</p>
+        ) : access.data && access.data.length > 0 ? (
+          <Panel title="Access by System Admins" note="A System Admin runs this server. They see the data only as a member.">
+            <AccessTable entries={access.data} />
           </Panel>
         ) : null}
       </PageBody>
@@ -277,6 +290,37 @@ function MembersTable({
         </table>
       </div>
     </>
+  );
+}
+
+const ACCESS_LABELS: Record<SystemAccessEntry["action"], string> = {
+  join_organization: "Joined as an admin",
+  leave_organization: "Left",
+  invite_admin: "Invited an admin",
+};
+
+function AccessTable({ entries }: { entries: SystemAccessEntry[] }) {
+  return (
+    <div className="card table-scroll">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>System Admin</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.id}>
+              <td className="tabular whitespace-nowrap text-muted-foreground">{new Date(entry.at).toLocaleString()}</td>
+              <td>{entry.by}</td>
+              <td>{ACCESS_LABELS[entry.action]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

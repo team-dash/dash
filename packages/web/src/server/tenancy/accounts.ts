@@ -16,6 +16,8 @@ export interface AccountDoc {
   disabledAt: string | null;
   /** Null until the person opens a link that Dash sent to this email. */
   emailVerifiedAt: string | null;
+  /** Set for a person who manages all organizations. The role gives no access to the data of an organization. */
+  systemAdmin?: true;
 }
 
 export class AccountEmailTakenError extends Error {

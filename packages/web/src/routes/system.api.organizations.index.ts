@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { json } from "~/server/http";
-import { audited } from "~/server/operator/audit";
-import { operatorChange, operatorRead } from "~/server/operator/http";
-import { findOrganization, inviteAdmin, listForOperator } from "~/server/operator/organizations";
+import { audited } from "~/server/system/audit";
+import { systemChange, systemRead } from "~/server/system/http";
+import { findOrganization, inviteAdmin, listForSystem } from "~/server/system/organizations";
 import { createOrganization } from "~/server/tenancy/provisioning";
 
 const bodySchema = z.object({
@@ -11,15 +11,15 @@ const bodySchema = z.object({
   adminEmail: z.string().trim().toLowerCase().email("Enter a valid email address for the first admin"),
 });
 
-export const Route = createFileRoute("/operator/api/organizations/")({
+export const Route = createFileRoute("/system/api/organizations/")({
   server: {
     handlers: {
-      GET: operatorRead(async () => json({ organizations: await listForOperator() })),
-      POST: operatorChange(bodySchema, async (operator, { name, adminEmail }) => {
-        const entry = { operator: operator.email, action: "create_organization", target: name } as const;
+      GET: systemRead(async (admin) => json({ organizations: await listForSystem(admin) })),
+      POST: systemChange(bodySchema, async (admin, { name, adminEmail }) => {
+        const entry = { by: admin.email, action: "create_organization", target: name } as const;
         const { id } = await audited({ ...entry, detail: `First admin: ${adminEmail}` }, () => createOrganization(name));
         const row = await findOrganization(id);
-        // The organization exists now. After a failed email, the operator can send the invitation again.
+        // The organization exists now. After a failed email, the System Admin can send the invitation again.
         const invited = await inviteAdmin(row!, adminEmail).then(
           () => true,
           (cause: unknown) => {

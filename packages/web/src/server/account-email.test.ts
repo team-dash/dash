@@ -85,7 +85,7 @@ describe("account email", () => {
     expect((await login("ann@example.com", NEW_PASSWORD)).status).toBe(200);
     expect((await send("GET", "/api/dashboards", session)).status).toBe(401);
     expect((await send("GET", "/api/dashboards", { token: tokens[0] })).status).toBe(401);
-    // The old token must also stay closed after an operator opens the organization again.
+    // The old token must also stay closed after a System Admin opens the organization again.
     await runInOrganization(closed, async () => {
       expect(await (await apiTokens()).countDocuments({ revokedAt: null })).toBe(0);
     });

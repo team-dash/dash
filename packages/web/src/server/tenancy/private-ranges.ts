@@ -1,6 +1,6 @@
 import net from "node:net";
 
-/** An operator can open a part of these ranges. The other private ranges stay closed for each organization. */
+/** A System Admin can open a part of these ranges. The other private ranges stay closed for each organization. */
 const PRIVATE_NETWORKS = ["10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
 
 /** The metadata services of cloud platforms in the ranges above. They give credentials of the server. */
@@ -25,7 +25,7 @@ function blockList(ranges: readonly string[]): net.BlockList {
   return list;
 }
 
-/** True when an operator can give this range to an organization. */
+/** True when a System Admin can give this range to an organization. */
 export function isPrivateRange(range: string): boolean {
   const part = split(range);
   if (!part) return false;
@@ -35,7 +35,7 @@ export function isPrivateRange(range: string): boolean {
   });
 }
 
-/** True when the address is in a range that an operator opened for this organization. */
+/** True when the address is in a range that a System Admin opened for this organization. */
 export function inPrivateRanges(ranges: readonly string[] | undefined, ip: string, family: "ipv4" | "ipv6"): boolean {
   if (!ranges || ranges.length === 0 || METADATA.check(ip, family)) return false;
   return blockList(ranges.filter(isPrivateRange)).check(ip, family);

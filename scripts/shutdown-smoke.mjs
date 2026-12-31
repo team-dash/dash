@@ -84,7 +84,7 @@ function mongoRelay() {
   });
 }
 
-/** Confirm the email of the owner, and open a private range. An operator can do both. */
+/** Confirm the email of the owner, and open a private range. A System Admin can do both. */
 async function prepareOwner(range) {
   const client = await new MongoClient(mongoUri).connect();
   try {

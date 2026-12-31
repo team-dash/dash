@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "~/lib/api";
 import { Button, Field, TextInput } from "~/components/ui";
 
-/** One change of the operator area. Dash asks for the password before it sends the change. */
-export interface OperatorChange {
+/** One change of the system area. Dash asks for the password before it sends the change. */
+export interface SystemChange {
   title: string;
   /** What the change does, in one or two sentences. */
   note?: string;
@@ -19,11 +19,11 @@ export interface OperatorChange {
   done: (response: Record<string, unknown>) => string;
 }
 
-export function OperatorConfirm({
+export function SystemConfirm({
   change,
   onClose,
 }: {
-  change: OperatorChange;
+  change: SystemChange;
   onClose: (message?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,7 +39,7 @@ export function OperatorConfirm({
     onSuccess: (response) => onClose(change.done(response)),
     // The password was not correct, or the change failed. The person types it again.
     onError: () => setPassword(""),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["operator"] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["system"] }),
   });
 
   useEffect(() => {

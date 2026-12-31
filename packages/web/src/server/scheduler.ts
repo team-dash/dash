@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashSecret, safeEqualHex } from "./crypto.ts";
 import { refreshJobsV2, refreshSchedules } from "./db.ts";
-import { removeDeletedOrganizations } from "./operator/organizations.ts";
+import { removeDeletedOrganizations } from "./system/organizations.ts";
 import { drainRefreshJobs } from "./refresh/runner.ts";
 import { scanDueSchedules } from "./refresh/scan.ts";
 import { refreshExecutionAllowed } from "./refresh/switch.ts";

@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/account/organizations")({
         const account = bearerToken(request) ? undefined : await sessionAccount(request);
         if (!account) return error(401, "Authentication required", "unauthenticated");
         return json({
-          account: { id: account._id, email: account.email, name: account.name },
+          account: { id: account._id, email: account.email, name: account.name, systemAdmin: account.systemAdmin === true },
           organizations: await accountOrganizations(account._id),
         } satisfies AccountOrganizations);
       },

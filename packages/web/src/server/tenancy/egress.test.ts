@@ -67,7 +67,7 @@ describe("connection guard in production", () => {
     ]);
   });
 
-  it("opens a private range only for the organization that an operator gave it to", () => {
+  it("opens a private range only for the organization that a System Admin gave it to", () => {
     vi.stubEnv("NODE_ENV", "production");
     const acme = {
       ...organization("acme"),
@@ -138,7 +138,7 @@ it("refuses each address of the Dash database server, in each spelling", async (
   expect(spellings.filter((address) => egressAllowed(address, 27017))).toEqual([]);
   expect(egressAllowed("203.0.113.7", 5432)).toBe(true);
 
-  // An operator can open the network of that server, but not the server.
+  // A System Admin can open the network of that server, but not the server.
   const own = new net.Socket().on("error", () => undefined);
   own.connect({ host: "10.9.9.9", port: 27017, lookup: appDatabaseLookup() }).destroy();
   const acme = { ...organization("acme"), privateRanges: ["10.0.0.0/8"] };
@@ -161,7 +161,7 @@ describe("connection pools", () => {
     expect(third).not.toBe(first);
   });
 
-  it("does not use an open connection after an operator changes the private ranges", async () => {
+  it("does not use an open connection after a System Admin changes the private ranges", async () => {
     const request = async () => void (await (await fetch(`http://127.0.0.1:${port}/`)).text());
     for (const privateRanges of [["10.0.0.0/8"], []]) {
       await runInOrganization({ ...organization("one"), privateRanges }, request);

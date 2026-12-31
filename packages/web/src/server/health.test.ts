@@ -59,7 +59,7 @@ describe("database health checks", () => {
       await destroyAppDatabase();
       relay.close();
     }
-  }, 20_000);
+  });
 
   it("returns 503 when the database URI is invalid", async () => {
     await closeDb();
@@ -100,7 +100,7 @@ describe("database health checks", () => {
       pong: false,
       database: "disconnected",
     });
-  }, 15_000);
+  });
 
   it("returns 503 when the probe throws a non-error", async () => {
     await useFreshAppDatabase();

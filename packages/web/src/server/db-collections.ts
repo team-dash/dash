@@ -1,6 +1,6 @@
 import type { Db, IndexDescription } from "mongodb";
 
-/** The collections of the server. Only sign-in, the operator area, and the registry use them. */
+/** The collections of the server. Only sign-in, the system area, and the registry use them. */
 export const PLATFORM_COLLECTIONS = [
   "organizations",
   "accounts",
@@ -9,10 +9,8 @@ export const PLATFORM_COLLECTIONS = [
   "rate_limits",
   "oauth_clients",
   "cloud_instance",
-  "operators",
-  "operator_sessions",
-  "operator_invites",
-  "operator_audit",
+  "system_links",
+  "system_audit",
 ] as const;
 
 /** The collections that hold the documents of all organizations. Each document names its organization. */
@@ -235,11 +233,11 @@ const TENANT_INDEXES: NamedIndex[] = [
 
 const PLATFORM_INDEXES: NamedIndex[] = [
   index("organizations", { nameKey: 1 }, { unique: true, name: "organizations_name" }),
-  index("operators", { email: 1 }, { unique: true, name: "operators_email" }),
-  index("operator_sessions", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "operator_sessions_expiry" }),
-  index("operator_invites", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "operator_invites_expiry" }),
-  index("operator_audit", { at: -1 }, { name: "operator_audit_time" }),
+  index("system_links", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "system_links_expiry" }),
+  index("system_audit", { at: -1, _id: -1 }, { name: "system_audit_time" }),
+  index("system_audit", { organizationId: 1, at: -1, _id: -1 }, { name: "system_audit_organization" }),
   index("accounts", { email: 1 }, { unique: true, name: "accounts_email" }),
+  index("accounts", { systemAdmin: 1 }, { sparse: true, name: "accounts_system_admin" }),
   index("sessions", { tokenHash: 1 }, { unique: true, name: "sessions_token_hash" }),
   index("sessions", { userId: 1 }, { name: "sessions_user" }),
   index("oauth_clients", { unusedUntil: 1 }, { expireAfterSeconds: 0, name: "oauth_clients_unused" }),

@@ -155,7 +155,7 @@ describe("refresh read tools", () => {
     expect(map.ok).toBe(true);
     const valid = await validateDependencies(auth);
     expect(valid.valid).toBe(true);
-  }, 20_000);
+  });
 
   it("publishes the four read tools with structured errors", async () => {
     const admin = await createUser({ email: "tools@example.com", name: "Admin", password: "password123", role: "admin" });

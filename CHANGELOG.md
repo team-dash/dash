@@ -10,9 +10,11 @@ All notable changes to Dash are documented here.
   Each organization has its own encryption key and connection pools.
   `pnpm org create` creates an organization. An administrator can remove a member.
   See [ADR 0048](docs/adr/0048-multi-tenancy.md), [ADR 0049](docs/adr/0049-one-database.md), and [Organizations](README.md#organizations).
-- An operator creates, suspends, and deletes organizations at `/operator`. Each organization has limits.
-  `DASH_SECRET` signs the link for a new operator.
-  See [Operators](README.md#operators).
+- A System Admin creates, suspends, and deletes organizations at `/system`. Each organization has limits.
+  A System Admin must join an organization to see its data, and its admins see that.
+  `DASH_SECRET` signs the link for the first System Admin.
+  See [System Admins](README.md#system-admins).
+- The sidebar shows the name of the organization.
 - Dash sends invitations, address confirmations, and password reset links by email. See [Email](README.md#email).
 - `DASH_SCHEDULER` lets an external scheduler start the refresh work. See [Scheduler](README.md#scheduler).
 - ADR 0047 records the Cloud MCP gateway for Phase 3.
@@ -40,7 +42,7 @@ All notable changes to Dash are documented here.
 - Dash does not start on a database of an earlier version, and does not change it. Use an empty database. There is no automatic upgrade.
 - A production server needs `DASH_PUBLIC_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, and `DASH_TRUST_PROXY`.
 - A person needs an invitation to get an account. The `/register` page is only for the owner of a managed instance.
-- In production, a data source cannot use a private or local address. An operator can open a private network for one organization.
+- In production, a data source cannot use a private or local address. A System Admin can open a private network for one organization.
 - The app does not offer SAP HANA, Couchbase, and Db2 sources. Their native drivers open connections that Dash cannot check.
 - `demo.dash.io` holds many organizations. It starts with an empty database.
 - Dash Cloud lists 5 compute hours on Free, 40 hours on Pro, and 300 hours on Business. The prices and the plan names stay the same. The Free, Pro, and Business buttons open the waitlist. The Enterprise button stays Contact us. See [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md).

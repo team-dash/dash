@@ -1,8 +1,8 @@
-import type { OperatorOrganization, OrganizationLimits } from "@dash/core";
+import type { OrganizationLimits, SystemOrganization } from "@dash/core";
 import { closeOrganizationAdapters } from "../adapters/registry.ts";
-import { nowIso, removeOrganizationData, users } from "../db.ts";
-import { OPERATOR, invitePerson } from "../services/members.ts";
-import { accounts } from "../tenancy/accounts.ts";
+import { membershipsOfAccount, nowIso, removeOrganizationData, users } from "../db.ts";
+import { LastAdminError, SYSTEM, invitePerson, removeMember } from "../services/members.ts";
+import { accounts, addMember, type AccountDoc } from "../tenancy/accounts.ts";
 import { runInOrganization } from "../tenancy/context.ts";
 import { isPrivateRange } from "../tenancy/private-ranges.ts";
 import { provisionOrganization } from "../tenancy/provisioning.ts";
@@ -14,19 +14,19 @@ import {
   setOrganizationSuspended,
   type OrganizationDoc,
 } from "../tenancy/registry.ts";
-import { audited } from "./audit.ts";
+import { AUTOMATIC, audited } from "./audit.ts";
 
 /** A deletion can stop until this time. Dash then removes the data. */
 const DELETE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The change is not possible now, or the input is not correct. */
-export class OperatorChangeError extends Error {
+export class SystemChangeError extends Error {
   constructor(
     message: string,
     readonly status = 409,
   ) {
     super(message);
-    this.name = "OperatorChangeError";
+    this.name = "SystemChangeError";
   }
 }
 
@@ -34,7 +34,7 @@ export async function findOrganization(id: string): Promise<OrganizationDoc | un
   return (await (await organizations()).findOne({ _id: id, status: { $ne: "deleted" } })) ?? undefined;
 }
 
-/** True when a person can manage this organization. The operator sees only this answer, and not the members. */
+/** True when a person can manage this organization. A System Admin sees only this answer, and not the members. */
 async function hasAdmin(row: OrganizationDoc): Promise<boolean> {
   const ids = await runInOrganization(organizationRef(row), async () =>
     (await users()).distinct("_id", { role: "admin", removing: { $exists: false } }),
@@ -42,7 +42,7 @@ async function hasAdmin(row: OrganizationDoc): Promise<boolean> {
   return (await (await accounts()).findOne({ _id: { $in: ids }, disabledAt: null })) !== null;
 }
 
-async function view(row: OrganizationDoc): Promise<OperatorOrganization> {
+async function view(row: OrganizationDoc, member: boolean): Promise<SystemOrganization> {
   const admin = row.status !== "active" || (await hasAdmin(row));
   return {
     id: row._id,
@@ -50,68 +50,98 @@ async function view(row: OrganizationDoc): Promise<OperatorOrganization> {
     status: row.status,
     createdAt: row.createdAt,
     needsAdmin: !admin,
+    member,
     privateRanges: row.privateRanges ?? [],
     limits: { ...DEFAULT_LIMITS, ...row.limits },
     deleteAfter: row.deleteAfter ?? null,
   };
 }
 
-export async function listForOperator(): Promise<OperatorOrganization[]> {
+export async function listForSystem(admin: AccountDoc): Promise<SystemOrganization[]> {
+  const joined = new Set((await membershipsOfAccount(admin._id)).map((row) => row.organizationId));
   const rows = await (await organizations()).find({ status: { $ne: "deleted" } }).sort({ nameKey: 1 }).toArray();
-  return Promise.all(rows.map(view));
+  return Promise.all(rows.map((row) => view(row, joined.has(row._id))));
 }
 
-/** Send the invitation of an admin to their email. The operator never gets the link. */
+/** Send the invitation of an admin to their email. The System Admin never gets the link. */
 export async function inviteAdmin(row: OrganizationDoc, email: string): Promise<void> {
-  if (row.status !== "active") throw new OperatorChangeError("The organization is not active.");
-  // An admin invites the other people. An operator helps only when nobody can.
-  if (await hasAdmin(row)) throw new OperatorChangeError("This organization has an admin, who can invite people.");
-  await runInOrganization(organizationRef(row), () => invitePerson({ email, role: "admin", invitedBy: OPERATOR }));
+  if (row.status !== "active") throw new SystemChangeError("The organization is not active.");
+  // An admin invites the other people. A System Admin helps only when nobody can.
+  if (await hasAdmin(row)) throw new SystemChangeError("This organization has an admin, who can invite people.");
+  await runInOrganization(organizationRef(row), () => invitePerson({ email, role: "admin", invitedBy: SYSTEM }));
+}
+
+/**
+ * Make a System Admin an admin of the organization. The role alone gives no
+ * access to its data. The members see the person in the member list, and the
+ * admins see the time in `readAccess`.
+ */
+export async function join(row: OrganizationDoc, account: AccountDoc): Promise<void> {
+  if (row.status !== "active") throw new SystemChangeError("The organization is not active.");
+  const memberships = await membershipsOfAccount(account._id);
+  if (memberships.some((item) => item.organizationId === row._id)) {
+    throw new SystemChangeError("You are a member of this organization.");
+  }
+  await addMember(organizationRef(row), account, "admin");
+}
+
+/** End the membership of a System Admin. A different admin gets the datasets, and must exist. */
+export async function leave(row: OrganizationDoc, account: AccountDoc): Promise<void> {
+  if (row.status !== "active") throw new SystemChangeError("The organization is not active.");
+  const left = await runInOrganization(organizationRef(row), async () => {
+    const other = { _id: { $ne: account._id }, role: "admin" as const, removing: { $exists: false } };
+    const next = await (await users()).findOne(other);
+    if (!next) throw new SystemChangeError(new LastAdminError().message);
+    return removeMember(account._id, next._id);
+  }).catch((error: unknown) => {
+    throw error instanceof LastAdminError ? new SystemChangeError(error.message) : error;
+  });
+  if (!left) throw new SystemChangeError("You are not a member of this organization.");
 }
 
 export async function suspend(row: OrganizationDoc): Promise<void> {
-  if (!(await setOrganizationSuspended(row._id, true))) throw new OperatorChangeError("The organization is not active.");
+  if (!(await setOrganizationSuspended(row._id, true))) throw new SystemChangeError("The organization is not active.");
   await closeOrganizationAdapters(row._id);
 }
 
 export async function resume(row: OrganizationDoc): Promise<void> {
   if (!(await setOrganizationSuspended(row._id, false))) {
-    throw new OperatorChangeError("The organization is not suspended.");
+    throw new SystemChangeError("The organization is not suspended.");
   }
 }
 
 /** Complete a creation that stopped. */
 export async function complete(row: OrganizationDoc): Promise<void> {
-  if (row.status !== "provisioning") throw new OperatorChangeError("The organization is complete.");
+  if (row.status !== "provisioning") throw new SystemChangeError("The organization is complete.");
   await provisionOrganization(row);
 }
 
 /** Stop the organization now. Dash removes its data after 30 days. */
 export async function startDeletion(row: OrganizationDoc, name: string): Promise<void> {
-  if (cleanName(name) !== row.name) throw new OperatorChangeError("The name does not match.", 400);
+  if (cleanName(name) !== row.name) throw new SystemChangeError("The name does not match.", 400);
   const deleteAfter = new Date(Date.now() + DELETE_AFTER_MS).toISOString();
   const result = await (await organizations()).updateOne(
     { _id: row._id, status: { $in: ["provisioning", "active", "suspended"] } },
     { $set: { status: "deleting", deleteAfter, updatedAt: nowIso() } },
   );
-  if (result.matchedCount !== 1) throw new OperatorChangeError("The organization changed. Refresh the page.");
+  if (result.matchedCount !== 1) throw new SystemChangeError("The organization changed. Refresh the page.");
   await closeOrganizationAdapters(row._id);
 }
 
-/** Stop a deletion. The organization stays suspended until an operator resumes it. */
+/** Stop a deletion. The organization stays suspended until a System Admin resumes it. */
 export async function stopDeletion(row: OrganizationDoc): Promise<void> {
   // After this time, `removeDeletedOrganizations` can already remove the data.
   const result = await (await organizations()).updateOne(
     { _id: row._id, status: "deleting", deleteAfter: { $gt: nowIso() } },
     { $set: { status: "suspended", updatedAt: nowIso() }, $unset: { deleteAfter: "" } },
   );
-  if (result.matchedCount !== 1) throw new OperatorChangeError("It is too late to stop this deletion.");
+  if (result.matchedCount !== 1) throw new SystemChangeError("It is too late to stop this deletion.");
 }
 
 export async function changePrivateRanges(row: OrganizationDoc, ranges: string[]): Promise<void> {
   const wrong = ranges.filter((range) => !isPrivateRange(range));
   if (wrong.length > 0) {
-    throw new OperatorChangeError(`Not a private range that Dash can open: ${wrong.join(", ")}`, 400);
+    throw new SystemChangeError(`Not a private range that Dash can open: ${wrong.join(", ")}`, 400);
   }
   await (await organizations()).updateOne(
     { _id: row._id },
@@ -134,7 +164,7 @@ export async function removeDeletedOrganizations(now = new Date()): Promise<numb
     .toArray();
   const errors: unknown[] = [];
   for (const row of due) {
-    const entry = { operator: "system", action: "remove_organization_data", target: row.name } as const;
+    const entry = { by: AUTOMATIC, action: "remove_organization_data", target: row.name } as const;
     await audited({ ...entry, organizationId: row._id }, async () => {
       await removeOrganizationData(row._id);
       await (await organizations()).updateOne(
