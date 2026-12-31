@@ -247,6 +247,7 @@ describe("organization lifecycle", () => {
     expect(emailsTo("new@example.com")).toEqual([]);
     const body = { password: PASSWORD, email: ada.account.email, disabled: true };
     expect((await send("PATCH", "/operator/api/accounts", operator, body)).status).toBe(200);
+    expect(await change(operator, id, { ...invite, email: ada.account.email })).toBe(409);
     expect(await change(operator, id, invite)).toBe(200);
     expect(emailsTo("new@example.com")).toHaveLength(1);
   });

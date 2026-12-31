@@ -1,4 +1,4 @@
-import type { AggregationCursor, AnyBulkWriteOperation, Collection, Document, FindCursor } from "mongodb";
+import type { AggregateOptions, AnyBulkWriteOperation, Collection, Document, FindCursor } from "mongodb";
 
 /**
  * The only way to the documents of an organization.
@@ -28,7 +28,12 @@ type Operation =
   | "distinct"
   | "bulkWrite";
 
-export type TenantCollection<T extends Document> = Pick<Collection<T>, Operation>;
+export type TenantCollection<T extends Document> = Pick<Collection<T>, Exclude<Operation, "aggregate">> & {
+  aggregate<R extends Document>(pipeline: Document[], options?: AggregateOptions): AggregationResult<R>;
+};
+
+/** A complete cursor can add a stage such as `$lookup` after the check. */
+type AggregationResult<R> = { toArray(): Promise<R[]> };
 
 type Fields = Record<string, unknown>;
 
@@ -140,7 +145,7 @@ export function tenantCollection<T extends Document>(
     return cursor;
   }
 
-  function aggregate(pipeline: Fields[], options: object = {}): AggregationCursor {
+  function aggregate(pipeline: Fields[], options: object = {}): AggregationResult<Document> {
     const [first, ...rest] = pipeline;
     if (!first?.$match || Object.keys(first).length !== 1) {
       throw new TenantAccessError("An aggregation must start with $match");
@@ -155,7 +160,8 @@ export function tenantCollection<T extends Document>(
       Object.fromEntries(
         Object.entries(visible(group)).map(([key, value]) => [key, isPlain(value) && OWNER in value ? visible(value) : value]),
       );
-    return native.aggregate([{ $match: owned(first.$match) }, ...rest], options).map(row);
+    const cursor = native.aggregate([{ $match: owned(first.$match) }, ...rest], options).map(row);
+    return { toArray: () => cursor.toArray() };
   }
 
   function bulkOperation(operation: Fields): AnyBulkWriteOperation {

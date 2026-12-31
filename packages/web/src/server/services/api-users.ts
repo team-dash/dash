@@ -149,13 +149,13 @@ export async function listApiUsers(ownerId: string): Promise<PublicApiUser[]> {
     .sort({ createdAt: -1, _id: -1 })
     .toArray();
   // Revoked tokens count too. After a rotation, the old token holds the last use.
-  const lastUse = new Map<string, string | null>();
-  for await (const group of collection.aggregate<{ _id: string; lastUsedAt: string | null }>([
-    { $match: { userId: ownerId, apiUserId: { $in: ids } } },
-    { $group: { _id: "$apiUserId", lastUsedAt: { $max: "$lastUsedAt" } } },
-  ])) {
-    lastUse.set(group._id, group.lastUsedAt);
-  }
+  const groups = await collection
+    .aggregate<{ _id: string; lastUsedAt: string | null }>([
+      { $match: { userId: ownerId, apiUserId: { $in: ids } } },
+      { $group: { _id: "$apiUserId", lastUsedAt: { $max: "$lastUsedAt" } } },
+    ])
+    .toArray();
+  const lastUse = new Map(groups.map((group) => [group._id, group.lastUsedAt]));
   return rows.map((row) =>
     toPublicApiUser(
       row,

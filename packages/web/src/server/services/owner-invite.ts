@@ -4,21 +4,25 @@ import {
   ownerInviteHashesEqual,
 } from "@dash/cloud";
 import type { Collection } from "mongodb";
-import { platformCollection } from "../db.ts";
+import { platformCollection, users } from "../db.ts";
 import {
-  AccountEmailTakenError,
   accounts,
   addMember,
   createAccount,
   type AccountDoc,
 } from "../tenancy/accounts.ts";
+import { runInOrganization, type OrganizationRef } from "../tenancy/context.ts";
 import { provisionOrganization } from "../tenancy/provisioning.ts";
 import { insertOrganization, organizations } from "../tenancy/registry.ts";
+
+/** A second claim can start after this time. The first one then stopped or is complete. */
+const CLAIM_MS = 60_000;
 
 type OwnerInviteDoc = {
   _id: "owner_invite";
   tokenHash: string;
   expiresAt: string;
+  /** The time of the last claim. */
   usedAt: string | null;
 };
 
@@ -62,14 +66,31 @@ export class OwnerInviteError extends Error {
   }
 }
 
-/** True when a managed instance has no account, so that the first person needs the owner invite. */
+const ownerExists = () => new OwnerInviteError("owner_exists", "This instance already has an owner.");
+
+/** True until the owner of a managed instance confirms the email. The first person then needs the owner invite. */
 export async function ownerInviteWaits(): Promise<boolean> {
-  return managedInstanceOn() && (await (await accounts()).findOne({}, { projection: { _id: 1 } })) === null;
+  return managedInstanceOn() && (await (await accounts()).findOne({ emailVerifiedAt: { $ne: null } })) === null;
 }
 
 /**
- * Create the first organization and its admin from a single-use invite. The
- * invite does not prove the email, so the person confirms it before the first sign-in.
+ * Remove an owner who did not confirm the email, for example after a wrong
+ * address, and the records of a claim that stopped.
+ */
+async function removeUnconfirmedOwner(organization: OrganizationRef): Promise<void> {
+  const collection = await accounts();
+  await collection.deleteMany({ emailVerifiedAt: null });
+  // A person can confirm the email at the same time. That person stays the owner.
+  if (await collection.findOne({})) throw ownerExists();
+  await runInOrganization(organization, async () => {
+    await (await users()).deleteMany({});
+  });
+}
+
+/**
+ * Create the first organization and its admin from the owner invite. The invite
+ * does not prove the email, so the person confirms it before the first sign-in.
+ * The invite stops when a person confirms. Until then, it works again after one minute.
  */
 export async function claimOwnerInvite(input: {
   token: string;
@@ -82,50 +103,38 @@ export async function claimOwnerInvite(input: {
   }
   await installOwnerInviteFromEnv();
   if (!(await ownerInviteWaits())) {
-    throw new OwnerInviteError("owner_exists", "This instance already has an owner.");
+    throw ownerExists();
   }
   const presented = await hashOwnerInviteToken(input.token);
   const current = await (await invites()).findOne({ _id: "owner_invite" });
   if (!current || !ownerInviteHashesEqual(current.tokenHash, presented)) {
     throw new OwnerInviteError("invite_invalid", "The owner invite is not valid.");
   }
-  if (current.usedAt) {
-    throw new OwnerInviteError("invite_used", "The owner invite is already used.");
-  }
   if (Date.parse(current.expiresAt) <= Date.now()) {
     throw new OwnerInviteError("invite_expired", "The owner invite is expired.");
   }
   const claimed = await (
     await invites()
-  ).findOneAndUpdate(
-    { _id: "owner_invite", tokenHash: current.tokenHash, usedAt: null },
+  ).updateOne(
+    {
+      _id: "owner_invite",
+      tokenHash: current.tokenHash,
+      $or: [{ usedAt: null }, { usedAt: { $lt: new Date(Date.now() - CLAIM_MS).toISOString() } }],
+    },
     { $set: { usedAt: new Date().toISOString() } },
-    { returnDocument: "after" },
   );
-  if (!claimed) {
-    throw new OwnerInviteError("invite_used", "The owner invite is already used.");
+  if (claimed.matchedCount !== 1) {
+    throw new OwnerInviteError("invite_used", "The owner invite is in use. Confirm your email, or try again in one minute.");
   }
-  let account: AccountDoc | undefined;
-  try {
-    account = await createAccount({
-      email: input.email.trim().toLowerCase(),
-      name: input.name.trim(),
-      password: input.password,
-      emailVerified: false,
-    });
-    // An earlier call can stop after it made the organization.
-    const row = (await (await organizations()).findOne({})) ?? (await insertOrganization("Dash"));
-    await addMember(await provisionOrganization(row), account, "admin");
-    return account;
-  } catch (error) {
-    // The person can use the invite again.
-    if (account) await (await accounts()).deleteOne({ _id: account._id });
-    await (
-      await invites()
-    ).updateOne({ _id: "owner_invite", tokenHash: current.tokenHash }, { $set: { usedAt: null } });
-    if (error instanceof AccountEmailTakenError) {
-      throw new OwnerInviteError("invite_invalid", "The owner invite is not valid.");
-    }
-    throw error;
-  }
+  const row = (await (await organizations()).findOne({ status: { $in: ["provisioning", "active"] } })) ?? (await insertOrganization("Dash"));
+  const organization = await provisionOrganization(row);
+  await removeUnconfirmedOwner(organization);
+  const account = await createAccount({
+    email: input.email.trim().toLowerCase(),
+    name: input.name.trim(),
+    password: input.password,
+    emailVerified: false,
+  });
+  await addMember(organization, account, "admin");
+  return account;
 }

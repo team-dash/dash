@@ -10,7 +10,7 @@ import { bearerToken, error } from "./http.ts";
 import { getWorkspace, WorkspaceError } from "./services/workspaces.ts";
 import type { WorkspaceAuthContext } from "./http.ts";
 import { organizationRefusal, type OrganizationRef } from "./tenancy/context.ts";
-import { listActiveOrganizations } from "./tenancy/registry.ts";
+import { onlyOrganization } from "./tenancy/registry.ts";
 
 interface InstanceDoc {
   _id: "instance";
@@ -24,8 +24,7 @@ async function storedInstanceId(): Promise<string | undefined> {
 /** The organization of a Dash Cloud instance. A gateway credential names no organization, so there must be only one. */
 export async function gatewayOrganization(): Promise<OrganizationRef | undefined> {
   if (!cloudGatewayEnabled(process.env.DASH_CLOUD_GATEWAY)) return undefined;
-  const [organization, ...others] = await listActiveOrganizations();
-  return others.length === 0 ? organization : undefined;
+  return onlyOrganization();
 }
 
 /** Resolve a short-lived gateway credential. The external Cloud token is not accepted. */

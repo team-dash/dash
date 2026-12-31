@@ -55,13 +55,14 @@ describe("reads", () => {
     expect((await one.distinct("n", {})).sort()).toEqual([1, 2]);
   });
 
-  it("groups only the documents of the organization", async () => {
+  it("groups only the documents of the organization, and gives no cursor that can add a stage", async () => {
     const pipeline = [
       { $match: { group: "x" } },
       { $sort: { n: -1 } },
       { $group: { _id: "$group", total: { $sum: "$n" }, last: { $first: "$$ROOT" } } },
     ];
     expect(await one.aggregate(pipeline).toArray()).toEqual([{ _id: "x", total: 3, last: { _id: "b", n: 2, group: "x" } }]);
+    expect(Object.keys(one.aggregate(pipeline))).toEqual(["toArray"]);
   });
 });
 

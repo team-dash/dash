@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EmailTakenError } from "../auth.ts";
 import { EmailNotSentError } from "../email.ts";
 import { error } from "../http.ts";
 import { TooManyInvitationsError } from "../services/members.ts";
@@ -17,6 +18,7 @@ function errorResponse(cause: unknown): Response {
   if (cause instanceof TooManyInvitationsError) return error(429, cause.message, "too_many_invitations");
   if (cause instanceof OrganizationNameTakenError) return error(409, cause.message, "name_taken");
   if (cause instanceof EmailDomainNotAllowedError) return error(400, cause.message, "email_domain");
+  if (cause instanceof EmailTakenError) return error(409, "This person is a member of the organization.", "email_taken");
   if (cause instanceof EmailNotSentError) return error(502, cause.message, "email_not_sent");
   throw cause;
 }

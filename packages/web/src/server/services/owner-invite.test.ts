@@ -4,6 +4,7 @@ import { getAuthBootstrap } from "../bootstrap.ts";
 import { accounts } from "../tenancy/accounts.ts";
 import { installEgressGuard } from "../tenancy/egress.ts";
 import { TEST_PASSWORD, destroyTenancy, emailedToken, send, useFreshTenancy } from "../tenancy/test-tenancy.ts";
+import { withRawDatabase } from "../test-db.ts";
 import { storeOwnerInvite } from "./owner-invite.ts";
 
 function claim(token: string, email = "ada@example.com"): Promise<Response> {
@@ -40,9 +41,6 @@ describe("managed owner invite", () => {
     // Two people who use the link at the same time do not both become the owner.
     const statuses = (await Promise.all([claim(token), claim(token, "grace@example.com")])).map(({ status }) => status);
     expect(statuses.sort()).toEqual([201, 403]);
-    expect(await getAuthBootstrap()).toEqual({ ownerInviteRequired: false, organizationNeeded: false });
-    expect(await refusal(await claim(token, "eve@example.com"))).toEqual([403, "owner_exists"]);
-
     const [owner, ...others] = await (await accounts()).find().toArray();
     expect(others).toEqual([]);
     const login = { email: owner!.email, password: TEST_PASSWORD };
@@ -52,6 +50,31 @@ describe("managed owner invite", () => {
     const cookie = verified.headers.get("set-cookie")!.split(";")[0]!;
     const list = await (await send("GET", "/api/account/organizations", { cookie })).json();
     expect(list).toMatchObject({ organizations: [{ name: "Dash", role: "admin" }] });
+
+    // A confirmed owner stays, also when a person has a new invite.
+    expect(await getAuthBootstrap()).toEqual({ ownerInviteRequired: false, organizationNeeded: false });
+    expect(await refusal(await claim(await newInvite(), "eve@example.com"))).toEqual([403, "owner_exists"]);
+    expect(await (await accounts()).distinct("email")).toEqual([owner!.email]);
+  });
+
+  it.each([
+    ["used a wrong address", []],
+    ["stopped before the organization", ["organizations", "users"]],
+    ["stopped before the account", ["accounts"]],
+  ])("accepts the invite again after a claim that %s", async (_name, missing) => {
+    const token = await newInvite();
+    expect((await claim(token, "wrong@example.com")).status).toBe(201);
+    await withRawDatabase(async (db) => {
+      for (const name of missing) await db.collection(name).deleteMany({});
+      const usedAt = new Date(Date.now() - 61_000).toISOString();
+      await db.collection<{ _id: string }>("cloud_instance").updateOne({ _id: "owner_invite" }, { $set: { usedAt } });
+    });
+    expect((await claim(token)).status).toBe(201);
+    await withRawDatabase(async (db) => {
+      expect(await db.collection("accounts").distinct("email")).toEqual(["ada@example.com"]);
+      expect(await db.collection("users").distinct("email")).toEqual(["ada@example.com"]);
+      expect(await db.collection("organizations").countDocuments()).toBe(1);
+    });
   });
 
   it("refuses an expired invite", async () => {

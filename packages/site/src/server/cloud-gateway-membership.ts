@@ -32,11 +32,22 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * A gateway credential names no organization, so the instance must have exactly one.
+ * A suspended organization also counts. Dash has the same rule in `onlyOrganization`.
+ */
 async function findInstanceUser(
   database: ReturnType<MongoClient["db"]>,
   email: string,
 ): Promise<UserDoc | null> {
+  const [organization, ...others] = await database
+    .collection<{ _id: string; status: string }>("organizations")
+    .find({ status: { $ne: "deleted" } })
+    .limit(2)
+    .toArray();
+  if (organization?.status !== "active" || others.length > 0) return null;
   return database.collection<UserDoc>("users").findOne({
+    organizationId: organization._id,
     email: { $regex: `^${escapeRegex(normalizeEmail(email))}$`, $options: "i" },
   });
 }

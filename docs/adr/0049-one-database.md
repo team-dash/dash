@@ -61,8 +61,11 @@ A database with Dash collections and no such record is from an earlier version. 
 ### Managed instances
 
 An instance of Dash Cloud holds one organization in the same layout.
-Its owner invite makes that organization and the first admin. The admin confirms the email address before the first sign-in.
-A gateway credential names no organization. Dash accepts it only while the instance has exactly one.
+Its owner invite makes that organization and the first admin.
+The invite works until a person confirms the email address, so a wrong address or a stopped claim does not lock the instance.
+
+A gateway credential names no organization. Dash and the gateway accept it only while the instance has exactly one, and a suspended one also counts.
+An operator can delete that organization and create a new one. The old grant then applies to the new one, for the same person only.
 
 ### Datasets
 

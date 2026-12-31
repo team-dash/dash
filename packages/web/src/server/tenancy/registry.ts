@@ -48,6 +48,12 @@ export async function listActiveOrganizations(): Promise<OrganizationRef[]> {
   return rows.map(organizationRef);
 }
 
+/** The one organization of a server that has no other. A suspended one also counts, so its absence never selects a different one. */
+export async function onlyOrganization(): Promise<OrganizationRef | undefined> {
+  const [row, ...others] = await (await organizations()).find({ status: { $ne: "deleted" } }).limit(2).toArray();
+  return row?.status === "active" && others.length === 0 ? organizationRef(row) : undefined;
+}
+
 /** The organizations with these ids that hold data, also a suspended one. */
 export async function findOrganizations(ids: string[]): Promise<{ organization: OrganizationRef; active: boolean }[]> {
   const rows = await (await organizations())

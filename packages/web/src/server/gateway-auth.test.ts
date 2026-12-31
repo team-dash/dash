@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Route as Mcp } from "../routes/mcp.ts";
 import { platformCollection } from "./db.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
+import { addMember, findAccountByEmail } from "./tenancy/accounts.ts";
 import { runInOrganization } from "./tenancy/context.ts";
 import { createOrganization } from "./tenancy/provisioning.ts";
+import { setOrganizationSuspended } from "./tenancy/registry.ts";
 import { withRequestTenant } from "./tenancy/request.ts";
 import { destroyAppDatabase } from "./test-db.ts";
 import { TEST_ORGANIZATION, createUser, useFreshOrganization } from "./test-organization.ts";
@@ -127,7 +129,7 @@ describe("gateway credential on the instance MCP endpoint", () => {
     expect((await call(Mcp, mcpInitialize(expired))).status).toBe(401);
   });
 
-  it("refuses a credential when two organizations are active, because it names none", async () => {
+  it("refuses a credential when the server has two organizations, because it names none", async () => {
     const workspaceId = await adaWorkspace();
     const credential = await mintGatewayCredential({
       secret: SECRET,
@@ -139,7 +141,14 @@ describe("gateway credential on the instance MCP endpoint", () => {
       scopes: ["dashboard:read"],
     });
     expect((await call(Mcp, mcpInitialize(credential))).status).toBe(200);
-    await createOrganization("Second");
+    // Ada is also a member of the second one, where her personal workspace has the same id.
+    const second = await createOrganization("Second");
+    const ada = (await findAccountByEmail("ada@example.com"))!;
+    await addMember(second, ada, "admin");
+    await runInOrganization(second, () => ensurePersonalWorkspace(ada._id));
+    expect((await call(Mcp, mcpInitialize(credential))).status).toBe(401);
+    // The credential does not move to the second one while the first one is suspended.
+    await setOrganizationSuspended(TEST_ORGANIZATION.id, true);
     expect((await call(Mcp, mcpInitialize(credential))).status).toBe(401);
   });
 });
