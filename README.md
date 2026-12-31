@@ -762,8 +762,9 @@ The workflow deploys the `dash-development` Worker without its secrets. After th
 pnpm exec wrangler secret put DASH_SECRET
 pnpm exec wrangler secret put MONGODB_URI
 pnpm exec wrangler secret put RESEND_API_KEY
-pnpm exec wrangler secret put EMAIL_FROM
 ```
+
+`wrangler.jsonc` sets `EMAIL_FROM` to `hello@dash.io`. Resend must have `dash.io` as a verified domain.
 
 The demo holds many organizations. Make a link for the first operator with `pnpm org operator`. See [Operators](#operators).
 
@@ -798,7 +799,7 @@ pnpm exec wrangler secret put EMAIL_FROM --config wrangler.site.jsonc
 pnpm exec wrangler secret put BETTER_AUTH_SECRET --config wrangler.site.jsonc
 ```
 
-`EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY` and `EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+`EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY`, and `wrangler.jsonc` sets its `EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 
 Cloudflare logs are on for this Worker and its container also. Worker logs are under Workers & Pages → `dash-site-development` → Logs. Container logs are under Containers → `dash-site-development-sitecontainer`. Next.js exits with code 143 when Cloudflare stops the instance, and the Worker logs that exit as `container stopped`.
 
