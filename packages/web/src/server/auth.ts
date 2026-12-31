@@ -91,14 +91,13 @@ export async function createSession(userId: string): Promise<string> {
   if (!(await findActiveAccount(userId))) throw new Error("Account not found");
   if (await needsEmailVerification(userId)) throw new Error("This person did not confirm the email address");
   const token = generateSessionToken();
-  const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await (
     await sessions()
   ).insertOne({
     _id: randomId(),
     userId,
     tokenHash: hashSecret(token),
-    expiresAt: expires,
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
     createdAt: nowIso(),
   });
   return token;
@@ -115,7 +114,7 @@ async function sessionOwner(token: string): Promise<string | undefined> {
   if (!session) {
     return undefined;
   }
-  if (new Date(session.expiresAt).getTime() <= Date.now()) {
+  if (session.expiresAt.getTime() <= Date.now()) {
     await collection.deleteOne({ _id: session._id });
     return undefined;
   }

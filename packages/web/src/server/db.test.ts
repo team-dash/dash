@@ -38,6 +38,13 @@ it("starts again on its own database, and on one that Dash Cloud prepared", asyn
   expect(await (await platformCollection("accounts")).countDocuments()).toBe(1);
 });
 
+/** The indexes for the functions of `db.ts` that read all organizations. */
+const PLATFORM_READS: Record<string, string[]> = {
+  users: ["users_account"],
+  refresh_schedules: ["refresh_schedules_all"],
+  refresh_jobs_v2: ["refresh_jobs_v2_leases", "refresh_jobs_v2_waiting"],
+};
+
 it("starts each index of an organization collection with the organization", async () => {
   await useFreshAppDatabase();
   await platformCollection("accounts");
@@ -48,8 +55,7 @@ it("starts each index of an organization collection with the organization", asyn
         ({ key, expireAfterSeconds, name: index }) =>
           index !== "_id_" && expireAfterSeconds === undefined && Object.keys(key)[0] !== "organizationId",
       );
-      // Only the list of the organizations of one account reads all organizations.
-      expect(others.map(({ key }) => key), name).toEqual(name === "users" ? [{ accountId: 1 }] : []);
+      expect(others.map(({ name: index }) => index).sort(), name).toEqual(PLATFORM_READS[name] ?? []);
       expect(indexes.some(({ key }) => Object.keys(key)[0] === "organizationId"), name).toBe(true);
       // A unique index with no organization would show one organization that a different one uses a value.
       expect(others.filter(({ unique }) => unique), name).toEqual([]);

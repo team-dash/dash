@@ -48,24 +48,24 @@ Dash still pays for the container time and the MongoDB store.
 
 | Limit | Code value | Source |
 | --- | --- | --- |
-| Enqueue cap for one workspace | 30 jobs in 60 seconds | `WORKSPACE_ENQUEUE_CAP` at `packages/web/src/server/refresh/queue.ts:22`. Window at `packages/web/src/server/refresh/queue.ts:23`. |
-| Leased jobs for one workspace | 1 | `WORKSPACE_RUNNING_CAP` at `packages/web/src/server/refresh/queue.ts:21`. Unique index at `packages/web/src/server/db-collections.ts:184`. |
-| Leased jobs for one dataset | 1 | Unique index at `packages/web/src/server/db-collections.ts:192`. |
-| Leased jobs for one source | 1 | Unique index at `packages/web/src/server/db-collections.ts:200`. The index applies when the job stores a source id. |
-| Job lease | 5 minutes | `JOB_LEASE_MS` at `packages/web/src/server/refresh/queue.ts:16`. |
-| Lease heartbeat | 30 seconds | `JOB_HEARTBEAT_MS` at `packages/web/src/server/refresh/queue.ts:17`. |
-| Retry count | 8 | `JOB_MAX_ATTEMPTS` at `packages/web/src/server/refresh/queue.ts:18`. |
-| Retry backoff cap | 15 minutes | `JOB_BACKOFF_CAP_MS` at `packages/web/src/server/refresh/queue.ts:19`. |
+| Enqueue cap for one workspace | 30 jobs in 60 seconds | `WORKSPACE_ENQUEUE_CAP` at `packages/web/src/server/refresh/queue.ts:23`. Window at `packages/web/src/server/refresh/queue.ts:24`. |
+| Leased jobs for one workspace | 1 | `WORKSPACE_RUNNING_CAP` at `packages/web/src/server/refresh/queue.ts:22`. Unique index at `packages/web/src/server/db-collections.ts:182`. |
+| Leased jobs for one dataset | 1 | Unique index at `packages/web/src/server/db-collections.ts:190`. |
+| Leased jobs for one source | 1 | Unique index at `packages/web/src/server/db-collections.ts:198`. The index applies when the job stores a source id. |
+| Job lease | 5 minutes | `JOB_LEASE_MS` at `packages/web/src/server/refresh/queue.ts:17`. |
+| Lease heartbeat | 30 seconds | `JOB_HEARTBEAT_MS` at `packages/web/src/server/refresh/queue.ts:18`. |
+| Retry count | 8 | `JOB_MAX_ATTEMPTS` at `packages/web/src/server/refresh/queue.ts:19`. |
+| Retry backoff cap | 15 minutes | `JOB_BACKOFF_CAP_MS` at `packages/web/src/server/refresh/queue.ts:20`. |
 | Minimum schedule interval | 15 minutes | `MIN_INTERVAL_MINUTES` at `packages/web/src/server/refresh/schedule.ts:1`. |
 | Maximum every-N-minutes interval | 1440 minutes | `MAX_INTERVAL_MINUTES` at `packages/web/src/server/refresh/schedule.ts:2`. |
-| Due rows in one scan | 100 | `SCAN_ROW_CAP` at `packages/web/src/server/refresh/scan.ts:6`. |
-| In-process scan period | 60 seconds | Literal `60_000` at `packages/web/src/server/refresh/scan.ts:98`. |
-| In-process job runner period | 15 seconds | Literal `15_000` at `packages/web/src/server/refresh/runner.ts:254`. |
-| Jobs drained in one runner pass | 5 | Default argument at `packages/web/src/server/refresh/runner.ts:233`. |
+| Due rows in one scan | 100 | `SCAN_ROW_CAP` at `packages/web/src/server/refresh/scan.ts:8`. |
+| In-process scan period | 60 seconds | Literal `60_000` at `packages/web/src/server/refresh/scan.ts:104`. |
+| In-process job runner period | 15 seconds | Literal `15_000` at `packages/web/src/server/refresh/runner.ts:334`. |
+| Jobs drained in one runner pass | 5 | Default argument at `packages/web/src/server/refresh/runner.ts:310`. |
 | Dataset row cap | 100000 | `MAX_MERGED_DATASET_ROWS` at `packages/core/src/dataset.ts:7`. Merge default at `packages/merge/src/source-read.ts:23`. |
 | Dataset row chunk | 200 | `DATASET_CHUNK_ROWS` at `packages/web/src/server/services/datasets.ts:58`. |
 | Good snapshot versions kept | 3 | `MAX_GOOD_SNAPSHOTS` at `packages/web/src/server/refresh/snapshots-data.ts:12`. |
-| Schema snapshot TTL | 90 days | `TTL_MS` at `packages/web/src/server/refresh/snapshots.ts:6`. TTL index at `packages/web/src/server/db-collections.ts:137`. |
+| Schema snapshot TTL | 90 days | `TTL_MS` at `packages/web/src/server/refresh/snapshots.ts:6`. TTL index at `packages/web/src/server/db-collections.ts:135`. |
 | Refresh page failure rows | 200 | `FAILURE_CAP` at `packages/web/src/server/refresh/page.ts:22`. |
 | Refresh page credential rows | 100 | `CREDENTIAL_CAP` at `packages/web/src/server/refresh/page.ts:21`. |
 | Audit page size | 100 | Literal at `packages/web/src/server/refresh/actions.ts:143`. Page route clamp at `packages/web/src/routes/api/refresh.page.ts:18`. |
@@ -82,8 +82,8 @@ The source lease cap does not apply to that job.
 A source-update job stores the source id.
 The source lease cap applies to that job.
 
-Jobs, history, and audit rows have no TTL in the current code.
-Those collections grow until an operator removes old rows.
+A finished job expires after 14 days, a history row after 90 days, and an audit row after 365 days.
+TTL indexes delete them.
 Schema snapshots expire after 90 days.
 
 ## Per-unit estimates

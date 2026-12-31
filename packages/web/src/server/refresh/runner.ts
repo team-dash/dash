@@ -1,5 +1,5 @@
 import { randomId } from "../crypto.ts";
-import { datasets, refreshHistory, refreshPolicies, refreshSchedules, schemaSnapshots } from "../db.ts";
+import { daysFromNow, datasets, jobTimes, nowIso, refreshHistory, refreshPolicies, refreshSchedules, schemaSnapshots } from "../db.ts";
 import { runDatasetSpec, storedSpecForRefresh } from "../services/dataset-build.ts";
 import { dataSourceAccessForDataset } from "../services/data-sources.ts";
 import { schemaForDataSource } from "../services/query.ts";
@@ -30,6 +30,7 @@ import { refreshExecutionAllowed } from "./switch.ts";
 import type { RefreshJobDoc } from "../db.ts";
 import { organizationJob, organizationStillActive } from "../tenancy/jobs.ts";
 
+const HISTORY_DAYS = 90;
 const RUNNER_OWNER = `runner:${randomId()}`;
 
 async function latestSourceHash(workspaceId: string, sourceId: string): Promise<string | null> {
@@ -75,6 +76,7 @@ async function writeHistory(input: {
     errorStage: input.errorStage ?? null,
     errorDetail: input.errorDetail ?? null,
     createdAt: new Date().toISOString(),
+    expireAt: daysFromNow(HISTORY_DAYS),
   });
 }
 
@@ -323,7 +325,8 @@ let jobTimer: ReturnType<typeof setInterval> | undefined;
 export function startJobRunner(): void {
   if (jobTimer) return;
   // One job for each turn, so that an organization with many jobs does not delay the others.
-  const drain = organizationJob("refresh job runner", async () => (await drainRefreshJobs(undefined, 1)) > 0);
+  const due = async () => (await jobTimes(nowIso())).keys();
+  const drain = organizationJob("refresh job runner", due, async () => (await drainRefreshJobs(undefined, 1)) > 0);
   jobTimer = setInterval(() => {
     void drain().catch((error: unknown) => {
       console.error("The refresh job runner failed.", error);

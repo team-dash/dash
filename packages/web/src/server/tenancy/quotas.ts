@@ -1,11 +1,9 @@
 import type { OrganizationLimits } from "@dash/core";
-import { datasetRows, dataSources, refreshJobsV2 } from "../db.ts";
+import { dataSources, datasets, refreshJobsV2 } from "../db.ts";
 import { requireOrganization } from "./context.ts";
 
 export const DEFAULT_LIMITS: OrganizationLimits = { queries: 16, jobs: 500, sources: 100, rows: 5_000_000 };
 
-/** Rows in one stored group. `DATASET_CHUNK_ROWS` in `services/datasets.ts` has the same value. */
-const GROUP_ROWS = 200;
 const WAITING_QUERIES = 200;
 /** A server that never answers must not keep a slot. */
 const QUERY_LIMIT_MS = 5 * 60_000;
@@ -32,9 +30,18 @@ export async function jobFits(): Promise<boolean> {
   return (await (await refreshJobsV2()).countDocuments({ status: { $in: ["queued", "leased"] } })) < limitOf("jobs");
 }
 
-/** Count groups and not rows. The count reads only an index. */
-export async function assertRowsFit(rows: number): Promise<void> {
-  if ((await (await datasetRows()).countDocuments()) * GROUP_ROWS + rows > limitOf("rows")) {
+/**
+ * Check the rows of all datasets together with `rows` for one dataset. The
+ * earlier snapshots do not count, because Dash keeps only a small number of them.
+ */
+export async function assertRowsFit(rows: number, datasetId?: string): Promise<void> {
+  const [others] = await (await datasets())
+    .aggregate<{ rows: number }>([
+      { $match: datasetId === undefined ? {} : { _id: { $ne: datasetId } } },
+      { $group: { _id: null, rows: { $sum: "$rowCount" } } },
+    ])
+    .toArray();
+  if ((others?.rows ?? 0) + rows > limitOf("rows")) {
     throw new OrganizationLimitError("stored dataset rows");
   }
 }

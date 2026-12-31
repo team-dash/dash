@@ -1,6 +1,6 @@
 import type { OrganizationLimits, SystemOrganization } from "@dash/core";
 import { closeOrganizationAdapters } from "../adapters/registry.ts";
-import { membershipsOfAccount, nowIso, removeOrganizationData, users } from "../db.ts";
+import { adminsByOrganization, membershipsOfAccount, nowIso, removeOrganizationData, users } from "../db.ts";
 import { LastAdminError, SYSTEM, invitePerson, removeMember } from "../services/members.ts";
 import { accounts, addMember, type AccountDoc } from "../tenancy/accounts.ts";
 import { runInOrganization } from "../tenancy/context.ts";
@@ -34,40 +34,42 @@ export async function findOrganization(id: string): Promise<OrganizationDoc | un
   return (await (await organizations()).findOne({ _id: id, status: { $ne: "deleted" } })) ?? undefined;
 }
 
-/** True when a person can manage this organization. A System Admin sees only this answer, and not the members. */
-async function hasAdmin(row: OrganizationDoc): Promise<boolean> {
-  const ids = await runInOrganization(organizationRef(row), async () =>
-    (await users()).distinct("_id", { role: "admin", removing: { $exists: false } }),
-  );
-  return (await (await accounts()).findOne({ _id: { $in: ids }, disabledAt: null })) !== null;
+/**
+ * The organizations that a person can manage. A System Admin sees only this
+ * answer, and not the members.
+ */
+async function managedOrganizations(organizationId?: string): Promise<Set<string>> {
+  const admins = await adminsByOrganization(organizationId);
+  const ids = [...new Set([...admins.values()].flat())];
+  const active = new Set(await (await accounts()).distinct("_id", { _id: { $in: ids }, disabledAt: null }));
+  return new Set([...admins].filter(([, people]) => people.some((id) => active.has(id))).map(([id]) => id));
 }
 
-async function view(row: OrganizationDoc, member: boolean): Promise<SystemOrganization> {
-  const admin = row.status !== "active" || (await hasAdmin(row));
-  return {
+export async function listForSystem(admin: AccountDoc): Promise<SystemOrganization[]> {
+  const [rows, memberships, managed] = await Promise.all([
+    (await organizations()).find({ status: { $ne: "deleted" } }).sort({ nameKey: 1 }).toArray(),
+    membershipsOfAccount(admin._id),
+    managedOrganizations(),
+  ]);
+  const joined = new Set(memberships.map((row) => row.organizationId));
+  return rows.map((row) => ({
     id: row._id,
     name: row.name,
     status: row.status,
     createdAt: row.createdAt,
-    needsAdmin: !admin,
-    member,
+    needsAdmin: row.status === "active" && !managed.has(row._id),
+    member: joined.has(row._id),
     privateRanges: row.privateRanges ?? [],
     limits: { ...DEFAULT_LIMITS, ...row.limits },
     deleteAfter: row.deleteAfter ?? null,
-  };
-}
-
-export async function listForSystem(admin: AccountDoc): Promise<SystemOrganization[]> {
-  const joined = new Set((await membershipsOfAccount(admin._id)).map((row) => row.organizationId));
-  const rows = await (await organizations()).find({ status: { $ne: "deleted" } }).sort({ nameKey: 1 }).toArray();
-  return Promise.all(rows.map((row) => view(row, joined.has(row._id))));
+  }));
 }
 
 /** Send the invitation of an admin to their email. The System Admin never gets the link. */
 export async function inviteAdmin(row: OrganizationDoc, email: string): Promise<void> {
   if (row.status !== "active") throw new SystemChangeError("The organization is not active.");
   // An admin invites the other people. A System Admin helps only when nobody can.
-  if (await hasAdmin(row)) throw new SystemChangeError("This organization has an admin, who can invite people.");
+  if ((await managedOrganizations(row._id)).has(row._id)) throw new SystemChangeError("This organization has an admin, who can invite people.");
   await runInOrganization(organizationRef(row), () => invitePerson({ email, role: "admin", invitedBy: SYSTEM }));
 }
 

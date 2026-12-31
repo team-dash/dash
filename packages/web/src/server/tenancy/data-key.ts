@@ -21,8 +21,8 @@ function dataKeys(): Promise<TenantCollection<DataKeyDoc>> {
 }
 
 /** The key that protects organization keys. It comes from `DASH_SECRET`. */
-function wrappingKey(): Buffer {
-  return Buffer.from(hkdfSync("sha256", getEnv().secret, "", "dash organization key v1", 32));
+function wrappingKey(secret = getEnv().secret): Buffer {
+  return Buffer.from(hkdfSync("sha256", secret, "", "dash organization key v1", 32));
 }
 
 /** AES-256-GCM. `context` is not secret. Decryption fails when it is different. */
@@ -52,6 +52,28 @@ export async function ensureDataKey(): Promise<void> {
     { $setOnInsert: { wrapped } },
     { upsert: true },
   );
+}
+
+/**
+ * Protect the key of the current organization with the current `DASH_SECRET`,
+ * and not with the old one. The key stays the same, so no connection changes.
+ * A second call changes nothing.
+ */
+export async function changeSecretOfDataKey(oldSecret: string): Promise<boolean> {
+  const { id } = requireOrganization();
+  const collection = await dataKeys();
+  const row = await collection.findOne({ _id: "data_key" });
+  if (!row) return false;
+  const context = `key:${id}`;
+  try {
+    unseal(wrappingKey(), context, row.wrapped);
+    return false;
+  } catch {
+    // The current secret does not open this key, so the old one must.
+  }
+  const wrapped = seal(wrappingKey(), context, unseal(wrappingKey(oldSecret), context, row.wrapped));
+  await collection.updateOne({ _id: "data_key", wrapped: row.wrapped }, { $set: { wrapped } });
+  return true;
 }
 
 /** The cipher for the current organization. */

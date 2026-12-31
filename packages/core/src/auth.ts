@@ -31,6 +31,8 @@ export interface AccountOrganizations {
   /** A System Admin manages all organizations at `/system`. */
   account: { id: string; email: string; name: string; systemAdmin: boolean };
   organizations: AccountOrganization[];
+  /** The names of the organizations that a System Admin stopped. */
+  stopped: string[];
 }
 
 /** What one organization can use, so that it cannot take the server from the others. A System Admin can change a limit. */
@@ -40,7 +42,7 @@ export interface OrganizationLimits {
   /** Refresh jobs that wait or run. */
   jobs: number;
   sources: number;
-  /** Dataset rows, with the earlier snapshots. */
+  /** Rows in all datasets. The earlier snapshots do not count. */
   rows: number;
 }
 

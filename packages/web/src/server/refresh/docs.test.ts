@@ -27,11 +27,11 @@ const ERROR_CODES = [
 ] as const;
 
 const COST_CITATIONS = [
-  { cite: "packages/web/src/server/refresh/queue.ts:22", token: "30" },
-  { cite: "packages/web/src/server/refresh/queue.ts:21", token: "1" },
-  { cite: "packages/web/src/server/db-collections.ts:184", token: "refresh_jobs_v2" },
-  { cite: "packages/web/src/server/db-collections.ts:192", token: "refresh_jobs_v2" },
-  { cite: "packages/web/src/server/db-collections.ts:200", token: "refresh_jobs_v2" },
+  { cite: "packages/web/src/server/refresh/queue.ts:23", token: "30" },
+  { cite: "packages/web/src/server/refresh/queue.ts:22", token: "1" },
+  { cite: "packages/web/src/server/db-collections.ts:182", token: "refresh_jobs_v2" },
+  { cite: "packages/web/src/server/db-collections.ts:190", token: "refresh_jobs_v2" },
+  { cite: "packages/web/src/server/db-collections.ts:198", token: "refresh_jobs_v2" },
   { cite: "packages/web/src/server/refresh/schedule.ts:1", token: "15" },
   { cite: "packages/core/src/dataset.ts:7", token: "100_000" },
   { cite: "packages/web/src/server/refresh/snapshots-data.ts:12", token: "3" },

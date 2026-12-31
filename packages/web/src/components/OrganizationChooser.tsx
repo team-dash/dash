@@ -58,7 +58,9 @@ export function OrganizationChooser({ href, notFound }: { href: string; notFound
     >
       {organizations.length === 0 ? (
         <p className="text-muted-foreground">
-          You are not a member of an organization. Ask an administrator for an invite link.
+          {account.data.stopped.length > 0
+            ? `${account.data.stopped.join(", ")} is suspended. Contact the person who runs this server.`
+            : "You are not a member of an organization. Ask an administrator for an invite link."}
         </p>
       ) : (
         <ul className="space-y-1">

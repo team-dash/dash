@@ -1,12 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashSecret, safeEqualHex } from "./crypto.ts";
-import { refreshJobsV2, refreshSchedules } from "./db.ts";
+import { jobTimes, nowIso, scheduleTimes } from "./db.ts";
 import { removeDeletedOrganizations } from "./system/organizations.ts";
 import { drainRefreshJobs } from "./refresh/runner.ts";
 import { scanDueSchedules } from "./refresh/scan.ts";
 import { refreshExecutionAllowed } from "./refresh/switch.ts";
-import { runInOrganization } from "./tenancy/context.ts";
-import { findActiveOrganization, listActiveOrganizations } from "./tenancy/registry.ts";
+import { requireOrganization, runInOrganization } from "./tenancy/context.ts";
+import { findActiveOrganization, findOrganizations } from "./tenancy/registry.ts";
 
 /**
  * What starts the work that is due.
@@ -80,9 +80,11 @@ async function tracked<T>(unit: Unit, work: () => Promise<T>): Promise<T | undef
   }
 }
 
-async function units(): Promise<Unit[]> {
-  const list = (await listActiveOrganizations()).map(
-    ({ id }): Unit => ({
+/** The active organizations with these ids. */
+async function units(ids: Iterable<string>): Promise<Unit[]> {
+  const active = (await findOrganizations([...ids])).filter((item) => item.active);
+  const list = active.map(
+    ({ organization: { id } }): Unit => ({
       id,
       // The status can change while the organization waits.
       run: async (work) => {
@@ -96,34 +98,14 @@ async function units(): Promise<Unit[]> {
   return [...list.slice(start), ...list.slice(0, start)];
 }
 
-/** The time when the current organization has work again. A time in the past means that work waits now. */
-async function nextDue(): Promise<string | undefined> {
-  const schedule = await (await refreshSchedules())
-    .find({ enabled: true, nextRunAt: { $ne: "" }, kind: { $ne: "manual" } })
-    .sort({ nextRunAt: 1 })
-    .limit(1)
-    .next();
-  const times = [schedule?.nextRunAt];
-  // Nothing runs a job while the switch is off.
-  if (await refreshExecutionAllowed()) {
-    const jobs = await refreshJobsV2();
-    const queued = await jobs.find({ status: "queued" }).sort({ nextAttemptAt: 1 }).limit(1).next();
-    // A job of a server that stopped runs again after its lease ends.
-    const leased = await jobs.find({ status: "leased" }).sort({ leaseUntil: 1 }).limit(1).next();
-    times.push(queued?.nextAttemptAt, leased?.leaseUntil ?? undefined);
-  }
-  return times.filter((time) => time !== undefined).sort()[0];
-}
-
 /**
- * Do the work that is due, for each active organization. No new job starts
+ * Do the work that is due, for each active organization that has some. No new job starts
  * after `until`, and the result does not wait for a job that continues. The
  * next call skips the organization of that job, and not the others. A job has
  * a lease in the database, so two servers that do this at the same time do not
  * run it twice.
  */
 export async function runDueWork(until: number): Promise<WorkSummary> {
-  const all = await units();
   const summary: WorkSummary = { due: 0, jobs: 0, failed: 0, remaining: false, nextDueAt: null };
   const broken = new Set<string>();
 
@@ -144,7 +126,7 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
   }
 
   await each(
-    [...all],
+    await units((await scheduleTimes(nowIso())).keys()),
     async () => {
       const { due } = await scanDueSchedules();
       summary.due += due;
@@ -153,7 +135,9 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
     true,
   );
   const jobs = each(
-    all.filter(({ id }) => !working.has(id)).map((unit) => ({ ...unit, run: (work) => tracked(unit, work) })),
+    (await units((await jobTimes(nowIso())).keys()))
+      .filter(({ id }) => !working.has(id))
+      .map((unit) => ({ ...unit, run: (work) => tracked(unit, work) })),
     async () => {
       const ran = await drainRefreshJobs(undefined, 1);
       summary.jobs += ran;
@@ -169,12 +153,13 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
       console.error("Dash could not remove the data of a deleted organization.", error);
     });
   }
-  const times: string[] = [];
+  const [schedules, waiting] = [await scheduleTimes(), await jobTimes()];
+  const times = (await units(schedules.keys())).map(({ id }) => schedules.get(id)!);
   await each(
-    [...all],
+    await units(waiting.keys()),
     async () => {
-      const time = await nextDue();
-      if (time) times.push(time);
+      // Nothing runs a job while the switch is off.
+      if (await refreshExecutionAllowed()) times.push(waiting.get(requireOrganization().id)!);
       return false;
     },
     false,

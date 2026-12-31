@@ -8,7 +8,7 @@ Accepted. This change adds the refresh job queue, the lease claim, and the job r
 
 The Refresh page shipped in ADR 0037.
 The sentence that a later phase can add the refresh page is superseded.
-Jobs still have no TTL.
+A finished job expires after 14 days.
 
 ## Context
 

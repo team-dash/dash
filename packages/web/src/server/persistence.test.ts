@@ -47,7 +47,7 @@ describe("app database", () => {
       await sessions()
     ).updateOne(
       { tokenHash: hashSecret(token) },
-      { $set: { expiresAt: new Date(Date.now() - 1000).toISOString() } },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } },
     );
     expect(await resolveAuth(sessionRequest(token))).toBeUndefined();
     expect(await (await sessions()).countDocuments({ tokenHash: hashSecret(token) })).toBe(0);

@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/account/organizations")({
         if (!account) return error(401, "Authentication required", "unauthenticated");
         return json({
           account: { id: account._id, email: account.email, name: account.name, systemAdmin: account.systemAdmin === true },
-          organizations: await accountOrganizations(account._id),
+          ...(await accountOrganizations(account._id)),
         } satisfies AccountOrganizations);
       },
     },

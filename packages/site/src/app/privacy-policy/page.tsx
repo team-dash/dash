@@ -636,10 +636,7 @@ export default function PrivacyPolicyPage() {
             <li>A website session expires after 30 days. A TTL index then deletes it.</li>
             <li>A website sign-in limit record expires after 15 minutes.</li>
             <li>A waitlist limit record expires after 15 minutes.</li>
-            <li>
-              An application session expires after 30 days. The application deletes it when a
-              request presents that token after the expiry.
-            </li>
+            <li>An application session expires after 30 days. A TTL index then deletes it.</li>
             <li>An invitation link expires after 7 days.</li>
             <li>A sign-in link expires after 5 minutes. A sign-in code expires after 5 minutes.</li>
             <li>A passwordless_send record expires after 15 minutes.</li>
@@ -650,6 +647,10 @@ export default function PrivacyPolicyPage() {
             <li>
               A schema snapshot expires 90 days after it is written. A TTL index then deletes it.
             </li>
+            <li>
+              A finished refresh job expires after 14 days, a refresh history record after 90 days,
+              and a refresh audit record after 365 days. TTL indexes then delete them.
+            </li>
           </Items>
           <Para>
             The code does not set a retention period for accounts, organizations, waitlist records,
@@ -658,10 +659,6 @@ export default function PrivacyPolicyPage() {
           <Para>
             The code does not set a retention period for agent credentials, refresh schedules,
             refresh policies, or dependency edges.
-          </Para>
-          <Para>
-            The code does not set a retention period for refresh jobs, refresh history, or the
-            refresh audit log.
           </Para>
           <Para>The product has no control that deletes a Dash Cloud account.</Para>
           <Para>

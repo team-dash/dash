@@ -187,6 +187,8 @@ Each organization has these limits. A System Admin can change them.
 | Data sources | 100 |
 | Dataset rows | 5,000,000 |
 
+Dash also keeps the two earlier snapshots of a dataset. They do not count for the limit.
+
 ### System Admins
 
 Dash has three roles:
@@ -217,11 +219,27 @@ A System Admin can:
 
 - Create an organization and invite its first administrator.
 - Suspend an organization and start it again.
-- Delete an organization. Dash removes its data after 30 days. Before that time, a System Admin can stop the deletion.
+- Delete an organization. Dash removes its data after 30 days, and the accounts of the people who are in no other organization. Before that time, a System Admin can stop the deletion.
 - Change the limits and the private networks of an organization.
 - Stop an account.
 - Give the role to a person who has an account, and take it away.
 - Join an organization and leave it.
+
+### A new DASH_SECRET
+
+`DASH_SECRET` protects the saved connections of all organizations, and it signs the links for System Admins. Change it when a person who must not have it knows it:
+
+1. Stop the server.
+2. In your terminal, set `DASH_OLD_SECRET` to the old secret and `DASH_SECRET` to the new one. Set `MONGODB_URI` to the database of the server.
+3. Run the command:
+
+   ```bash
+   pnpm org change-secret
+   ```
+
+4. Set the new `DASH_SECRET` on the server, and start it.
+
+If the command stops, run it again.
 
 ### Email
 
@@ -246,6 +264,8 @@ curl -X POST -H "Authorization: Bearer $DASH_SCHEDULER_SECRET" https://dash.exam
 ```
 
 The reply contains only numbers and times. `remaining` is `true` when more work waits. `nextDueAt` is the time of the next work. A reply comes after 25 seconds at most, and a longer job then continues. A 202 reply means that the server still does the work of an earlier request. Two servers do not run the same job.
+
+A schedule starts a job only while `DASH_REFRESH_EXECUTION` is `true` and the refresh switch of the organization is on. The demo container stops after 1 hour with no request, and its timers then also stop. Use `external` when schedules must run at that time.
 
 ## Sample company data (development)
 
@@ -611,6 +631,7 @@ A widget link opens a view of the dashboard that shows only that widget. The wid
 | `pnpm dev` | Start `@dash/web` |
 | `pnpm org create\|list` | Create or list organizations |
 | `pnpm org verify` | Mark the email address of an account as confirmed |
+| `pnpm org change-secret` | Protect the saved connections with a new `DASH_SECRET` |
 | `pnpm org system-admin` | Make a one-time link for a new System Admin, or remove the role |
 | `pnpm dev:site` | Start the public website (`@dash/site`) on port 3001 |
 | `pnpm lint` | Biome lint and format check (`@dash/site`) |

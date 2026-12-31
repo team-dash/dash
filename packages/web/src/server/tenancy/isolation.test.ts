@@ -6,6 +6,7 @@ import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
 import { setOrganizationSuspended } from "./registry.ts";
 import { withRequestTenant } from "./request.ts";
+import { routeClass } from "./routes.ts";
 import {
   TEST_PASSWORD,
   createPerson,
@@ -13,6 +14,7 @@ import {
   destroyTenancy,
   emailedToken,
   send,
+  serverRoutes,
   useFreshTenancy,
   type Caller,
   type TestPerson,
@@ -72,6 +74,30 @@ beforeEach(async () => {
 afterEach(destroyTenancy);
 
 describe("isolation between organizations", () => {
+  it("refuses a person who is not a member, on each route of an organization", async () => {
+    const callers: Caller[] = [
+      { cookie: "dash_session=unknown", organization: acme.organization.id },
+      { ...globex.session, organization: acme.organization.id },
+      { organization: acme.organization.id },
+    ];
+    const open: string[] = [];
+    let checked = 0;
+    for (const route of serverRoutes()) {
+      const path = route.path.replace(/\$\w+/g, "x");
+      for (const method of Object.keys(route.handlers)) {
+        if (routeClass(path, method) !== "organization") continue;
+        const body = ["GET", "HEAD", "DELETE"].includes(method) ? undefined : {};
+        for (const caller of callers) {
+          const { status } = await send(method, path, caller, body);
+          checked += 1;
+          if (status !== 401 && status !== 404) open.push(`${method} ${path}: ${status}`);
+        }
+      }
+    }
+    expect(open).toEqual([]);
+    expect(checked).toBeGreaterThan(200);
+  });
+
   it("hides the data of a different organization from a session and from a token", async () => {
     const id = await newDashboard(acme.session, "Acme revenue");
     const token = await newToken(globex.session);

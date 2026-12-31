@@ -15,6 +15,7 @@ All notable changes to Dash are documented here.
   `DASH_SECRET` signs the link for the first System Admin.
   See [System Admins](README.md#system-admins).
 - The sidebar shows the name of the organization.
+- `pnpm org change-secret` protects the saved connections with a new `DASH_SECRET`. See [A new DASH_SECRET](README.md#a-new-dash_secret).
 - Dash sends invitations, address confirmations, and password reset links by email. See [Email](README.md#email).
 - `DASH_SCHEDULER` lets an external scheduler start the refresh work. See [Scheduler](README.md#scheduler).
 - ADR 0047 records the Cloud MCP gateway for Phase 3.
@@ -38,6 +39,8 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
+- A finished refresh job expires after 14 days, a history record after 90 days, and an audit record after 365 days.
+- The timers for refresh work open only the organizations that have work.
 - `EMAIL_FROM` replaces `AUTH_EMAIL_FROM` in the app and on the website. The website Worker still accepts the old name.
 - Dash does not start on a database of an earlier version, and does not change it. Use an empty database. There is no automatic upgrade.
 - A production server needs `DASH_PUBLIC_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, and `DASH_TRUST_PROXY`.

@@ -16,6 +16,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { ApiError } from "~/lib/api";
 import { fetchMe } from "~/lib/session";
 import { cn } from "~/lib/cn";
 import { AccountMenu } from "./AccountMenu";
@@ -213,7 +214,11 @@ export function AuthedGate() {
       />
     );
   }
-  if (me.isError || !me.data) {
+  // A server error does not end the session. The sign-in page would hide the cause.
+  if (me.error && !(me.error instanceof ApiError && me.error.status === 401)) {
+    return <FullPageMessage tone="error">{me.error.message}</FullPageMessage>;
+  }
+  if (!me.data) {
     // Return to this page after sign-in, so that a shared dashboard or chart
     // link still works. Read the location once: a subscription re-renders this
     // gate on each navigation, and `Navigate` then navigates again in a loop.

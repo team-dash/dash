@@ -2,17 +2,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requireOrganization } from "./context.ts";
 import { organizationJob } from "./jobs.ts";
 import { createOrganization } from "./provisioning.ts";
-import { setOrganizationSuspended } from "./registry.ts";
+import { organizations, setOrganizationSuspended } from "./registry.ts";
 import { destroyTenancy, useFreshTenancy } from "./test-tenancy.ts";
 
 beforeEach(useFreshTenancy);
 afterEach(destroyTenancy);
 
+const ids = async () => (await (await organizations()).find().sort({ createdAt: 1, _id: 1 }).toArray()).map((row) => row._id);
+
 it("runs a job for active organizations only", async () => {
   const [one, two] = [await createOrganization("One"), await createOrganization("Two")];
   await setOrganizationSuspended(two.id, true);
   const seen: string[] = [];
-  await organizationJob("test", async () => (seen.push(requireOrganization().id), false))();
+  await organizationJob("test", ids, async () => (seen.push(requireOrganization().id), false))();
   expect(seen).toEqual([one.id]);
 });
 
@@ -25,6 +27,7 @@ it("lets the other organizations run while one is slow, busy, or fails", async (
   let busyTurns = 5;
   const tick = organizationJob(
     "test",
+    ids,
     async () => {
       const { name } = requireOrganization();
       seen.push(name);

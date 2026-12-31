@@ -146,6 +146,7 @@ describe("refresh page", () => {
         result: "ok",
         code: null,
         createdAt: `2026-01-0${index + 1}T00:00:00.000Z`,
+        expireAt: new Date("2099-01-01T00:00:00.000Z"),
       })),
     );
     const page = await getRefreshPage(authFor(owner, ownerWs), { auditPage: 1, auditPageSize: 2 });

@@ -37,11 +37,15 @@ This design keeps the filter out of the services:
 A stored `_id` starts with the organization id. Two organizations can thus use the same id, and a known id opens no document of a different organization.
 A service does not see this prefix.
 
-Each index of these collections starts with the organization.
+Each index of these collections starts with the organization, except the TTL indexes and the indexes for the functions in `db.ts` below.
 A unique index thus gives no information about a different organization.
 
-Two functions work on more than one organization, and both are in `db.ts`.
-One lists the memberships of one account. The other one removes all data of a deleted organization.
+Only `db.ts` has functions that work on more than one organization:
+
+- One lists the memberships of one account.
+- One lists the ids of the admins of each organization, for the system area.
+- Two give the time of the next schedule and the next job.
+- One removes all data of a deleted organization.
 
 ### The platform collections
 
@@ -65,7 +69,25 @@ Its owner invite makes that organization and the first admin.
 The invite works until a person confirms the email address, so a wrong address or a stopped claim does not lock the instance.
 
 A gateway credential names no organization. Dash and the gateway accept it only while the instance has exactly one, and a suspended one also counts.
-A System Admin can delete that organization and create a new one. The old grant then applies to the new one, for the same person only.
+A System Admin can delete that organization and create a new one. The instance then has two organizations, and Dash refuses the credential.
+After 30 days, Dash removes the data of the deleted one. The old grant then applies to the new one, for the same person only.
+
+### Work without a request
+
+The timers must not open each organization to look for work.
+Two functions in `db.ts` read the time of the next schedule and the next job for all organizations.
+Each of them returns only ids and times. Dash then opens the organizations that have work.
+
+### Old records
+
+A finished refresh job stays for 14 days, a history record for 90 days, and an audit record for 365 days.
+A session stays for 30 days. TTL indexes delete these records.
+The removal of an organization also deletes the accounts of the people who are in no other organization.
+
+### A new secret
+
+`DASH_SECRET` protects the data key of each organization, and it signs the links for System Admins.
+`pnpm org change-secret` protects the same data keys with a new secret, so the saved connections stay correct.
 
 ### Datasets
 

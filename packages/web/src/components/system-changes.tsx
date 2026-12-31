@@ -8,7 +8,7 @@ const LIMIT_LABELS: Record<keyof OrganizationLimits, string> = {
   queries: "Queries at the same time",
   jobs: "Refresh jobs that wait or run",
   sources: "Data sources",
-  rows: "Stored dataset rows",
+  rows: "Dataset rows",
 };
 const LIMITS = Object.keys(LIMIT_LABELS) as (keyof OrganizationLimits)[];
 

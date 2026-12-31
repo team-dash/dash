@@ -46,7 +46,8 @@ export interface SessionDoc {
   _id: string;
   userId: string;
   tokenHash: string;
-  expiresAt: string;
+  /** A Date, so that the TTL index can delete old sessions. */
+  expiresAt: Date;
   createdAt: string;
 }
 
@@ -352,6 +353,72 @@ export async function membershipsOfAccount(
   return rows.map(({ organizationId, role, removing }) => ({ organizationId, role, active: removing === undefined }));
 }
 
+/** The admins of each organization, or of one organization. */
+export async function adminsByOrganization(organizationId?: string): Promise<Map<string, string[]>> {
+  if (organizationId !== undefined && !isOrganizationId(organizationId)) throw new Error("The organization id is not valid");
+  const rows = await (await database())
+    .collection<UserDoc & { organizationId: string }>("users")
+    .find({ role: "admin", removing: { $exists: false }, ...(organizationId ? { organizationId } : {}) })
+    .project<{ organizationId: string; accountId: string }>({ organizationId: 1, accountId: 1 })
+    .toArray();
+  const admins = new Map<string, string[]>();
+  for (const { organizationId: id, accountId } of rows) admins.set(id, [...(admins.get(id) ?? []), accountId]);
+  return admins;
+}
+
+/** The earliest value of a time field for each organization. The indexes hold all these fields. */
+async function earliest(
+  collection: TenantCollectionName,
+  filter: Document,
+  field: string,
+  until?: string,
+): Promise<[organizationId: string, time: string][]> {
+  const rows = await (await database())
+    .collection(collection)
+    .aggregate<{ _id: string; time: string }>([
+      { $match: { ...filter, [field]: { $gt: "", ...(until ? { $lte: until } : {}) } } },
+      { $group: { _id: "$organizationId", time: { $min: `$${field}` } } },
+    ])
+    .toArray();
+  return rows.map(({ _id, time }) => [_id, time]);
+}
+
+/**
+ * The organizations with a schedule, and the time of the next one. With
+ * `until`, only the organizations with a schedule that is due by then. The
+ * timers use this, so an organization with no work costs nothing.
+ */
+export async function scheduleTimes(until?: string): Promise<Map<string, string>> {
+  return new Map(await earliest("refresh_schedules", { enabled: true, kind: { $ne: "manual" } }, "nextRunAt", until));
+}
+
+/** The same for jobs. A job of a server that stopped runs again after its lease ends. */
+export async function jobTimes(until?: string): Promise<Map<string, string>> {
+  const [queued, leased] = await Promise.all([
+    earliest("refresh_jobs_v2", { status: "queued" }, "nextAttemptAt", until),
+    earliest("refresh_jobs_v2", { status: "leased" }, "leaseUntil", until),
+  ]);
+  const times = new Map(queued);
+  for (const [id, time] of leased) if (time < (times.get(id) ?? "~")) times.set(id, time);
+  return times;
+}
+
+/**
+ * Remove the accounts of the people who are only in this organization. Without
+ * an organization, an account has no use. A System Admin stays.
+ */
+async function removeAccountsOnlyIn(db: Db, organizationId: string): Promise<void> {
+  const users = db.collection<UserDoc & { organizationId: string }>("users");
+  const members = await users.distinct("accountId", { organizationId });
+  const elsewhere = await users.distinct("accountId", { accountId: { $in: members }, organizationId: { $ne: organizationId } });
+  const ids = await db
+    .collection<{ _id: string }>("accounts")
+    .distinct("_id", { _id: { $in: members, $nin: elsewhere }, systemAdmin: { $exists: false } });
+  await db.collection("sessions").deleteMany({ userId: { $in: ids } });
+  await db.collection("email_tokens").deleteMany({ accountId: { $in: ids } });
+  await db.collection<{ _id: string }>("accounts").deleteMany({ _id: { $in: ids } });
+}
+
 /**
  * Remove all data of one organization. The key goes first, so that the saved
  * connections cannot open again, also when a later step fails. A second call continues.
@@ -360,6 +427,8 @@ export async function removeOrganizationData(organizationId: string): Promise<vo
   if (!isOrganizationId(organizationId)) throw new Error("The organization id is not valid");
   const db = await database();
   await tenantCollection<{ _id: string }>(db.collection("settings"), organizationId).deleteOne({ _id: "data_key" });
+  // This step reads the members, so it comes before their removal.
+  await removeAccountsOnlyIn(db, organizationId);
   for (const name of TENANT_COLLECTIONS) await db.collection(name).deleteMany({ organizationId });
 }
 
@@ -392,6 +461,11 @@ export async function checkDatabase(): Promise<DatabaseCheck> {
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "Database unavailable" };
   }
+}
+
+/** The time to delete a record that Dash keeps for a number of days. */
+export function daysFromNow(days: number, now = Date.now()): Date {
+  return new Date(now + days * 24 * 60 * 60 * 1000);
 }
 
 export function nowIso(): string {
@@ -528,6 +602,8 @@ export interface RefreshJobDoc {
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
+  /** Set when the job ends. A TTL index then deletes it. */
+  expireAt?: Date;
   errorCode?: string | null;
   /** Failure stage. An older document has no value. */
   errorStage?: string | null;
@@ -614,6 +690,7 @@ export interface RefreshHistoryDoc {
   rowCount: number | null;
   status: string;
   createdAt: string;
+  expireAt: Date;
   /** Failure stage. An older document has no value. */
   errorStage?: string | null;
   errorDetail?: string | null;
@@ -630,6 +707,7 @@ export interface RefreshAuditDoc {
   result: string;
   code: string | null;
   createdAt: string;
+  expireAt: Date;
   detail?: string | null;
 }
 

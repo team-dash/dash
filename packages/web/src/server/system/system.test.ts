@@ -2,8 +2,8 @@ import { createHmac } from "node:crypto";
 import { Collection } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TENANT_COLLECTIONS } from "../db-collections.ts";
-import { dashboards } from "../db.ts";
-import { accountOrganizations, accounts } from "../tenancy/accounts.ts";
+import { dashboards, sessions } from "../db.ts";
+import { accountOrganizations, accounts, addMember } from "../tenancy/accounts.ts";
 import { runInOrganization } from "../tenancy/context.ts";
 import { createOrganization } from "../tenancy/provisioning.ts";
 import { organizations } from "../tenancy/registry.ts";
@@ -221,6 +221,8 @@ describe("organization lifecycle", () => {
 
     expect(await change(admin, id, { action: "suspend" })).toBe(200);
     expect(await open()).toBe(404);
+    const list = await (await send("GET", "/api/account/organizations", ada)).json();
+    expect(list).toMatchObject({ organizations: [], stopped: ["Acme"] });
     expect(await change(admin, id, { action: "resume" })).toBe(200);
     expect(await open()).toBe(200);
   });
@@ -230,6 +232,10 @@ describe("organization lifecycle", () => {
     const person = await createPerson("ada");
     const { id } = await createTestOrganization("Acme", person);
     const other = await createTestOrganization("Globex", person);
+    // This person is only in the deleted organization. The System Admin is also in no other.
+    const bob = await createPerson("bob");
+    await addMember({ ...other, id, name: "Acme" }, bob.account, "member");
+    expect(await change(admin, id, { action: "join" })).toBe(200);
     const open = async () =>
       (await send("GET", "/api/dashboards", { cookie: person.cookie, organization: id })).status;
     expect(await change(admin, id, { action: "delete", name: "Globex" })).toBe(400);
@@ -245,12 +251,15 @@ describe("organization lifecycle", () => {
     expect(await removeDeletedOrganizations(new Date(Date.now() + 29 * day))).toBe(0);
     expect(await removeDeletedOrganizations(new Date(Date.now() + 31 * day))).toBe(1);
     expect(await rowsOf(id)).toBe(0);
+    expect(await (await accounts()).distinct("email")).toEqual([person.account.email, "sys@example.com"]);
+    expect(await (await sessions()).countDocuments({ userId: bob.account._id })).toBe(0);
     expect(await change(admin, id, { action: "keep" })).toBe(404);
     expect(await runInOrganization(other, async () => (await dashboards()).countDocuments())).toBe(0);
     expect((await createOrganization("Acme")).id).not.toBe(id);
     const lines = (await readAudit()).reverse();
     expect(lines.map((line) => `${line.action} ${line.result}`)).toEqual([
       "add_system_admin started",
+      "join_organization started",
       "delete_organization started",
       "delete_organization failed",
       "delete_organization started",
@@ -334,7 +343,7 @@ describe("organization lifecycle", () => {
     expect((await send("POST", "/api/auth/login", {}, signIn)).status).toBe(401);
     await set(false);
     expect((await send("POST", "/api/auth/login", {}, signIn)).status).toBe(200);
-    expect(await accountOrganizations(ada.account._id)).toMatchObject([{ id }]);
+    expect(await accountOrganizations(ada.account._id)).toMatchObject({ organizations: [{ id }] });
   });
 
   it("opens only private ranges, and applies them and the limits to the next request", async () => {

@@ -1,5 +1,5 @@
 import { MongoServerError, type Collection } from "mongodb";
-import type { AccountOrganization, UserRole } from "@dash/core";
+import type { AccountOrganizations, UserRole } from "@dash/core";
 import { hashPassword, randomId, verifyPassword } from "../crypto.ts";
 import { membershipsOfAccount, nowIso, platformCollection, users } from "../db.ts";
 import { restorePersonalWorkspace } from "../services/workspaces.ts";
@@ -109,13 +109,18 @@ export async function inEachOrganization(accountId: string, fn: () => Promise<vo
   if (errors.length > 0) throw new AggregateError(errors, "The change did not work in each organization");
 }
 
-/** The active organizations of one account, in the order of their names. */
-export async function accountOrganizations(accountId: string): Promise<AccountOrganization[]> {
+/** The organizations of one account in the order of their names. `stopped` has the names of those that are not active. */
+export async function accountOrganizations(accountId: string): Promise<Omit<AccountOrganizations, "account">> {
   const roles = new Map(
     (await membershipsOfAccount(accountId)).filter((row) => row.active).map((row) => [row.organizationId, row.role]),
   );
-  return (await findOrganizations([...roles.keys()]))
-    .filter(({ active }) => active)
-    .map(({ organization: { id, name } }) => ({ id, name, role: roles.get(id)! }))
-    .sort((left, right) => left.name.localeCompare(right.name));
+  const rows = (await findOrganizations([...roles.keys()])).sort((left, right) =>
+    left.organization.name.localeCompare(right.organization.name),
+  );
+  return {
+    organizations: rows
+      .filter(({ active }) => active)
+      .map(({ organization: { id, name } }) => ({ id, name, role: roles.get(id)! })),
+    stopped: rows.filter(({ active }) => !active).map(({ organization }) => organization.name),
+  };
 }
