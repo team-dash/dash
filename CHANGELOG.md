@@ -80,6 +80,8 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- Security: the lockfile resolves `ws` 8.23.4 in place of 8.23.1. `miniflare` 5.20261127.1-beta requires `ws` 8.21.0, so the override replaces only that version. `happy-dom` 21.0.4 accepts `ws` `^8.21.0`. Release 8.23.4 fixes CVE-2026-162250, CVE-2026-162251, CVE-2026-162252, and CVE-2026-162253.
+- `wrangler` pulls one `ws` copy through `miniflare`. Test code pulls the other copy through `happy-dom`. npm published 8.23.4 on 2026-12-18, and the 7-day cooldown applies. This change adds no exclude.
 - A multi-source refresh succeeds when the stored output schema and the live source sample disagree on a nullable flag.
 - A refresh keeps the stored dataset columns. A name or type family change stops with `schema_drift`.
 - A failed refresh stores a safe stage and message on the job, the history row, and the audit row. The message has no host, URI, credential, or row value.
