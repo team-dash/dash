@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { MongoClient } from "mongodb";
@@ -5,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { getDb } from "../db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
-import { egressAllowed, installEgressGuard } from "./egress.ts";
+import { appDatabaseLookup, egressAllowed, installEgressGuard } from "./egress.ts";
 
 let server: http.Server;
 let port: number;
@@ -100,6 +101,26 @@ describe("connection guard in production", () => {
       await destroyAppDatabase();
     }
   });
+});
+
+it("refuses each address of the Dash database server, in each spelling", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const answer = [{ address: "203.0.113.7", family: 4 }, { address: "2600:1f18::1", family: 6 }];
+  const spy = vi.spyOn(dns, "lookup").mockImplementation(((_name: string, _options: unknown, done: (...args: unknown[]) => void) => {
+    done(null, answer);
+    socket.destroy();
+  }) as never);
+  const socket = new net.Socket();
+  try {
+    socket.on("error", () => undefined);
+    setImmediate(() => socket.connect({ host: "db.example.com", port: 27017, lookup: appDatabaseLookup() }));
+    await new Promise((resolve) => socket.once("close", resolve));
+  } finally {
+    spy.mockRestore();
+  }
+  const spellings = ["203.0.113.7", "::ffff:203.0.113.7", "::ffff:cb00:7107", "2600:1f18::1", "2600:1F18:0:0:0:0:0:1"];
+  expect(spellings.filter((address) => egressAllowed(address, 27017))).toEqual([]);
+  expect(egressAllowed("203.0.113.7", 5432)).toBe(true);
 });
 
 describe("connection pools", () => {

@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionConfig } from "@dash/core";
 import { createUser } from "../auth.ts";
-import { closeDb, getDb } from "../db.ts";
+import { baseDatabase, closeDb, getDb } from "../db.ts";
 import { createDataSource, getDataSourceConfig } from "../services/data-sources.ts";
 import { hashPassword } from "../crypto.ts";
 import { accounts, createAccount } from "./accounts.ts";
 import { resetAdoptionForTests, returnToSingleOrganization, tenancyReady } from "./adoption.ts";
 import { runInOrganization } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
-import { InstallModeError } from "./install-mode.ts";
+import { InstallModeError, claimMove } from "./install-mode.ts";
 import { createOrganization } from "./provisioning.ts";
 import { findMainOrganization, listActiveOrganizations } from "./registry.ts";
 import { TEST_PASSWORD, destroyTenancy, send, useFreshTenancy } from "./test-tenancy.ts";
@@ -92,6 +92,18 @@ describe("the move of an existing install", () => {
     resetAdoptionForTests();
     await Promise.all([first, tenancyReady()]);
     expect(await listActiveOrganizations()).toHaveLength(1);
+  });
+
+  it("copies nothing while a different server has the move", async () => {
+    await createUser({ email: "ann@example.com", name: "Ann", password: TEST_PASSWORD, role: "admin" });
+    await restart("multi");
+    const other = await claimMove(await baseDatabase());
+    const ready = tenancyReady();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(await (await accounts()).countDocuments()).toBe(0);
+    await other!.release();
+    await ready;
+    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(200);
   });
 
   it("does not join two people who have the same email", async () => {

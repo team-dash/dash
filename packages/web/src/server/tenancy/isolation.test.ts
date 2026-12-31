@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
+import type { ConnectionConfig } from "@dash/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiTokens, dashboards, datasets, getDb, users, workspaces } from "../db.ts";
+import { LastAdminError, listMembers, removeMember } from "../services/members.ts";
+import { assertConnectionAllowed } from "./connections.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
+import { installEgressGuard } from "./egress.ts";
 import { setOrganizationSuspended } from "./registry.ts";
 import {
   TEST_PASSWORD,
@@ -52,7 +56,13 @@ async function newToken(session: Caller): Promise<string> {
   return issued.token;
 }
 
+async function invite(session: Caller, email: string, role = "member"): Promise<string> {
+  const issued = await read<{ token: string }>(await send("POST", "/api/invitations", session, { email, role }), 201);
+  return issued.token;
+}
+
 beforeEach(async () => {
+  installEgressGuard();
   await useFreshTenancy();
   [acme, globex] = [await tenant("acme"), await tenant("globex")];
 });
@@ -121,24 +131,48 @@ describe("isolation between organizations", () => {
 });
 
 describe("connections", () => {
+  const mongo = (options: string) => ({ kind: "mongodb", connectionString: `mongodb://u:p@db.example.com/sales?${options}` });
+  const postgres = (options: string) => ({ kind: "postgres", connectionString: `postgres://u:p@db.example.com/sales?${options}` });
+  const search = { kind: "opensearch", node: "https://search.example.com", region: "us-east-1" };
+
+  async function create(config: Record<string, unknown>): Promise<{ status: number; body: string }> {
+    const response = await send("POST", "/api/data-sources", acme.session, { name: "x", description: "", config });
+    return { status: response.status, body: await response.text() };
+  }
+
   it.each([
-    ["a native driver", { kind: "db2", host: "db.example.com", port: 50000, database: "d", username: "u", password: "p" }],
-    ["a Dash database", { kind: "mongodb", connectionString: process.env.MONGODB_URI }],
-  ])("refuses %s", async (_name, config) => {
-    const settings = config.kind === "mongodb" ? { ...config, connectionString: process.env.MONGODB_URI } : config;
-    const response = await send("POST", "/api/data-sources", acme.session, { name: "x", description: "", config: settings });
-    const body = await response.text();
-    expect(response.status, body).toBe(400);
-    expect(body).toMatch(/not available on a server|belongs to Dash/);
+    ["a native driver", /not available on a server/, { kind: "db2", host: "db.example.com", port: 50000, database: "d", username: "u", password: "p" }],
+    ["a token file of the server", /authentication is not/, mongo("authMechanism=MONGODB-OIDC")],
+    ["AWS credentials of the server", /authentication is not/, mongo("AUTHMECHANISM=MONGODB-AWS")],
+    ["a MongoDB certificate file", /tlscertificatekeyfile is not/, mongo("tls=true&tlsCertificateKeyFile=/etc/key.pem")],
+    ["a PostgreSQL certificate file", /cannot name a certificate file/, postgres("sslmode=require&sslrootcert=/etc/passwd")],
+    ["an encoded option name", /cannot name a certificate file/, postgres("ssl%72ootcert=/etc/passwd")],
+    ["the Google identity of the server", /service account key on this server/, { kind: "bigquery", projectId: "dash-project" }],
+    ["the AWS identity of the server", /access key and a secret key/, search],
+  ])("refuses %s", async (_name, message, config) => {
+    expect(await create(config)).toEqual({ status: 400, body: expect.stringMatching(message) as string });
+  });
+
+  it("refuses a database of Dash", async () => {
+    const connectionString = process.env.MONGODB_URI!;
+    for (const kind of ["mongodb", "documentdb"]) {
+      expect(await create({ kind, connectionString })).toEqual({
+        status: 400,
+        body: expect.stringContaining("belongs to Dash") as string,
+      });
+    }
+  });
+
+  it.each([
+    ["usual MongoDB options", mongo("retryWrites=true&w=majority&appName=Cluster0&authMechanism=SCRAM-SHA-256&tls=true")],
+    ["usual PostgreSQL options", postgres("sslmode=require&application_name=dash")],
+    ["OpenSearch with its own keys", { ...search, accessKeyId: "key", secretAccessKey: "secret" }],
+  ])("accepts %s", (_name, config) => {
+    expect(() => assertConnectionAllowed(config as ConnectionConfig)).not.toThrow();
   });
 });
 
 describe("one person in two organizations", () => {
-  async function invite(session: Caller, email: string, role = "member"): Promise<string> {
-    const issued = await read<{ token: string }>(await send("POST", "/api/invitations", session, { email, role }), 201);
-    return issued.token;
-  }
-
   it("signs in once, lists both, and has a separate role in each", async () => {
     const token = await invite(globex.session, "acme@example.com");
     // The same email with no session joins nobody, and does not use the invitation.
@@ -173,6 +207,17 @@ describe("one person in two organizations", () => {
     const row = await runInOrganization(acme.organization, async () => (await users()).findOne({ email: "new@example.com" }));
     expect(row?.passwordHash).toBe("");
   });
+});
+
+it("completes a join that stopped after its first write", async () => {
+  const token = await invite(acme.session, "globex@example.com");
+  const { _id, email, name } = globex.person.account;
+  await runInOrganization(acme.organization, async () => {
+    await (await users()).insertOne({ _id, email, name, role: "member", passwordHash: "", createdAt: "2026-01-01T00:00:00.000Z" });
+  });
+  await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token, join: true }), 201);
+  const list = await (await send("GET", "/api/account/organizations", globex.person)).text();
+  expect(list).toContain(acme.organization.id);
 });
 
 describe("registration", () => {
@@ -219,14 +264,42 @@ describe("member removal", () => {
     );
     await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token, join: true }), 201);
     const second = { cookie: globex.person.cookie, organization: acme.organization.id };
-    await Promise.all([
-      send("DELETE", `/api/members/${globex.person.account._id}`, acme.session),
-      send("DELETE", `/api/members/${acme.person.account._id}`, second),
-    ]);
-    const admins = await runInOrganization(acme.organization, async () =>
-      (await users()).countDocuments({ role: "admin", accountState: { $ne: "pending" } }),
+    const ids = [globex.person.account._id, acme.person.account._id];
+    // Each request comes two times, as after a double click.
+    const statuses = await Promise.all(
+      [...ids, ...ids].map(async (id) => (await send("DELETE", `/api/members/${id}`, id === ids[0] ? acme.session : second)).status),
     );
-    expect(admins).toBeGreaterThanOrEqual(1);
+    const admins = await runInOrganization(acme.organization, async () =>
+      (await users()).find({ role: "admin", accountState: { $ne: "pending" } }).map((row) => row._id).toArray(),
+    );
+    expect(admins.length).toBeGreaterThanOrEqual(1);
+    // A person whose removal succeeded is not a member.
+    for (const id of admins) expect([statuses[ids.indexOf(id)], statuses[ids.indexOf(id) + 2]]).not.toContain(200);
+  });
+
+  it("continues a removal that stopped, but does not remove the last admin", async () => {
+    const id = acme.person.account._id;
+    await runInOrganization(acme.organization, async () => {
+      await (await users()).updateOne({ _id: id }, { $set: { accountState: "pending", removing: "started" } });
+      expect((await listMembers()).map((member) => member.id)).toEqual([id]);
+      await expect(removeMember(id, "other")).rejects.toBeInstanceOf(LastAdminError);
+    });
+    expect((await send("GET", "/api/members", acme.session)).status).toBe(200);
+  });
+
+  it.each([
+    ["removal", "DELETE", undefined],
+    ["demotion", "PATCH", { role: "member" }],
+  ])("stops the invitations of an admin after a %s", async (_name, method, body) => {
+    const joining = await invite(acme.session, "globex@example.com", "admin");
+    await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token: joining, join: true }), 201);
+    const second = { cookie: globex.person.cookie, organization: acme.organization.id };
+    const token = await invite(second, "alternate@example.com", "admin");
+    await read(await send(method, `/api/members/${globex.person.account._id}`, acme.session, body));
+    const accepted = await send("POST", "/api/auth/invitation/accept", {}, { token, name: "Alternate", password: TEST_PASSWORD });
+    expect(accepted.status).toBeGreaterThanOrEqual(400);
+    const { members } = await read<{ members: { email: string }[] }>(await send("GET", "/api/members", acme.session));
+    expect(members.map((member) => member.email)).not.toContain("alternate@example.com");
   });
 });
 

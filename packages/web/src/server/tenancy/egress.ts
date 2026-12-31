@@ -9,6 +9,8 @@ const PRIVATE_RANGES = [
   "10.0.0.0/8",
   "100.64.0.0/10",
   "127.0.0.0/8",
+  // The platform endpoint of Azure has a public address.
+  "168.63.129.16/32",
   "169.254.0.0/16",
   "172.16.0.0/12",
   "192.0.0.0/24",
@@ -23,13 +25,14 @@ const PRIVATE_RANGES = [
   "2002::/16",
   "fc00::/7",
   "fe80::/10",
+  "fec0::/10",
   "ff00::/8",
 ];
 
 interface EgressState {
   installed: boolean;
-  /** `address:port` of each server that holds the Dash databases. */
-  own: Set<string>;
+  /** For each port, the addresses of the servers that hold the Dash databases. A block list compares each spelling. */
+  own: Map<number, net.BlockList>;
   /** Only the MongoDB client of Dash has this function. The guard compares it by identity. */
   appLookup: net.LookupFunction;
 }
@@ -42,7 +45,7 @@ function state(): EgressState {
   const store = globalThis as typeof globalThis & { [STATE]?: EgressState };
   store[STATE] ??= {
     installed: false,
-    own: new Set(),
+    own: new Map(),
     appLookup: (hostname, options, callback) => dns.lookup(hostname, options, callback),
   };
   return store[STATE];
@@ -74,7 +77,7 @@ export function egressAllowed(address: string, port: number): boolean {
   const family = version === 6 ? "ipv6" : "ipv4";
   // The documented local setup keeps its sample sources on loopback.
   if (process.env.NODE_ENV !== "production" && loopback.check(ip, family)) return true;
-  return !privateRanges.check(ip, family) && !state().own.has(`${ip}:${port}`);
+  return !privateRanges.check(ip, family) && !state().own.get(port)?.check(ip, family);
 }
 
 /** The lookup function for the MongoDB client of Dash. It lets that client reach a private address. */
@@ -95,13 +98,12 @@ function connectArguments(args: unknown[]): [ConnectOptions, (() => void) | unde
   return [{ port: Number(first), ...(typeof second === "string" ? { host: second } : {}) }, callback];
 }
 
-/** Record the address of each connection that the MongoDB client of Dash opens. */
-function recordOwnAddress(socket: net.Socket): void {
-  socket.once("connect", () => {
-    if (socket.remoteAddress && socket.remotePort) {
-      state().own.add(`${socket.remoteAddress.replace(/^::ffff:/, "")}:${socket.remotePort}`);
-    }
-  });
+function recordOwnAddress(address: string, port: number): void {
+  const { own } = state();
+  const list = own.get(port) ?? new net.BlockList();
+  own.set(port, list);
+  const ip = address.split("%")[0]!.replace(/^::ffff:(?=[\d.]+$)/i, "");
+  if (net.isIP(ip)) list.addAddress(ip, net.isIP(ip) === 6 ? "ipv6" : "ipv4");
 }
 
 function guardSockets(): void {
@@ -109,7 +111,14 @@ function guardSockets(): void {
   net.Socket.prototype.connect = function guarded(this: net.Socket, ...args: unknown[]) {
     const [options, callback] = connectArguments(args);
     if (options.lookup === state().appLookup) {
-      recordOwnAddress(this);
+      // Record each address of the name. The socket uses only one of them.
+      options.lookup = (hostname, lookupOptions, done) =>
+        dns.lookup(hostname, lookupOptions, (error, address, family) => {
+          const addresses = Array.isArray(address) ? address.map((item) => item.address) : [address];
+          if (!error) for (const item of addresses) recordOwnAddress(item, Number(options.port));
+          done(error, address, family);
+        });
+      if (options.host) recordOwnAddress(options.host, Number(options.port));
       return connect.call(this, options, callback);
     }
     const refuse = (target: string) => {

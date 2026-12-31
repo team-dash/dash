@@ -2,6 +2,7 @@
  * Manage organizations from a development computer.
  *
  *   pnpm org create --name Acme --email you@example.com
+ *   pnpm org create --name Acme --email you@example.com --existing-account
  *   pnpm org list
  *   pnpm org single
  *
@@ -13,17 +14,25 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { closeDb } from "../src/server/db.ts";
 import { multiTenancyEnabled } from "../src/server/env.ts";
-import { addMember, createAccount, findAccountByEmail } from "../src/server/tenancy/accounts.ts";
+import { accountOrganizations, addMember, createAccount, findAccountByEmail } from "../src/server/tenancy/accounts.ts";
 import { returnToSingleOrganization, tenancyReady } from "../src/server/tenancy/adoption.ts";
 import { createOrganization } from "../src/server/tenancy/provisioning.ts";
 import { listActiveOrganizations } from "../src/server/tenancy/registry.ts";
 
 const USAGE = "Use: pnpm org create --name <name> --email <email>, pnpm org list, or pnpm org single";
 
-async function create(name: string, email: string): Promise<void> {
+async function create(name: string, email: string, existingAccount: boolean): Promise<void> {
   await tenancyReady();
   let account = await findAccountByEmail(email);
   let password: string | undefined;
+  if (account && !existingAccount) {
+    // An invitation can create an account for an email that its owner never confirmed.
+    const names = (await accountOrganizations(account._id)).map((organization) => organization.name);
+    throw new Error(
+      `${email} already has an account. Its organizations: ${names.join(", ") || "none"}. ` +
+        "Make sure that this person made the account. Then add --existing-account.",
+    );
+  }
   if (!account) {
     password = randomBytes(12).toString("base64url");
     account = await createAccount({ email, name: email.split("@")[0]!, password });
@@ -47,7 +56,7 @@ async function main(): Promise<void> {
   if (!multiTenancyEnabled()) throw new Error("DASH_MULTI_TENANCY is off. This server holds one organization.");
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, email: { type: "string" } },
+    options: { name: { type: "string" }, email: { type: "string" }, "existing-account": { type: "boolean" } },
   });
   if (positionals[0] === "list") {
     await tenancyReady();
@@ -58,7 +67,7 @@ async function main(): Promise<void> {
   }
   const email = values.email?.trim().toLowerCase();
   if (positionals[0] !== "create" || !values.name || !email?.includes("@")) throw new Error(USAGE);
-  await create(values.name, email);
+  await create(values.name, email, values["existing-account"] === true);
 }
 
 try {

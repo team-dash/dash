@@ -13,6 +13,7 @@ it.each([
   ["an http address", { DASH_PUBLIC_URL: "http://cloud.dash.io" }, []],
   ["a managed instance", { DASH_CLOUD_MANAGED: "true" }, []],
   ["the cloud gateway", { DASH_CLOUD_GATEWAY: "true" }, []],
+  ["a PostgreSQL password for all servers", { PGPASSWORD: "secret" }, []],
   ["the proxy variable", { NODE_USE_ENV_PROXY: "1" }, []],
   ["the proxy option", {}, ["--use-env-proxy"]],
   ["the proxy option in NODE_OPTIONS", { NODE_OPTIONS: "--max-old-space-size=512 --use-env-proxy" }, []],

@@ -1,4 +1,5 @@
-import { MongoServerError } from "mongodb";
+import { setTimeout as delay } from "node:timers/promises";
+import { MongoServerError, type Db } from "mongodb";
 import {
   baseDatabase,
   claimOrganizationDatabases,
@@ -17,7 +18,7 @@ import { ensureSeeded } from "../seed.ts";
 import { accounts, rememberMembership } from "./accounts.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { ensureDataKey } from "./data-key.ts";
-import { readInstallMode, writeInstallMode } from "./install-mode.ts";
+import { claimMove, readInstallMode, writeInstallMode } from "./install-mode.ts";
 import { newOrganizationId } from "./names.ts";
 import {
   OrganizationNameTakenError,
@@ -101,13 +102,31 @@ async function copyMissing(from: OAuthClientDoc[], insert: (row: OAuthClientDoc)
 }
 
 /**
- * Make the existing database the organization `main`. Each step only adds a
- * copy and can run again. The record of the mode is the last step.
+ * Move an install with members, one server at a time. A second server that
+ * copies late would put an old password back.
  */
 async function adoptExistingInstall(): Promise<void> {
   const base = await baseDatabase();
-  if ((await readInstallMode(base)) === "multi") return;
-  if (!(await base.collection<UserDoc>("users").findOne(ACTIVE))) return;
+  while ((await readInstallMode(base)) !== "multi") {
+    if (!(await base.collection<UserDoc>("users").findOne(ACTIVE))) return;
+    const claim = await claimMove(base);
+    if (!claim) {
+      await delay(250);
+      continue;
+    }
+    try {
+      await moveToMain(base);
+    } finally {
+      await claim.release();
+    }
+  }
+}
+
+/**
+ * Make the existing database the organization `main`. Each step only adds a
+ * copy and can run again. The record of the mode is the last step.
+ */
+async function moveToMain(base: Db): Promise<void> {
   const main = await registerMain();
   await claimOrganizationDatabases(main);
   await runInOrganization(main, async () => {

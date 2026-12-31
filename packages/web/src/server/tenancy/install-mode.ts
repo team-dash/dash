@@ -1,9 +1,12 @@
-import type { Collection, Db } from "mongodb";
+import { MongoServerError, type Collection, type Db } from "mongodb";
 
 /** How the database in `MONGODB_URI` was last used. An install with no record holds one organization. */
 interface InstallModeDoc {
   _id: "tenancy";
-  mode: "multi" | "single";
+  /** Not set while the first move is in progress. */
+  mode?: "multi" | "single";
+  /** One server at a time moves an install. The claim ends at this time. */
+  moveUntil?: Date;
 }
 
 export class InstallModeError extends Error {
@@ -20,12 +23,42 @@ function records(settings: Db): Collection<InstallModeDoc> {
   return settings.collection<InstallModeDoc>("settings");
 }
 
-export async function readInstallMode(settings: Db): Promise<InstallModeDoc["mode"] | undefined> {
+export async function readInstallMode(settings: Db): Promise<InstallModeDoc["mode"]> {
   return (await records(settings).findOne({ _id: "tenancy" }))?.mode;
 }
 
-export async function writeInstallMode(settings: Db, mode: InstallModeDoc["mode"]): Promise<void> {
-  await records(settings).updateOne({ _id: "tenancy" }, { $set: { mode } }, { upsert: true });
+export async function writeInstallMode(settings: Db, mode: "multi" | "single"): Promise<void> {
+  await records(settings).updateOne({ _id: "tenancy" }, { $set: { mode }, $unset: { moveUntil: "" } }, { upsert: true });
+}
+
+const MOVE_CLAIM_MS = 30_000;
+
+/** Claim the move of this install. The result is undefined while a different server has the claim. */
+export async function claimMove(settings: Db): Promise<{ release: () => Promise<void> } | undefined> {
+  const now = new Date();
+  const until = () => new Date(Date.now() + MOVE_CLAIM_MS);
+  try {
+    await records(settings).updateOne(
+      { _id: "tenancy", mode: { $ne: "multi" }, $or: [{ moveUntil: { $exists: false } }, { moveUntil: { $lt: now } }] },
+      { $set: { moveUntil: until() } },
+      { upsert: true },
+    );
+  } catch (error) {
+    // The record exists and does not match. A different server has the claim, or the move is complete.
+    if (error instanceof MongoServerError && error.code === 11000) return undefined;
+    throw error;
+  }
+  const renewal = setInterval(() => {
+    const held = { _id: "tenancy" as const, moveUntil: { $exists: true } };
+    records(settings).updateOne(held, { $set: { moveUntil: until() } }).catch(() => undefined);
+  }, MOVE_CLAIM_MS / 3);
+  renewal.unref();
+  return {
+    release: async () => {
+      clearInterval(renewal);
+      await records(settings).updateOne({ _id: "tenancy" }, { $unset: { moveUntil: "" } });
+    },
+  };
 }
 
 /**

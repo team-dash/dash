@@ -54,10 +54,13 @@ function isExpired(row: Pick<InvitationDoc, "expiresAt">, now = Date.now()): boo
   return new Date(row.expiresAt).getTime() <= now;
 }
 
-/** Active accounts, oldest first. The founding admin leads the list. */
+/**
+ * Active accounts, oldest first. The founding admin leads the list. A person
+ * whose removal stopped stays in the list, so that an admin can remove them again.
+ */
 export async function listMembers(): Promise<PublicUser[]> {
   const rows = await (await users())
-    .find({ accountState: { $ne: "pending" } })
+    .find({ $or: [{ accountState: { $ne: "pending" } }, { removing: { $exists: true } }] })
     .sort({ createdAt: 1, _id: 1 })
     .toArray();
   return rows.map(toPublicUser);
@@ -90,8 +93,16 @@ export async function setMemberRole(
       await collection.updateOne({ _id: userId, role }, { $set: { role: "admin" } });
       throw new LastAdminError();
     }
+    if (multiTenancyEnabled()) await revokeInvitationsFrom(userId);
   }
   return toPublicUser({ ...before, role });
+}
+
+async function revokeInvitationsFrom(userId: string): Promise<void> {
+  await (await invitations()).updateMany(
+    { invitedBy: userId, status: "pending" },
+    { $set: { status: "revoked", revokedAt: nowIso() } },
+  );
 }
 
 /**
@@ -99,22 +110,27 @@ export async function setMemberRole(
  * other organizations of that person do not change.
  *
  * The first write stops all access, because each request reads the member
- * state. The later steps can run again if the server stops between them.
+ * state. The last-admin check then confirms the removal or restores the member.
+ * The steps after the confirmation can run again if the server stops.
  */
 export async function removeMember(userId: string, adminId: string): Promise<boolean> {
   const collection = await users();
-  const before = await collection.findOneAndUpdate(
-    { _id: userId, removing: { $ne: true }, accountState: { $ne: "pending" } },
-    { $set: { accountState: "pending", removing: true } },
-    { returnDocument: "before" },
+  await collection.updateOne(
+    { _id: userId, removing: { $exists: false }, accountState: { $ne: "pending" } },
+    { $set: { accountState: "pending", removing: "started" } },
   );
-  if (!before && !(await collection.findOne({ _id: userId, removing: true }))) return false;
-  if (before?.role === "admin") {
-    const admins = await collection.countDocuments({ role: "admin", accountState: { $ne: "pending" } });
-    if (admins === 0) {
-      await collection.updateOne({ _id: userId }, { $set: { accountState: "active" }, $unset: { removing: "" } });
+  const member = await collection.findOne({ _id: userId, removing: { $exists: true } });
+  if (!member) return false;
+  if (member.removing === "started") {
+    const started = { _id: userId, removing: "started" as const };
+    const admins = { role: "admin" as const, accountState: { $ne: "pending" as const } };
+    if (member.role === "admin" && (await collection.countDocuments(admins)) === 0) {
+      await collection.updateOne(started, { $set: { accountState: "active" }, $unset: { removing: "" } });
       throw new LastAdminError();
     }
+    await collection.updateOne(started, { $set: { removing: "confirmed" } });
+    // A second call for the same person can restore the member before this one confirms.
+    if (await collection.findOne({ _id: userId, removing: { $exists: false } })) throw new LastAdminError();
   }
   const now = nowIso();
   const open = { userId, revokedAt: null };
@@ -123,12 +139,13 @@ export async function removeMember(userId: string, adminId: string): Promise<boo
     (await agentCredentials()).updateMany(open, { $set: { revokedAt: now } }),
     (await apiUsers()).updateMany({ ownerId: userId, deletedAt: null }, { $set: { deletedAt: now, updatedAt: now } }),
   ]);
-  await releasePersonalWorkspace(userId, before?.name ?? "Former member");
+  await revokeInvitationsFrom(userId);
+  await releasePersonalWorkspace(userId, member.name);
   await (await workspaces()).updateMany({ "members.userId": userId }, { $pull: { members: { userId } } });
   // A dataset refresh runs with the access of its owner. The admin takes that part.
   await (await datasets()).updateMany({ createdBy: userId }, { $set: { createdBy: adminId } });
   await forgetMembership(userId, requireOrganization().id);
-  await collection.deleteOne({ _id: userId, removing: true });
+  await collection.deleteOne({ _id: userId, removing: "confirmed" });
   return true;
 }
 
@@ -240,10 +257,15 @@ async function findOpenInvitation(token: string): Promise<InvitationDoc | undefi
     tokenHash: hashSecret(token),
     status: "pending",
   });
-  if (!row || isExpired(row)) {
+  if (!row || isExpired(row) || !(await inviterIsAdmin(row))) {
     return undefined;
   }
   return row;
+}
+
+/** An invitation is valid only while its sender is an admin. A single organization does not have this rule. */
+async function inviterIsAdmin(row: InvitationDoc): Promise<boolean> {
+  return !multiTenancyEnabled() || (await findActiveMember(row.invitedBy))?.role === "admin";
 }
 
 export async function previewInvitation(token: string): Promise<InvitationPreview | undefined> {
@@ -311,6 +333,10 @@ export async function acceptInvitation(
     { returnDocument: "after" },
   );
   if (!claimed) {
+    return undefined;
+  }
+  if (!(await inviterIsAdmin(claimed))) {
+    await collection.updateOne({ _id: claimed._id }, { $set: { status: "revoked", acceptedAt: null, revokedAt: nowIso() } });
     return undefined;
   }
   let user: PublicUser;

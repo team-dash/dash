@@ -75,6 +75,11 @@ A person has one account for all organizations. The account proves the identity 
 The database of each organization holds its members and their roles.
 A person cannot register an account with no invitation.
 
+An admin sees the link of each invitation. That admin can create the first account for an email of a different person.
+For this reason, `pnpm org create` does not use an existing account without `--existing-account`.
+A later pull request adds verified email and emailed invitations. Customers must not use this mode before that.
+An invitation is valid only while its sender is an admin.
+
 ### Outbound connections
 
 An organization admin chooses the host of a data source.
@@ -84,6 +89,11 @@ In production, Dash refuses loopback, private, link-local, and metadata addresse
 Dash also separates the connection pools of Node by organization, so that no organization can use an open connection of a different one.
 The SAP HANA, Couchbase, and Db2 drivers are native code, and the check cannot see them.
 Those sources stay off in multi-tenant mode.
+
+A driver can also find credentials on the server, and send them to the server of a customer.
+Thus, each source needs its own credentials. Dash refuses the default Google and AWS credentials.
+For MongoDB, Dash accepts only a list of connection options, and only password authentication.
+A connection string cannot name a file on the server.
 
 ### Encryption
 

@@ -120,6 +120,8 @@ Open [http://localhost:3000](http://localhost:3000). The app starts with no orga
 pnpm org create --name Acme --email you@example.com
 ```
 
+A second organization for the same email also needs `--existing-account`. First make sure that this person made the account.
+
 To use one organization with no command, set `DASH_MULTI_TENANCY=false`. Sign-in then points at `/register`, and the first account becomes the administrator. See [Organizations](#organizations).
 
 Set `MONGODB_URI` in `.env` or the environment before starting the app. `pnpm dev` reads the repo `.env`; a variable already set in the environment wins. The path is the database name (`/dash`). Dash creates that database the first time it connects. A username without `authSource` authenticates against `admin`, where Atlas stores SCRAM users, and that user needs the `readWrite` role on the database. Change `DASH_SECRET` before exposing the app.
@@ -168,6 +170,7 @@ In production, multi-tenant mode has more requirements:
 - `DASH_PUBLIC_URL` must be the `https` address of the server. Dash refuses requests for a different host.
 - Set `DASH_TRUST_PROXY=true` only when a proxy sends all requests and overwrites `X-Forwarded-Host`.
 - `DASH_CLOUD_MANAGED`, `DASH_CLOUD_GATEWAY`, and `NODE_USE_ENV_PROXY` must be off.
+- `PGPASSWORD` and `PGPASSFILE` must be empty.
 - The database name in `MONGODB_URI` must have 44 bytes or less. On an Atlas Free or Flex cluster, the limit is 19 bytes.
 - The MongoDB user needs `readWrite` on each database that starts with that name.
 
@@ -181,6 +184,8 @@ Some functions change in this mode:
 - An administrator cannot change the organization name.
 - SAP HANA, Couchbase, and Db2 sources are off. Their drivers open connections that Dash cannot check.
 - In production, a source cannot use a private or local address.
+- A source needs its own credentials. BigQuery needs a service account key, and OpenSearch with a region needs AWS keys.
+- A MongoDB source uses a user name and a password. A connection string cannot name a file on the server.
 
 An existing install moves by itself at the first start in multi-tenant mode. Its organization keeps its database, passwords, tokens, and sources. Each person signs in again.
 

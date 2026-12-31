@@ -75,8 +75,11 @@ export async function authenticateAccount(email: string, password: string): Prom
 
 /** Add the account to the current organization. The member has the same id as the account. */
 export async function addMember(organization: OrganizationRef, account: AccountDoc, role: UserRole): Promise<void> {
+  // The hint gives no access. It comes first, so that a stopped call does not hide the organization.
+  await rememberMembership(account._id, organization.id);
   await runInOrganization(organization, async () => {
-    await (await users()).insertOne({
+    const collection = await users();
+    const row = {
       _id: account._id,
       email: account.email,
       name: account.name,
@@ -84,10 +87,16 @@ export async function addMember(organization: OrganizationRef, account: AccountD
       // The account holds the password. A member row never does.
       passwordHash: "",
       createdAt: nowIso(),
-    });
+    };
+    try {
+      await collection.insertOne(row);
+    } catch (error) {
+      // An earlier call added this person and then stopped. Complete the other steps.
+      const added = { _id: account._id, accountState: { $ne: "pending" as const } };
+      if (!(error instanceof MongoServerError && error.code === 11000) || !(await collection.findOne(added))) throw error;
+    }
     await restorePersonalWorkspace(account._id);
   });
-  await rememberMembership(account._id, organization.id);
 }
 
 export async function rememberMembership(accountId: string, organizationId: string): Promise<void> {

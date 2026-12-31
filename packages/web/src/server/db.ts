@@ -40,8 +40,8 @@ export interface UserDoc {
   createdAt: string;
   /** Absent on older documents. Those accounts are active. */
   accountState?: "active" | "pending";
-  /** True while an admin removes this member. */
-  removing?: boolean;
+  /** Set while an admin removes this member. A started removal can still stop for the last admin. */
+  removing?: "started" | "confirmed";
   /** True after this account starts the first-admin claim. */
   bootstrapClaim?: boolean;
 }
