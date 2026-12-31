@@ -82,6 +82,23 @@ export function acceptsHost(request: Request): boolean {
   return process.env.NODE_ENV !== "production" && isLocalHost(host.hostname);
 }
 
+/**
+ * The router ignores the case of a path and decodes it. The checks here and an
+ * access rule of a proxy do not. Refuse a path that means a different route to
+ * the router.
+ */
+function hidesRoute(path: string, method: string): boolean {
+  let plain = path;
+  try {
+    for (let next = decodeURIComponent(plain); next !== plain; next = decodeURIComponent(plain)) plain = next;
+  } catch {
+    return true;
+  }
+  plain = plain.toLowerCase().replace(/[/\\]+/g, "/");
+  const operator = (value: string) => /^\/operator(?:\/|$)/.test(value);
+  return routeClass(plain, method) !== routeClass(path, method) || operator(plain) !== operator(path);
+}
+
 /** Requests that read data. A browser can send these from a different site with no harm. */
 const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
 
@@ -121,6 +138,12 @@ export async function withRequestTenant<T>(request: Request, next: () => T | Pro
     return Response.json(
       { error: { message: "Dash does not serve this address", code: "wrong_host" } },
       { status: 421, headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (hidesRoute(path, request.method)) {
+    return Response.json(
+      { error: { message: "Not found", code: "not_found" } },
+      { status: 404, headers: { "cache-control": "no-store" } },
     );
   }
   if (!(await acceptsOrigin(request, path))) {

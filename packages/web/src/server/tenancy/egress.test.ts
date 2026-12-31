@@ -160,4 +160,13 @@ describe("connection pools", () => {
     expect(second).toBe(first);
     expect(third).not.toBe(first);
   });
+
+  it("does not use an open connection after an operator changes the private ranges", async () => {
+    const request = async () => void (await (await fetch(`http://127.0.0.1:${port}/`)).text());
+    for (const privateRanges of [["10.0.0.0/8"], []]) {
+      await runInOrganization({ ...organization("one"), privateRanges }, request);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(clientPorts[1]).not.toBe(clientPorts[0]);
+  });
 });

@@ -24,6 +24,7 @@ import { markEmailVerified } from "../src/server/account-email.ts";
 import { closeDb } from "../src/server/db.ts";
 import { multiTenancyEnabled } from "../src/server/env.ts";
 import { OPERATOR, invitePerson } from "../src/server/services/members.ts";
+import { COMMAND_LINE, audited } from "../src/server/operator/audit.ts";
 import { newOperatorLink, removeOperator } from "../src/server/operator/operators.ts";
 import { returnToSingleOrganization, tenancyReady } from "../src/server/tenancy/adoption.ts";
 import { runInOrganization } from "../src/server/tenancy/context.ts";
@@ -54,7 +55,8 @@ ${url}`);
 }
 
 async function create(name: string, email: string): Promise<void> {
-  const organization = await createOrganization(name);
+  const entry = { operator: COMMAND_LINE, action: "create_organization", target: name, detail: email } as const;
+  const organization = await audited(entry, () => createOrganization(name));
   console.log(`Created ${organization.name} (${organization.id})`);
   await runInOrganization(organization, () => invitePerson({ email, role: "admin", invitedBy: OPERATOR }));
   console.log(`Invited ${email} as the first admin.`);

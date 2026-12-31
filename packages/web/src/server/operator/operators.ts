@@ -3,9 +3,9 @@ import { generateSessionToken, hashPassword, hashSecret, randomId, verifyPasswor
 import { nowIso } from "../db.ts";
 import { emailLink } from "../email.ts";
 import { parseCookies } from "../http.ts";
-import { limitedPasswordCheck } from "../sign-in-limit.ts";
+import { confirmPassword, limitedPasswordCheck } from "../sign-in-limit.ts";
 import { NO_PASSWORD } from "../tenancy/accounts.ts";
-import { audited } from "./audit.ts";
+import { COMMAND_LINE, audited } from "./audit.ts";
 import { operatorInvites, operatorSessions, operators, type OperatorDoc } from "./store.ts";
 
 /** The browser shares one address with the app, so an operator session is short. */
@@ -71,17 +71,24 @@ export async function sessionOperator(request: Request): Promise<OperatorDoc | u
   return (session && (await (await operators()).findOne({ _id: session.operatorId }))) || undefined;
 }
 
+async function passwordOperator(email: string, password: string): Promise<OperatorDoc | undefined> {
+  const operator = await (await operators()).findOne({ email });
+  const correct = await verifyPassword(password, operator?.passwordHash ?? NO_PASSWORD);
+  return operator && correct ? operator : undefined;
+}
+
+/** Check the password of an operator who has a session. */
+export async function confirmOperator({ email }: OperatorDoc, password: string): Promise<boolean> {
+  return (await confirmPassword(`operator:${email}`, () => passwordOperator(email, password))) !== undefined;
+}
+
 /** Check the email and password of an operator, with the limits of the normal sign-in. */
 export async function authenticateOperator(
   request: Request,
   email: string,
   password: string,
 ): Promise<OperatorDoc | undefined> {
-  return limitedPasswordCheck(request, `operator:${email}`, async () => {
-    const operator = await (await operators()).findOne({ email });
-    const correct = await verifyPassword(password, operator?.passwordHash ?? NO_PASSWORD);
-    return operator && correct ? operator : undefined;
-  });
+  return limitedPasswordCheck(request, `operator:${email}`, () => passwordOperator(email, password));
 }
 
 /** Create a one-time link that makes one operator. The hash can be public, but not the link. */
@@ -151,9 +158,12 @@ export async function claimOperatorInvite(input: {
 
 /** Remove an operator and all their sessions. Only the command line uses this function. */
 export async function removeOperator(email: string): Promise<boolean> {
-  const operator = await (await operators()).findOneAndDelete({ email });
+  const operator = await (await operators()).findOne({ email });
   if (!operator) return false;
-  await (await operatorSessions()).deleteMany({ operatorId: operator._id });
+  await audited({ operator: COMMAND_LINE, action: "remove_operator", target: email }, async () => {
+    await (await operators()).deleteOne({ _id: operator._id });
+    await (await operatorSessions()).deleteMany({ operatorId: operator._id });
+  });
   return true;
 }
 

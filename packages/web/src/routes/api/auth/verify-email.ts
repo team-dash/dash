@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/auth/verify-email")({
         if (result instanceof Response) return result;
         if (result === "invalid_link") return error(404, "This link is invalid or has expired", "link_invalid");
         if (result === "invalid_password") return error(401, "The password is not correct", "invalid_credentials");
-        return signInResponse({ id: result.accountId });
+        return signInResponse({ id: result.accountId }, { passwordHash: result.passwordHash });
       },
     },
   },

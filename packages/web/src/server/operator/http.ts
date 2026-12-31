@@ -6,7 +6,7 @@ import { TooManyInvitationsError } from "../services/members.ts";
 import { EmailDomainNotAllowedError } from "../services/account-policy.ts";
 import { TooManyAttemptsError } from "../sign-in-limit.ts";
 import { OrganizationNameTakenError } from "../tenancy/registry.ts";
-import { authenticateOperator, sessionOperator } from "./operators.ts";
+import { confirmOperator, sessionOperator } from "./operators.ts";
 import { OperatorChangeError } from "./organizations.ts";
 import type { OperatorDoc } from "./store.ts";
 
@@ -57,7 +57,7 @@ export function operatorChange<T extends z.ZodType>(
     if (!input.success) {
       return error(400, input.error.issues[0]?.message ?? "The request is not valid", "invalid_body");
     }
-    if (!(await authenticateOperator(request, operator.email, password.data.password))) {
+    if (!(await confirmOperator(operator, password.data.password))) {
       return error(403, "The password is not correct", "invalid_password");
     }
     return handler(operator, input.data, params);

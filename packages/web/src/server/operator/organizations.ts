@@ -43,13 +43,19 @@ async function hasAdmin(row: OrganizationDoc): Promise<boolean> {
 }
 
 async function view(row: OrganizationDoc): Promise<OperatorOrganization> {
+  // One organization with a broken database must not hide the others.
+  const admin = await (row.status === "active" ? hasAdmin(row) : Promise.resolve(true)).catch((error: unknown) => {
+    console.error(`Dash cannot open the organization ${row._id}.`, error);
+    return undefined;
+  });
   return {
     id: row._id,
     name: row.name,
     status: row.status,
     createdAt: row.createdAt,
     main: row.main === true,
-    needsAdmin: row.status === "active" && !(await hasAdmin(row)),
+    needsAdmin: admin === false,
+    unavailable: admin === undefined,
     privateRanges: row.privateRanges ?? [],
     limits: { ...DEFAULT_LIMITS, ...row.limits },
     deleteAfter: row.deleteAfter ?? null,
@@ -67,18 +73,6 @@ export async function inviteAdmin(row: OrganizationDoc, email: string): Promise<
   // An admin invites the other people. An operator helps only when nobody can.
   if (await hasAdmin(row)) throw new OperatorChangeError("This organization has an admin, who can invite people.");
   await runInOrganization(organizationRef(row), () => invitePerson({ email, role: "admin", invitedBy: OPERATOR }));
-}
-
-async function change(row: OrganizationDoc, from: OrganizationDoc["status"][], set: Partial<OrganizationDoc>) {
-  const { deleteAfter, ...rest } = set;
-  const result = await (await organizations()).updateOne(
-    { _id: row._id, status: { $in: from } },
-    {
-      $set: { ...rest, ...(deleteAfter ? { deleteAfter } : {}), updatedAt: nowIso() },
-      ...(deleteAfter ? {} : { $unset: { deleteAfter: "" } }),
-    },
-  );
-  if (result.matchedCount !== 1) throw new OperatorChangeError("The organization changed. Refresh the page.");
 }
 
 export async function suspend(row: OrganizationDoc): Promise<void> {
@@ -105,13 +99,22 @@ export async function startDeletion(row: OrganizationDoc, name: string): Promise
   }
   if (cleanName(name) !== row.name) throw new OperatorChangeError("The name does not match.", 400);
   const deleteAfter = new Date(Date.now() + DELETE_AFTER_MS).toISOString();
-  await change(row, ["provisioning", "active", "suspended"], { status: "deleting", deleteAfter });
+  const result = await (await organizations()).updateOne(
+    { _id: row._id, status: { $in: ["provisioning", "active", "suspended"] } },
+    { $set: { status: "deleting", deleteAfter, updatedAt: nowIso() } },
+  );
+  if (result.matchedCount !== 1) throw new OperatorChangeError("The organization changed. Refresh the page.");
   await closeOrganizationAdapters(row._id);
 }
 
 /** Stop a deletion. The organization stays suspended until an operator resumes it. */
 export async function stopDeletion(row: OrganizationDoc): Promise<void> {
-  await change(row, ["deleting"], { status: "suspended" });
+  // After this time, `removeDeletedOrganizations` can already remove the data.
+  const result = await (await organizations()).updateOne(
+    { _id: row._id, status: "deleting", deleteAfter: { $gt: nowIso() } },
+    { $set: { status: "suspended", updatedAt: nowIso() }, $unset: { deleteAfter: "" } },
+  );
+  if (result.matchedCount !== 1) throw new OperatorChangeError("It is too late to stop this deletion.");
 }
 
 export async function changePrivateRanges(row: OrganizationDoc, ranges: string[]): Promise<void> {
@@ -131,12 +134,14 @@ export async function changeLimits(row: OrganizationDoc, limits: OrganizationLim
 
 /**
  * Remove the data of each organization whose 30 days are over. Each step can
- * run again, so a stopped removal continues at the next call.
+ * run again, so a stopped removal continues at the next call. An error in one
+ * organization does not stop the others.
  */
 export async function removeDeletedOrganizations(now = new Date()): Promise<number> {
   const due = await (await organizations())
     .find({ status: "deleting", deleteAfter: { $lte: now.toISOString() }, main: { $ne: true } })
     .toArray();
+  const errors: unknown[] = [];
   for (const row of due) {
     const entry = { operator: "system", action: "remove_organization_data", target: row.name } as const;
     await audited({ ...entry, organizationId: row._id }, async () => {
@@ -147,7 +152,8 @@ export async function removeDeletedOrganizations(now = new Date()): Promise<numb
         // A new organization can use the name again. The ids of the databases stay reserved.
         { $set: { status: "deleted", nameKey: `deleted:${row._id}`, updatedAt: nowIso() } },
       );
-    });
+    }).catch((error: unknown) => errors.push(error));
   }
+  if (errors.length > 0) throw new AggregateError(errors, `Dash could not remove ${errors.length} organizations`);
   return due.length;
 }

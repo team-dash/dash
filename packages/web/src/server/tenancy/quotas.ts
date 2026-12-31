@@ -7,6 +7,8 @@ export const DEFAULT_LIMITS: OrganizationLimits = { queries: 16, jobs: 500, sour
 /** Rows in one stored group. `DATASET_CHUNK_ROWS` in `services/datasets.ts` has the same value. */
 const GROUP_ROWS = 200;
 const WAITING_QUERIES = 200;
+/** A server that never answers must not keep a slot. */
+const QUERY_LIMIT_MS = 5 * 60_000;
 
 export class OrganizationLimitError extends Error {
   constructor(what: string) {
@@ -56,6 +58,15 @@ function slots(): Map<string, QuerySlots> {
   return store[SLOTS];
 }
 
+async function withTimeLimit<T>(run: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("The data source did not answer in 5 minutes.")), QUERY_LIMIT_MS);
+    timer.unref();
+  });
+  return Promise.race([run(), late]).finally(() => clearTimeout(timer));
+}
+
 /** Run one query of the current organization. It waits while the organization uses all its slots. */
 export async function withQuerySlot<T>(run: () => Promise<T>): Promise<T> {
   const id = currentOrganization()?.id;
@@ -71,7 +82,7 @@ export async function withQuerySlot<T>(run: () => Promise<T>): Promise<T> {
     await new Promise<void>((resolve) => mine.waiting.push(resolve));
   }
   try {
-    return await run();
+    return await withTimeLimit(run);
   } finally {
     const next = mine.waiting.shift();
     if (next) next();

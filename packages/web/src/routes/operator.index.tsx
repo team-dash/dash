@@ -260,6 +260,11 @@ function OrganizationRow({
             No admin
           </Badge>
         ) : null}
+        {organization.unavailable ? (
+          <Badge tone="negative" className="ml-2">
+            Database error
+          </Badge>
+        ) : null}
         {organization.deleteAfter ? (
           <span className="ml-2 text-[13px] text-muted-foreground">
             {new Date(organization.deleteAfter).toLocaleDateString()}

@@ -123,12 +123,18 @@ export async function forgetOrganization(organizationId: string): Promise<void> 
   await (await membershipHints()).deleteMany({ organizationId });
 }
 
-/** Run a function in each organization of one account. A suspended organization is also in the list. */
+/**
+ * Run a function in each organization of one account. A suspended organization
+ * is also in the list. An error in one organization does not stop the others.
+ */
 export async function inEachOrganization(accountId: string, fn: () => Promise<void>): Promise<void> {
   const hinted = new Set(await (await membershipHints()).distinct("organizationId", { accountId }));
+  const errors: unknown[] = [];
   for (const organization of await listOrganizations()) {
-    if (hinted.has(organization.id)) await runInOrganization(organization, fn);
+    if (!hinted.has(organization.id)) continue;
+    await runInOrganization(organization, fn).catch((cause: unknown) => errors.push(cause));
   }
+  if (errors.length > 0) throw new AggregateError(errors, "The change did not work in each organization");
 }
 
 /** The active organizations of one account. Each one confirms the membership in its own database. */

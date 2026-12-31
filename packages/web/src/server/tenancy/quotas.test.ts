@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConnectionConfig, DataAdapter } from "@dash/core";
 import { PostgresAdapter } from "@dash/adapter-postgres";
-import { closeAdapters, closeOrganizationAdapters, getAdapter } from "../adapters/registry.ts";
+import { closeAdapters, closeOrganizationAdapters, getAdapter, testAdapter } from "../adapters/registry.ts";
 import { datasetRows, datasets, refreshExecutionControl } from "../db.ts";
 import { enqueueRefreshJobInsert } from "../refresh/queue.ts";
 import { createDataSource } from "../services/data-sources.ts";
@@ -92,6 +92,36 @@ it("lets the queries of one organization wait, and does not delay a different or
   });
 });
 
+it("frees the slot of a query that never ends", async () => {
+  vi.useFakeTimers();
+  try {
+    const stalled = runInOrganization({ ...acme, limits: { ...acme.limits!, queries: 1 } }, () =>
+      Promise.allSettled([withQuerySlot(() => new Promise(() => undefined)), withQuerySlot(async () => "next")]),
+    );
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(await stalled).toMatchObject([{ status: "rejected" }, { status: "fulfilled", value: "next" }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("counts a connection test as a query", async () => {
+  let release = () => {};
+  const test = vi
+    .spyOn(PostgresAdapter.prototype, "testConnection")
+    .mockImplementation(() => new Promise((resolve) => (release = () => resolve({ ok: true, latencyMs: 1, message: "" }))));
+  await runInOrganization({ ...acme, limits: { ...acme.limits!, queries: 1 } }, async () => {
+    const adapter = await testAdapter(config(5432));
+    const both = [adapter.testConnection(), adapter.testConnection()];
+    expect(test).toHaveBeenCalledTimes(1);
+    release();
+    await both[0];
+    await vi.waitFor(() => expect(test).toHaveBeenCalledTimes(2));
+    release();
+    await both[1];
+  });
+});
+
 it("closes the connections of a suspended organization, and the oldest ones above the limit", async () => {
   const globex = await createTestOrganization("Globex", ada);
   const closed: DataAdapter[] = [];
@@ -106,16 +136,22 @@ it("closes the connections of a suspended organization, and the oldest ones abov
   vi.useFakeTimers();
   try {
     for (let index = 0; index < 50; index += 1) adapter(acme, `source-${index}`);
-    // A query can still use the adapter that left the cache.
+    // A query can still use an adapter from the last minutes, and a new request finds the same one.
     expect(closed).toHaveLength(0);
+    expect(adapter(acme, "first")).toBe(first);
     vi.advanceTimersByTime(5 * 60_000);
-    expect(closed).toHaveLength(1);
+    adapter(acme, "source-50");
+    expect(closed).toHaveLength(2);
+    // These adapters are all recent, so only the higher limit closes some of them.
+    closed.length = 0;
+    for (let index = 51; index < 260; index += 1) adapter(acme, `source-${index}`);
+    expect(closed).toHaveLength(49 + 10);
   } finally {
     vi.useRealTimers();
   }
   expect(adapter(acme, "first")).not.toBe(first);
   closed.length = 0;
   await closeOrganizationAdapters(acme.id);
-  expect(closed).toHaveLength(50);
+  expect(closed).toHaveLength(200);
   expect(adapter(globex, "other")).toBe(other);
 });

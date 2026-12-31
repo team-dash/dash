@@ -54,6 +54,8 @@ export interface OperatorOrganization {
   main: boolean;
   /** True when no person can manage this organization. */
   needsAdmin: boolean;
+  /** True when Dash cannot open the databases of this organization. */
+  unavailable: boolean;
   /** Private networks that its data sources can use, in CIDR notation. */
   privateRanges: string[];
   limits: OrganizationLimits;

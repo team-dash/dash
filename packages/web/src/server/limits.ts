@@ -31,6 +31,11 @@ export async function takeAttempt(key: string, max: number, windowMs: number): P
   return row !== null && row.count <= max;
 }
 
+/** Give an attempt back when the work did not occur. */
+export async function returnAttempt(key: string): Promise<void> {
+  await (await rateLimits()).updateOne({ _id: hashSecret(key), count: { $gt: 0 } }, { $inc: { count: -1 } });
+}
+
 export async function clearAttempts(key: string): Promise<void> {
   await (await rateLimits()).deleteOne({ _id: hashSecret(key) });
 }

@@ -13,7 +13,7 @@ import type {
   WorkspaceMemberRole,
 } from "@dash/core";
 import { MongoClient, MongoServerError, type Collection, type Db, type Document } from "mongodb";
-import { confirmDataLocation } from "./data-location.ts";
+import { assertDataLocation, confirmDataLocation, markDataRemoved } from "./data-location.ts";
 import {
   IDENTITY_COLLECTION,
   ensureAccountsIndexes,
@@ -40,6 +40,8 @@ export interface UserDoc {
   createdAt: string;
   /** Set when the person opened a link that Dash sent to this email. */
   emailVerifiedAt?: string | null;
+  /** Set for a person whose account an operator disabled before the return to one organization. */
+  disabledAt?: string | null;
   /** Absent on older documents. Those accounts are active. */
   accountState?: "active" | "pending";
   /** Set while an admin removes this member. A started removal can still stop for the last admin. */
@@ -387,7 +389,9 @@ async function confirmIdentity(organization: OrganizationRef, settings: Db, data
  */
 export async function dropOrganizationData(organization: OrganizationRef): Promise<void> {
   const { settings, data } = await organizationHandles(organization);
-  const dbs = settings === data ? [settings] : [settings, data];
+  // The settings go last, because they hold the location of the data.
+  const dbs = settings === data ? [settings] : [data, settings];
+  await assertDataLocation(settings, data);
   for (const db of dbs) {
     const owner = await readOrganizationIdentity(db);
     const empty = (await db.listCollections({}, { nameOnly: true }).toArray()).length === 0;
@@ -400,6 +404,7 @@ export async function dropOrganizationData(organization: OrganizationRef): Promi
       .map(({ name }) => name)
       .filter((name) => name !== IDENTITY_COLLECTION && !name.startsWith("system."));
     for (const name of names) await db.dropCollection(name);
+    if (db !== settings) await markDataRemoved(settings);
     await db.dropCollection(IDENTITY_COLLECTION);
   }
   state().databases.delete(organization.id);

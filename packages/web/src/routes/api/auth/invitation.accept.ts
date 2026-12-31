@@ -56,7 +56,7 @@ export const Route = createFileRoute("/api/auth/invitation/accept")({
           // The person keeps the session that they already have.
           return json({ user }, { status: 201 });
         }
-        return signInResponse(user, 201);
+        return signInResponse(user, { status: 201 });
       },
     },
   },

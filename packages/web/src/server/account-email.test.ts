@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiTokens, emailTokens, invitations } from "./db.ts";
+import { apiTokens, emailTokens, invitations, sessions } from "./db.ts";
+import { passwordHashOf } from "./account-email.ts";
 import { authenticatePassword } from "./auth.ts";
-import { runInOrganization, type OrganizationRef } from "./tenancy/context.ts";
+import { signInResponse } from "./sign-in.ts";
+import { currentOrganization, runInOrganization, type OrganizationRef } from "./tenancy/context.ts";
 import { installEgressGuard } from "./tenancy/egress.ts";
-import { accounts } from "./tenancy/accounts.ts";
+import { accounts, inEachOrganization } from "./tenancy/accounts.ts";
 import { setOrganizationSuspended } from "./tenancy/registry.ts";
 import {
   TEST_PASSWORD,
@@ -90,6 +92,37 @@ describe("many organizations", () => {
     await runInOrganization(closed, async () => {
       expect(await (await apiTokens()).countDocuments({ revokedAt: null })).toBe(0);
     });
+  });
+
+  it("starts no session for a password that changed during the check", async () => {
+    const user = { id: ann.account._id };
+    const passwordHash = await passwordHashOf({ _id: user.id });
+    const token = await requestReset();
+    expect((await send("POST", "/api/auth/password-reset", {}, { token, password: NEW_PASSWORD })).status).toBe(200);
+    expect(await code(await signInResponse(user, { passwordHash }))).toEqual([401, "invalid_credentials"]);
+    expect(await (await sessions()).countDocuments()).toBe(0);
+  });
+
+  it("makes a change in the other organizations when one of them has an error", async () => {
+    await createTestOrganization("Globex", ann);
+    const names: string[] = [];
+    const change = inEachOrganization(ann.account._id, async () => {
+      names.push(currentOrganization()!.name);
+      if (names.length === 1) throw new Error("stopped");
+    });
+    await expect(change).rejects.toBeInstanceOf(AggregateError);
+    expect(names.sort()).toEqual(["Acme", "Globex"]);
+  });
+
+  it("does not count an email that the email service refused", async () => {
+    await (await accounts()).updateOne({ _id: ann.account._id }, { $unset: { emailVerifiedAt: "" } });
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("AUTH_EMAIL_FROM", "dash@example.com");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ message: "no" }, { status: 403 }));
+    for (let index = 0; index < 6; index += 1) {
+      expect(await code(await login("ann@example.com"))).toEqual([502, "email_not_sent"]);
+    }
   });
 
   it("refuses an expired link", async () => {

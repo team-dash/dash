@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/auth/password-reset")({
         if (!emailVerificationEnabled()) return error(404, "Password reset by email is off", "not_available");
         const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) return error(400, "Invalid payload", "invalid_body");
-        if (!(await resetPassword(parsed.data.token, parsed.data.password))) {
+        if (!(await resetPassword(request, parsed.data.token, parsed.data.password))) {
           return error(404, "This link is invalid or has expired", "link_invalid");
         }
         return json({ ok: true });

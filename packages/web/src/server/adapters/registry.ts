@@ -25,12 +25,13 @@ import { currentOrganization, organizationKey } from "../tenancy/context.ts";
 import { withQuerySlot } from "../tenancy/quotas.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 
-/** Limits for a server with many organizations. The oldest adapter closes when there are more. */
+/** Limits for a server with many organizations. The oldest adapters close when there are more. */
 const MAX_ORGANIZATION_ADAPTERS = 50;
 const MAX_ADAPTERS = 500;
 const IDLE_MS = 30 * 60_000;
-/** A query can still use an adapter that left the cache. */
-const CLOSE_DELAY_MS = 5 * 60_000;
+/** A query can still use an adapter from this time. It stays open, up to a higher limit. */
+const RECENT_MS = 5 * 60_000;
+const RECENT_FACTOR = 4;
 
 interface CachedAdapter {
   organization: string;
@@ -39,51 +40,40 @@ interface CachedAdapter {
   usedAt: number;
 }
 
-interface AdapterState {
-  /** The first entry is the one that nobody used for the longest time. */
-  cache: Map<string, CachedAdapter>;
-  /** Adapters that left the cache and close soon. */
-  retired: Map<DataAdapter, ReturnType<typeof setTimeout>>;
-}
-
 const STATE = Symbol.for("dash.adapters");
 
-/** The cache is on `globalThis`, so that a request can also close the adapters of the background jobs. */
-function state(): AdapterState {
-  const store = globalThis as typeof globalThis & { [STATE]?: AdapterState };
-  store[STATE] ??= { cache: new Map(), retired: new Map() };
+/**
+ * The first entry is the one that nobody used for the longest time. The cache
+ * is on `globalThis`, so that a request can also close the adapters of the
+ * background jobs.
+ */
+function adapters(): Map<string, CachedAdapter> {
+  const store = globalThis as typeof globalThis & { [STATE]?: Map<string, CachedAdapter> };
+  store[STATE] ??= new Map();
   return store[STATE];
-}
-
-function retire(key: string): void {
-  const { cache, retired } = state();
-  const entry = cache.get(key);
-  if (!entry) return;
-  cache.delete(key);
-  const timer = setTimeout(() => {
-    retired.delete(entry.adapter);
-    void entry.adapter.close().catch(() => undefined);
-  }, CLOSE_DELAY_MS);
-  timer.unref();
-  retired.set(entry.adapter, timer);
 }
 
 /** Close idle adapters, and the oldest ones when an organization or the server has too many. */
 function trim(organization: string): void {
-  const { cache } = state();
+  const now = Date.now();
+  const cache = adapters();
   const entries = [...cache];
-  const idle = entries.filter(([, entry]) => entry.usedAt < Date.now() - IDLE_MS);
+  const above = (list: typeof entries, max: number) =>
+    list
+      .slice(0, Math.max(0, list.length - max))
+      .filter(([, entry], index) => entry.usedAt <= now - RECENT_MS || index < list.length - max * RECENT_FACTOR);
   const own = entries.filter(([, entry]) => entry.organization === organization);
-  const extra = [
-    ...own.slice(0, Math.max(0, own.length - MAX_ORGANIZATION_ADAPTERS)),
-    ...entries.slice(0, Math.max(0, entries.length - MAX_ADAPTERS)),
-  ];
-  for (const [key] of [...idle, ...extra]) retire(key);
+  const idle = entries.filter(([, entry]) => entry.usedAt < now - IDLE_MS);
+  const extra = new Map([...idle, ...above(own, MAX_ORGANIZATION_ADAPTERS), ...above(entries, MAX_ADAPTERS)]);
+  for (const [key, entry] of extra) {
+    cache.delete(key);
+    void entry.adapter.close().catch(() => undefined);
+  }
 }
 
 /** Close all connections of one organization now, for example after a suspension. */
 export async function closeOrganizationAdapters(organization: string): Promise<void> {
-  const { cache } = state();
+  const cache = adapters();
   const own = [...cache].filter(([, entry]) => entry.organization === organization);
   for (const [key] of own) cache.delete(key);
   await Promise.allSettled(own.map(([, entry]) => entry.adapter.close()));
@@ -164,7 +154,7 @@ export function getAdapter(
   dataSourceId: string,
   config: ConnectionConfig,
 ): DataAdapter {
-  const { cache } = state();
+  const cache = adapters();
   const organization = currentOrganization();
   const key = adapterCacheKey(workspaceId, dataSourceId);
   const existing = cache.get(key);
@@ -191,14 +181,9 @@ export function getAdapter(
  * open, and an open socket stops Node from exiting after the HTTP server stops.
  */
 export async function closeAdapters(): Promise<void> {
-  const { cache, retired } = state();
+  const cache = adapters();
   const open = [...cache.values()].map(({ adapter }) => adapter);
-  for (const [adapter, timer] of retired) {
-    clearTimeout(timer);
-    open.push(adapter);
-  }
   cache.clear();
-  retired.clear();
   const results = await Promise.allSettled(open.map((adapter) => adapter.close()));
   const reasons = results.flatMap((result) =>
     result.status === "rejected" ? [result.reason] : [],
@@ -213,5 +198,6 @@ onServerClose(closeAdapters);
 export async function testAdapter(
   config: ConnectionConfig,
 ): Promise<DataAdapter> {
-  return createAdapter(config);
+  const adapter = createAdapter(config);
+  return currentOrganization() ? withLimit(adapter) : adapter;
 }

@@ -12,6 +12,8 @@ interface DataLocationDoc {
   dataId?: string;
   /** False until the data database holds the identity record. A stopped start continues from here. */
   confirmed?: boolean;
+  /** True after a deletion removed the data. */
+  removed?: boolean;
 }
 
 interface DataIdentityDoc {
@@ -81,6 +83,27 @@ async function reserveSeparate(settings: Db, data: Db): Promise<void> {
       // A different server reserved the database first. The next read uses its record.
       if (!isDuplicateKey(error)) throw error;
     });
+}
+
+/**
+ * Before a deletion, make sure that `data` is the database with the data. A
+ * wrong variable points at an empty database, and the real data then stays
+ * with no record of it.
+ */
+export async function assertDataLocation(settings: Db, data: Db): Promise<void> {
+  const record = await settings.collection<DataLocationDoc>("settings").findOne({ _id: "data_location" });
+  if (!record || record.removed || (record.place === "separate" && record.confirmed !== true)) return;
+  const correct =
+    record.place === "separate"
+      ? settings !== data && (await readIdentity(data))?.dataId === record.dataId
+      : settings === data;
+  if (!correct) throw new DataLocationError("The configuration does not name the data database of this organization.");
+}
+
+export async function markDataRemoved(settings: Db): Promise<void> {
+  await settings
+    .collection<DataLocationDoc>("settings")
+    .updateOne({ _id: "data_location" }, { $set: { removed: true } });
 }
 
 /**

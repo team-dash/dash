@@ -2,6 +2,9 @@ import { randomId } from "../crypto.ts";
 import { nowIso } from "../db.ts";
 import { operatorAudit, type OperatorAction, type OperatorAuditDoc } from "./store.ts";
 
+/** The name in the audit log for a change with `pnpm org`. */
+export const COMMAND_LINE = "command line";
+
 export interface AuditEntry {
   operator: string;
   action: OperatorAction;

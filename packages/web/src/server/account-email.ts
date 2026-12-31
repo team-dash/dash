@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import type { Collection, Filter } from "mongodb";
 import { hashPassword, hashSecret, verifyPassword } from "./crypto.ts";
 import { agentCredentials, apiTokens, emailTokens, nowIso, sessions, users, type EmailTokenDoc } from "./db.ts";
-import { emailLink, sendEmail } from "./email.ts";
+import { emailLink, sendEmail, type EmailMessage } from "./email.ts";
 import { emailVerificationEnabled, multiTenancyEnabled } from "./env.ts";
-import { takeAttempt } from "./limits.ts";
-import { limitedPasswordCheck } from "./sign-in-limit.ts";
+import { returnAttempt, takeAttempt } from "./limits.ts";
+import { forgetAttempts, limitedPasswordCheck } from "./sign-in-limit.ts";
 import { accounts, inEachOrganization } from "./tenancy/accounts.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -46,11 +46,27 @@ async function newToken(kind: EmailTokenDoc["kind"], accountId: string): Promise
   return token;
 }
 
+/** Send an email that counts for a limit. An email that did not leave does not count. */
+async function sendLimited(key: string, message: EmailMessage): Promise<void> {
+  try {
+    await sendEmail(message);
+  } catch (cause) {
+    await returnAttempt(key);
+    throw cause;
+  }
+}
+
+/** The password hash of an active person. A sign-in compares it again after it adds the session. */
+export async function passwordHashOf(person: { email: string } | { _id: string }): Promise<string | undefined> {
+  return (await findIdentity(person))?.passwordHash;
+}
+
 /** Send the link that confirms an address. After too many emails, the earlier links still work. */
 export async function sendVerificationEmail(accountId: string): Promise<void> {
   const identity = await findIdentity({ _id: accountId });
-  if (!identity || !(await takeAttempt(`email-verify:${identity.email}`, EMAILS_PER_HOUR, HOUR))) return;
-  await sendEmail({
+  const key = `email-verify:${identity?.email}`;
+  if (!identity || !(await takeAttempt(key, EMAILS_PER_HOUR, HOUR))) return;
+  await sendLimited(key, {
     to: identity.email,
     subject: "Confirm your email address for Dash",
     reason: "Someone signed in to Dash with this email address.",
@@ -62,10 +78,11 @@ export async function sendVerificationEmail(accountId: string): Promise<void> {
 
 /** Send a link to set a new password. The caller does not learn if the address has an account. */
 export async function sendPasswordReset(email: string): Promise<void> {
-  if (!(await takeAttempt(`email-reset:${email}`, EMAILS_PER_HOUR, HOUR))) return;
+  const key = `email-reset:${email}`;
+  if (!(await takeAttempt(key, EMAILS_PER_HOUR, HOUR))) return;
   const identity = await findIdentity({ email });
   if (!identity) return;
-  await sendEmail({
+  await sendLimited(key, {
     to: identity.email,
     subject: "Set a new password for Dash",
     reason: "Someone asked for a new password for this email address.",
@@ -94,7 +111,7 @@ export async function confirmEmail(
   request: Request,
   token: string,
   password: string,
-): Promise<{ accountId: string } | "invalid_link" | "invalid_password"> {
+): Promise<{ accountId: string; passwordHash: string } | "invalid_link" | "invalid_password"> {
   const row = await findToken("verify", token);
   const identity = row && (await findIdentity({ _id: row.accountId }));
   if (!row || !identity) return "invalid_link";
@@ -107,18 +124,21 @@ export async function confirmEmail(
   if (!(await useToken(row))) return "invalid_link";
   await (await identities()).updateOne({ _id: identity._id }, { $set: { emailVerifiedAt: nowIso() } });
   await (await emailTokens()).deleteMany({ accountId: identity._id, kind: "verify" });
-  return { accountId: identity._id };
+  return { accountId: identity._id, passwordHash: identity.passwordHash };
+}
+
+/** Stop the API tokens and agents of a person in the current organization. */
+export async function revokeTokens(userId: string): Promise<void> {
+  const open = { userId, revokedAt: null };
+  const change = { $set: { revokedAt: nowIso() } };
+  await (await apiTokens()).updateMany(open, change);
+  await (await agentCredentials()).updateMany(open, change);
 }
 
 /** Stop all sessions, API tokens, and agents of a person in each organization. */
 async function revokeAccess(accountId: string): Promise<void> {
   await (await sessions()).deleteMany({ userId: accountId });
-  const revoke = async () => {
-    const open = { userId: accountId, revokedAt: null };
-    const change = { $set: { revokedAt: nowIso() } };
-    await (await apiTokens()).updateMany(open, change);
-    await (await agentCredentials()).updateMany(open, change);
-  };
+  const revoke = () => revokeTokens(accountId);
   await (multiTenancyEnabled() ? inEachOrganization(accountId, revoke) : revoke());
 }
 
@@ -126,13 +146,14 @@ async function revokeAccess(accountId: string): Promise<void> {
  * Set a new password with an emailed link. The link also proves the address.
  * The old password can be in the wrong hands, so all access from before stops.
  */
-export async function resetPassword(token: string, password: string): Promise<boolean> {
+export async function resetPassword(request: Request, token: string, password: string): Promise<boolean> {
   const row = await findToken("reset", token);
   const identity = row && (await findIdentity({ _id: row.accountId }));
   if (!row || !identity || !(await useToken(row))) return false;
   const set = { passwordHash: await hashPassword(password), emailVerifiedAt: nowIso() };
   await (await identities()).updateOne({ _id: identity._id }, { $set: set });
   await (await emailTokens()).deleteMany({ accountId: identity._id });
+  await forgetAttempts(request, identity.email);
   await revokeAccess(identity._id);
   return true;
 }

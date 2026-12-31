@@ -5,7 +5,7 @@ import { authenticateAccountPassword, updateUser } from "~/server/auth";
 import { multiTenancyEnabled } from "~/server/env";
 import { isResponse, requireSession } from "~/server/guard";
 import { error, json, readJson, sessionTokenOf } from "~/server/http";
-import { limitedPasswordCheck, tooManyAttempts } from "~/server/sign-in-limit";
+import { confirmPassword, tooManyAttempts } from "~/server/sign-in-limit";
 
 const bodySchema = z.object({
   name: z.string().min(1).max(80).optional(),
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/users/me")({
         if (confirm) {
           // A script in the page or an open computer has the session, but not the password.
           const { email } = auth.user;
-          const correct = await limitedPasswordCheck(request, email, () =>
+          const correct = await confirmPassword(email, () =>
             authenticateAccountPassword(email, currentPassword),
           ).catch(tooManyAttempts);
           if (correct instanceof Response) return correct;

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiTokens, dashboards, datasets, getDb, oauthClients, users, workspaces } from "../db.ts";
 import { LastAdminError, listMembers, removeMember } from "../services/members.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
 import { setOrganizationSuspended } from "./registry.ts";
+import { withRequestTenant } from "./request.ts";
 import {
   TEST_PASSWORD,
   createPerson,
@@ -335,6 +336,19 @@ describe("a write from a different site", () => {
     const response = await rename(headers);
     expect([response.status, await response.text()]).toEqual([403, expect.stringContaining("wrong_origin")]);
   });
+
+  it.each(["/API/auth/login", "/%61pi/auth/login", "/Operator/api/session", "/%2561pi/auth/login", "//api/auth/login"])(
+    "is refused at %s, which the router reads as a protected path",
+    async (path) => {
+      const next = vi.fn();
+      const request = new Request(`http://localhost:3000${path}`, {
+        method: "POST",
+        headers: { host: "localhost:3000", origin: "https://evil.example" },
+      });
+      expect((await withRequestTenant(request, next))?.status).toBe(404);
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
 
   it("is refused when a session request has no origin", async () => {
     const response = await send("POST", "/api/dashboards", { ...acme.session, noOrigin: true }, { name: "x" });

@@ -65,6 +65,7 @@ A token, an OAuth code, and an invitation link contain the organization id.
 The id is a hint and not a proof.
 Dash looks for the credential, the membership, and the role in the database of that organization on each request.
 A token with a changed organization id gets a 401.
+The router ignores the case of a path and decodes it. Dash refuses a path that the router reads as a different route, so the checks before the router stay correct.
 A session for an organization that the person is not a member of gets a 404.
 
 A token without an organization id belongs to the first organization, `main`.
@@ -83,6 +84,10 @@ A confirmation link also needs the password, so a person who opens a wrong link 
 An invitation is valid only while its sender is an admin.
 The link in an email uses `DASH_PUBLIC_URL`. A request can contain a false host.
 
+Dash limits sign-in attempts for one address, for one email from one address, and for one email in total.
+The total limit is higher. A caller needs many addresses to lock out a different person.
+A person with a session has a separate count for the password check.
+
 An install with one organization can use the same email functions with `DASH_EMAIL_VERIFICATION=true`.
 
 ### Operators
@@ -96,6 +101,8 @@ A session lasts 30 minutes. Each change needs the password again.
 Dash writes the audit line before the change. If that write fails, the change does not start.
 
 A deleted organization stops immediately, and Dash removes its data after 30 days.
+After that time, nobody can stop the deletion.
+Before the removal, Dash compares the data database with its record. A wrong `DASH_DATA_MONGODB_URI` stops the removal.
 Dash removes the data key first. After that step, no copy of the connection settings can be decrypted from this database.
 The first organization, `main`, cannot be deleted, because its database is the base database.
 
@@ -128,6 +135,7 @@ An external scheduler sends `POST /api/system/tick` with a shared secret.
 We did not select a job service, because each cloud has one, and the jobs are already in the database with leases.
 The request has no input, so the secret cannot select an organization or a job.
 The reply has only numbers and times. One call does the work of all organizations, and starts at a different one each time.
+A job that takes too long delays only its own organization.
 
 ### Encryption
 

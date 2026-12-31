@@ -156,8 +156,10 @@ function guardSockets(): void {
 
 type Dispatcher = { dispatch(options: unknown, handler: unknown): boolean };
 
+/** The key has the private ranges, so an open connection has no use after an operator closes a range. */
 function poolKey(): string {
-  return currentOrganization()?.id ?? "none";
+  const organization = currentOrganization();
+  return organization ? [organization.id, ...(organization.privateRanges ?? [])].join(" ") : "none";
 }
 
 /**

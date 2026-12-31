@@ -171,7 +171,7 @@ In production, multi-tenant mode has more requirements:
 
 - `DASH_PUBLIC_URL` must be the `https` address of the server. Dash refuses requests for a different host.
 - `RESEND_API_KEY` and `AUTH_EMAIL_FROM` must be set. See [Email](#email).
-- Set `DASH_TRUST_PROXY=true` only when a proxy sends all requests and overwrites `X-Forwarded-Host`.
+- `DASH_TRUST_PROXY` must be `true` or `false`. Set `true` only when a proxy sends all requests, overwrites `X-Forwarded-Host`, and adds the client address to `X-Forwarded-For`.
 - `DASH_CLOUD_MANAGED`, `DASH_CLOUD_GATEWAY`, and `NODE_USE_ENV_PROXY` must be off.
 - `DASH_EMAIL_VERIFICATION` must not be `false`.
 - `PGPASSWORD` and `PGPASSFILE` must be empty.
@@ -213,7 +213,7 @@ An operator can:
 
 - Create an organization and invite its first administrator.
 - Suspend an organization and start it again.
-- Delete an organization. Dash removes its data after 30 days. Until then, an operator can stop the deletion.
+- Delete an organization. Dash removes its data after 30 days. Before that time, an operator can stop the deletion.
 - Change the limits and the private networks of an organization.
 - Stop an account.
 
@@ -256,7 +256,7 @@ For `external`, set `DASH_SCHEDULER_SECRET` to 32 characters or more. The schedu
 curl -X POST -H "Authorization: Bearer $DASH_SCHEDULER_SECRET" https://dash.example.com/api/system/tick
 ```
 
-The reply contains only numbers and times. `remaining` is `true` when more work waits. `nextDueAt` is the time of the next work. A 202 reply means that the server still does the work of an earlier request. Two servers do not run the same job.
+The reply contains only numbers and times. `remaining` is `true` when more work waits. `nextDueAt` is the time of the next work. A reply comes after 25 seconds at most, and a longer job then continues. A 202 reply means that the server still does the work of an earlier request. Two servers do not run the same job.
 
 ### Separate data database
 

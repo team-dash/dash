@@ -15,6 +15,7 @@ import {
 } from "../db.ts";
 import { getEnv, multiTenancyEnabled } from "../env.ts";
 import { ensureSeeded } from "../seed.ts";
+import { revokeTokens } from "../account-email.ts";
 import { accounts, rememberMembership } from "./accounts.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { ensureDataKey } from "./data-key.ts";
@@ -182,8 +183,9 @@ export async function returnToSingleOrganization(): Promise<OrganizationRef> {
       if (!account) continue;
       const { email, name, passwordHash, disabledAt, emailVerifiedAt = null } = account;
       // An empty hash accepts no password.
-      const set = { email, name, passwordHash: disabledAt ? "" : passwordHash, emailVerifiedAt };
+      const set = { email, name, passwordHash: disabledAt ? "" : passwordHash, emailVerifiedAt, disabledAt };
       await (await users()).updateOne({ _id: member._id }, { $set: set });
+      if (disabledAt) await revokeTokens(member._id);
     }
     const clients = await (await oauthClients()).find().toArray();
     await copyMissing(clients, (row) => base.collection<OAuthClientDoc>("oauth_clients").insertOne(row));

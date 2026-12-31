@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionConfig } from "@dash/core";
 import { createUser } from "../auth.ts";
-import { baseDatabase, closeDb, getDb } from "../db.ts";
+import { passwordHashOf } from "../account-email.ts";
+import { baseDatabase, closeDb, getDb, users } from "../db.ts";
 import { createDataSource, getDataSourceConfig } from "../services/data-sources.ts";
 import { hashPassword } from "../crypto.ts";
 import { accounts, createAccount } from "./accounts.ts";
@@ -52,6 +53,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await restart("multi");
   await destroyTenancy();
 });
@@ -92,6 +94,21 @@ describe("the move of an existing install", () => {
       expect((await send("GET", "/api/dashboards", { token })).status).toBe(200);
     }
     for (const { id } of [oldSource, newSource]) expect(await getDataSourceConfig(access, id)).toEqual(config);
+  });
+
+  it("keeps a disabled account closed after the return to one organization", async () => {
+    vi.stubEnv("DASH_EMAIL_VERIFICATION", "true");
+    const ann = await createUser({ email: "ann@example.com", name: "Ann", password: TEST_PASSWORD, role: "admin" });
+    await (await users()).updateOne({ _id: ann.id }, { $set: { emailVerifiedAt: "2026-01-01T00:00:00.000Z" } });
+    const token = await newApiToken((await signIn("ann@example.com", TEST_PASSWORD)).cookie);
+    await restart("multi");
+    await tenancyReady();
+    await (await accounts()).updateOne({ _id: ann.id }, { $set: { disabledAt: "2026-01-02T00:00:00.000Z" } });
+    await returnToSingleOrganization();
+    await restart("single");
+    expect((await send("GET", "/api/dashboards", { token })).status).toBe(401);
+    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(401);
+    expect(await passwordHashOf({ email: "ann@example.com" })).toBeUndefined();
   });
 
   it("lists the sources that stop after the move, before the move", async () => {

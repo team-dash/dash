@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { baseDatabase, dashboards } from "../db.ts";
+import { baseDatabase, closeDb, dashboards } from "../db.ts";
 import { hashSecret } from "../crypto.ts";
 import { accountOrganizations } from "../tenancy/accounts.ts";
 import { runInOrganization } from "../tenancy/context.ts";
 import { organizationDatabaseNames } from "../tenancy/names.ts";
 import { createOrganization } from "../tenancy/provisioning.ts";
+import { organizations } from "../tenancy/registry.ts";
 import {
   TEST_PASSWORD,
   createPerson,
@@ -199,11 +200,41 @@ describe("organization lifecycle", () => {
     const db = (await baseDatabase()).client.db(organization.settingsDatabase);
     const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
     const drop = vi.spyOn(Object.getPrototypeOf(db), "dropCollection").mockRejectedValueOnce(new Error("stopped"));
-    await expect(removeDeletedOrganizations(later)).rejects.toThrow("stopped");
+    await expect(removeDeletedOrganizations(later)).rejects.toMatchObject({ errors: [new Error("stopped")] });
     expect(await db.collection<{ _id: string }>("settings").findOne({ _id: "data_key" })).toBeNull();
     drop.mockRestore();
     expect(await removeDeletedOrganizations(later)).toBe(1);
     expect(await db.listCollections().toArray()).toEqual([]);
+  });
+
+  it("does not stop a deletion after the 30 days, because the removal can already run", async () => {
+    const operator = await newOperator();
+    const { id } = await createOrganization("Acme");
+    await change(operator, id, { action: "delete", name: "Acme" });
+    await (await organizations()).updateOne({ _id: id }, { $set: { deleteAfter: new Date().toISOString() } });
+    expect(await change(operator, id, { action: "keep" })).toBe(409);
+    expect(await removeDeletedOrganizations()).toBe(1);
+  });
+
+  it("lists and removes the other organizations when one of them has a wrong database", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const operator = await newOperator();
+    const [broken, second] = [await createOrganization("Acme"), await createOrganization("Globex")];
+    const { client } = await baseDatabase();
+    // This database is empty, as after a change of DASH_DATA_MONGODB_URI.
+    await client.db(broken.dataDatabase).dropDatabase();
+    await closeDb();
+    const list = await (await send("GET", ORGANIZATIONS, operator)).json();
+    expect(list.organizations).toMatchObject([{ name: "Acme", unavailable: true }, { name: "Globex", unavailable: false }]);
+
+    for (const { id, name } of [broken, second]) await change(operator, id, { action: "delete", name });
+    const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+    await expect(removeDeletedOrganizations(later)).rejects.toThrow("could not remove 1");
+    const status = async (id: string) => (await (await organizations()).findOne({ _id: id }))?.status;
+    expect([await status(broken.id), await status(second.id)]).toEqual(["deleting", "deleted"]);
+    // The settings and the key are still there.
+    const settings = (await baseDatabase()).client.db(broken.settingsDatabase).collection<{ _id: string }>("settings");
+    expect(await settings.findOne({ _id: "data_key" })).not.toBeNull();
   });
 
   it("invites an admin only when the organization has none", async () => {

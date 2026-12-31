@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/auth/owner-invite")({
           return error(400, "Invalid owner invite payload", "invalid_body");
         }
         try {
-          return await signInResponse(await claimOwnerInvite(parsed.data), 201);
+          return await signInResponse(await claimOwnerInvite(parsed.data), { status: 201 });
         } catch (cause) {
           if (cause instanceof OwnerInviteError) {
             return error(403, cause.message, cause.code);

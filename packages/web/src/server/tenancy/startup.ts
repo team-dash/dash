@@ -17,6 +17,10 @@ export function multiTenancyProblems(env: NodeJS.ProcessEnv = process.env, args:
   if (managedInstanceEnabled(env.DASH_CLOUD_MANAGED) || cloudGatewayEnabled(env.DASH_CLOUD_GATEWAY)) {
     problems.push("DASH_CLOUD_MANAGED and DASH_CLOUD_GATEWAY need DASH_MULTI_TENANCY=false.");
   }
+  // Behind a proxy, all people have one address. One of them could then use up the sign-in limit for all.
+  if (env.NODE_ENV === "production" && !["true", "false"].includes(env.DASH_TRUST_PROXY?.trim().toLowerCase() ?? "")) {
+    problems.push("Set DASH_TRUST_PROXY to true if a proxy sends all requests, or to false if there is no proxy.");
+  }
   if (env.PGPASSWORD || env.PGPASSFILE) {
     problems.push("Remove PGPASSWORD and PGPASSFILE. The PostgreSQL driver sends that password to each server.");
   }

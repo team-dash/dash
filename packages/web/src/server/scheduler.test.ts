@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { nowIso, refreshAudit, refreshJobsV2, refreshSchedules } from "./db.ts";
+import { drainRefreshJobs } from "./refresh/runner.ts";
 import { runDueWork } from "./scheduler.ts";
-import { runInOrganization, type OrganizationRef } from "./tenancy/context.ts";
+import { currentOrganization, runInOrganization, type OrganizationRef } from "./tenancy/context.ts";
 import { createOrganization } from "./tenancy/provisioning.ts";
 import { setOrganizationSuspended } from "./tenancy/registry.ts";
 import { startTenancy } from "./tenancy/startup.ts";
 import { destroyTenancy, send, useFreshTenancy } from "./tenancy/test-tenancy.ts";
+
+// Only one test replaces the function, because no real source stalls on demand.
+vi.mock("./refresh/runner.ts", async (original) => {
+  const actual = await original<typeof import("./refresh/runner.ts")>();
+  return { ...actual, drainRefreshJobs: vi.fn(actual.drainRefreshJobs) };
+});
 
 const SECRET = "scheduler-secret-with-32-characters";
 
@@ -90,6 +97,25 @@ it("starts no work after the time limit, and says that work remains", async () =
   const acme = await createOrganization("Acme");
   await addSchedule(acme, "one");
   expect(await runDueWork(Date.now())).toMatchObject({ due: 0, jobs: 0, remaining: true, nextDueAt: PAST });
+});
+
+it("does the work of the other organizations while a job of one organization does not end", async () => {
+  const [acme, globex] = [await createOrganization("Acme"), await createOrganization("Globex")];
+  let release = () => {};
+  const { drainRefreshJobs: drain } = await vi.importActual<typeof import("./refresh/runner.ts")>("./refresh/runner.ts");
+  vi.mocked(drainRefreshJobs).mockImplementation((...args) =>
+    currentOrganization()?.id === acme.id
+      ? new Promise((resolve) => (release = () => resolve(0)))
+      : drain(...args),
+  );
+  expect(await runDueWork(Date.now() + 500)).toMatchObject({ jobs: 0 });
+  await addSchedule(globex, "one");
+  // The second call does not wait for the job of Acme.
+  const startedAt = Date.now();
+  expect(await runDueWork(startedAt + 20_000)).toMatchObject({ due: 1, jobs: 1 });
+  expect(Date.now() - startedAt).toBeLessThan(10_000);
+  release();
+  vi.mocked(drainRefreshJobs).mockImplementation(drain);
 });
 
 it("answers a second wake-up at once during the first one", async () => {

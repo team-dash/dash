@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/auth/register")({
           }
           throw cause;
         }
-        return signInResponse(user, 201);
+        return signInResponse(user, { status: 201 });
       },
     },
   },

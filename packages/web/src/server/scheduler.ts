@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { hashSecret, safeEqualHex } from "./crypto.ts";
 import { refreshJobsV2, refreshSchedules } from "./db.ts";
 import { multiTenancyEnabled } from "./env.ts";
@@ -60,14 +61,34 @@ const PARALLEL = 4;
 
 /** One organization, or the whole install when it has only one. */
 interface Unit {
+  /** Empty for an install with one organization. */
+  id: string;
   run<T>(work: () => Promise<T>): Promise<T | undefined>;
 }
 
+/** Dash looks for deleted organizations one time each hour. */
+const REMOVAL_MS = 60 * 60 * 1000;
+let nextRemoval = 0;
+
+/** The organizations with a job that did not end before the answer to a wake-up. */
+const working = new Set<string>();
+
+/** Run a job, and remember the organization until the job ends. */
+async function tracked<T>(unit: Unit, work: () => Promise<T>): Promise<T | undefined> {
+  if (unit.id) working.add(unit.id);
+  try {
+    return await unit.run(work);
+  } finally {
+    working.delete(unit.id);
+  }
+}
+
 async function units(): Promise<Unit[]> {
-  if (!multiTenancyEnabled()) return [{ run: (work) => work() }];
+  if (!multiTenancyEnabled()) return [{ id: "", run: (work) => work() }];
   await tenancyReady();
   const list = (await listActiveOrganizations()).map(
     ({ id }): Unit => ({
+      id,
       // The status can change while the organization waits.
       run: async (work) => {
         const organization = await findActiveOrganization(id);
@@ -101,13 +122,15 @@ async function nextDue(): Promise<string | undefined> {
 
 /**
  * Do the work that is due, for each active organization. No new job starts
- * after `until`. A job has a lease in the database, so two servers that do
- * this at the same time do not run it twice.
+ * after `until`, and the result does not wait for a job that continues. The
+ * next call skips the organization of that job, and not the others. A job has
+ * a lease in the database, so two servers that do this at the same time do not
+ * run it twice.
  */
 export async function runDueWork(until: number): Promise<WorkSummary> {
   const all = await units();
   const summary: WorkSummary = { due: 0, jobs: 0, failed: 0, remaining: false, nextDueAt: null };
-  const broken = new Set<Unit>();
+  const broken = new Set<string>();
 
   async function each(line: Unit[], work: () => Promise<boolean>, limited: boolean): Promise<void> {
     const worker = async () => {
@@ -117,7 +140,7 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
           // An organization with more work goes to the end of the line.
           if (await unit.run(work)) line.push(unit);
         } catch (error) {
-          broken.add(unit);
+          broken.add(unit.id);
           console.error("The scheduled work of an organization failed.", error);
         }
       }
@@ -134,8 +157,8 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
     },
     true,
   );
-  await each(
-    [...all],
+  const jobs = each(
+    all.filter(({ id }) => !working.has(id)).map((unit) => ({ ...unit, run: (work) => tracked(unit, work) })),
     async () => {
       const ran = await drainRefreshJobs(undefined, 1);
       summary.jobs += ran;
@@ -143,7 +166,9 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
     },
     true,
   );
-  if (multiTenancyEnabled()) {
+  await Promise.race([jobs, sleep(until - Date.now(), undefined, { ref: false })]);
+  if (multiTenancyEnabled() && Date.now() >= nextRemoval) {
+    nextRemoval = Date.now() + REMOVAL_MS;
     await removeDeletedOrganizations().catch((error: unknown) => {
       summary.failed += 1;
       console.error("Dash could not remove the data of a deleted organization.", error);
@@ -165,7 +190,7 @@ export async function runDueWork(until: number): Promise<WorkSummary> {
   return summary;
 }
 
-/** A request that takes longer than this gets an answer, and the jobs that started continue. */
+/** The time for the jobs of one request. */
 export const TICK_MS = 25_000;
 
 let running = false;
@@ -174,19 +199,12 @@ let running = false;
 export async function schedulerTick(limitMs = TICK_MS): Promise<WorkSummary | "busy"> {
   if (running) return "busy";
   running = true;
-  const work = runDueWork(Date.now() + limitMs).finally(() => {
+  try {
+    return await runDueWork(Date.now() + limitMs);
+  } finally {
     running = false;
-  });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"busy">((resolve) => {
-    timer = setTimeout(() => resolve("busy"), limitMs + 5_000);
-  });
-  // The answer can come first. An error after it goes to the log.
-  work.catch((error: unknown) => console.error("The scheduled work failed.", error));
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  }
 }
-
-const REMOVAL_MS = 60 * 60 * 1000;
 
 /** Remove deleted organizations each hour, on a server that uses its own timers. */
 export function startRemovalTimer(): () => void {

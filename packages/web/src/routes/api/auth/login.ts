@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { passwordHashOf } from "~/server/account-email";
 import { authenticateAccountPassword, authenticatePassword } from "~/server/auth";
-import { multiTenancyEnabled } from "~/server/env";
+import { emailVerificationEnabled, multiTenancyEnabled } from "~/server/env";
 import { error, readJson } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 import { signInResponse } from "~/server/sign-in";
@@ -23,6 +24,8 @@ export const Route = createFileRoute("/api/auth/login")({
         }
         const authenticate = multiTenancyEnabled() ? authenticateAccountPassword : authenticatePassword;
         const email = parsed.data.email.trim().toLowerCase();
+        // Only a server that sends email can set a new password from outside a session.
+        const passwordHash = emailVerificationEnabled() ? await passwordHashOf({ email }) : undefined;
         const user = await limitedPasswordCheck(request, email, () => authenticate(email, parsed.data.password)).catch(
           tooManyAttempts,
         );
@@ -30,7 +33,7 @@ export const Route = createFileRoute("/api/auth/login")({
         if (!user) {
           return error(401, "Invalid email or password", "invalid_credentials");
         }
-        return signInResponse(user);
+        return signInResponse(user, { passwordHash });
       },
     },
   },

@@ -30,6 +30,7 @@ export interface OperatorInviteDoc {
 
 export type OperatorAction =
   | "create_operator"
+  | "remove_operator"
   | "sign_in"
   | "create_organization"
   | "complete_organization"

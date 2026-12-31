@@ -36,6 +36,19 @@ it.each(["ann@example.com", "nobody@example.com"])("stops parallel guesses for %
   expect(await login("bob@example.com")).toBe(200);
 });
 
+it("does not let one caller lock out a person at a different address or with a session", async () => {
+  vi.stubEnv("DASH_TRUST_PROXY", "true");
+  const ann = await createPerson("ann");
+  const organization = (await createTestOrganization("Acme", ann)).id;
+  const from = (address: string, password: string) => login("ann@example.com", password, { "x-forwarded-for": address });
+  const wrong = await Promise.all(Array.from({ length: 12 }, () => from("203.0.113.9", "wrong")));
+  expect(count(wrong)).toEqual({ 401: 10, 429: 2 });
+  expect(await from("203.0.113.10", TEST_PASSWORD)).toBe(200);
+  await Promise.all(Array.from({ length: 12 }, () => login("ann@example.com", "wrong")));
+  const body = { password: "a new long password", currentPassword: TEST_PASSWORD };
+  expect((await send("PATCH", "/api/users/me", { cookie: ann.cookie, organization }, body)).status).toBe(200);
+});
+
 it("starts the count of an email again after a correct password", async () => {
   await createPerson("ann");
   for (let round = 0; round < 2; round += 1) {
