@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { API_TOKEN_SCOPES, type ApiTokenScope, publicTokenPrefix } from "@dash/core";
+import { API_TOKEN_SCOPES, REFRESH_TOKEN_PREFIX, type ApiTokenScope, publicTokenPrefix } from "@dash/core";
 import { generateApiToken, hashSecret, randomId, safeEqualHex } from "./crypto.ts";
 import {
   apiTokens,
@@ -9,7 +9,11 @@ import {
   oauthCodes,
   type OAuthClientDoc,
 } from "./db.ts";
+import { multiTenancyEnabled, trustsProxy } from "./env.ts";
 import { bearerToken } from "./http.ts";
+import { runInOrganization } from "./tenancy/context.ts";
+import { newCredentialBody } from "./tenancy/credential-format.ts";
+import { organizationOfBody, organizationOfToken } from "./tenancy/credentials.ts";
 
 /**
  * OAuth 2.1 authorization server for MCP clients. It follows the MCP
@@ -23,7 +27,6 @@ export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 /** An agent stops after 90 days without a refresh. */
 export const AGENT_TTL_MS = 90 * 86_400_000;
 const CODE_TTL_MS = 5 * 60_000;
-const REFRESH_TOKEN_PREFIX = "dash_refresh_";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BLOCKED_SCHEMES = new Set([
@@ -96,6 +99,7 @@ export function publicOrigin(request: Request): string {
     return new URL(configured).origin;
   }
   const url = new URL(request.url);
+  if (multiTenancyEnabled() && !trustsProxy()) return url.origin;
   const proto = firstValue(request.headers.get("x-forwarded-proto"))?.toLowerCase();
   const host = firstValue(request.headers.get("x-forwarded-host"));
   const protocol = proto === "https" || proto === "http" ? proto : url.protocol.slice(0, -1);
@@ -363,7 +367,7 @@ export async function approveAuthorization(input: {
     createdAt: new Date(now).toISOString(),
     refreshRole: input.role,
   });
-  const code = randomBytes(32).toString("base64url");
+  const code = newCredentialBody();
   await (await oauthCodes()).insertOne({
     _id: randomId(),
     codeHash: hashSecret(code),
@@ -469,7 +473,7 @@ async function issueAgentTokens(
   clientId: string,
 ): Promise<OAuthResult | undefined> {
   const accessToken = generateApiToken();
-  const refreshToken = `${REFRESH_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+  const refreshToken = `${REFRESH_TOKEN_PREFIX}${newCredentialBody()}`;
   const now = Date.now();
   const row = await (await apiTokens()).findOneAndUpdate(
     {
@@ -584,7 +588,16 @@ export async function tokenRequest(request: Request): Promise<OAuthResult> {
   if ("status" in client) {
     return client;
   }
-  return grant === "authorization_code"
-    ? exchangeCode(params, client)
-    : refreshTokens(params, client);
+  const exchange = () =>
+    grant === "authorization_code" ? exchangeCode(params, client) : refreshTokens(params, client);
+  if (!multiTenancyEnabled()) return exchange();
+  // The code or the refresh token names its organization. The exchange then looks for the hash only there.
+  const organization =
+    grant === "authorization_code"
+      ? await organizationOfBody(params.get("code") ?? "")
+      : await organizationOfToken(params.get("refresh_token") ?? "");
+  if (!organization) {
+    return oauthError(400, "invalid_grant", "The code or the refresh token is not valid.");
+  }
+  return runInOrganization(organization, exchange);
 }

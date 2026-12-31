@@ -1,13 +1,11 @@
-import { randomBytes } from "node:crypto";
-import type { ApiTokenScope } from "@dash/core";
+import { AGENT_CREDENTIAL_PREFIX, publicTokenPrefix, type ApiTokenScope } from "@dash/core";
 import { agentCredentials, nowIso, type AgentCredentialDoc } from "./db.ts";
 import { hashSecret, safeEqualHex } from "./crypto.ts";
 import { randomId } from "./crypto.ts";
-import { findUserById, toPublicUser } from "./auth.ts";
+import { findActiveMember } from "./auth.ts";
+import { newCredentialBody } from "./tenancy/credential-format.ts";
 import { isRefreshRole, type RefreshRole } from "./refresh/roles.ts";
 import type { AuthContext } from "./http.ts";
-
-export const AGENT_CREDENTIAL_PREFIX = "dash_agent_";
 
 export function isAgentCredentialFormat(token: string): boolean {
   if (!token.startsWith(AGENT_CREDENTIAL_PREFIX)) return false;
@@ -16,7 +14,7 @@ export function isAgentCredentialFormat(token: string): boolean {
 }
 
 function generateAgentSecret(): string {
-  return `${AGENT_CREDENTIAL_PREFIX}${randomBytes(32).toString("base64url")}`;
+  return `${AGENT_CREDENTIAL_PREFIX}${newCredentialBody()}`;
 }
 
 export interface PublicAgentCredential {
@@ -60,7 +58,7 @@ export async function issueAgentCredential(input: {
     userId: input.userId,
     name: input.name,
     secretHash: hashSecret(secret),
-    prefix: secret.slice(0, AGENT_CREDENTIAL_PREFIX.length + 8),
+    prefix: publicTokenPrefix(secret, AGENT_CREDENTIAL_PREFIX),
     toolScopes: input.scopes,
     role: input.role,
     expiresAt: input.expiresAt,
@@ -91,11 +89,11 @@ export async function authenticateAgentCredential(token: string): Promise<AuthCo
   if (!row) return undefined;
   if (row.expiresAt && Date.parse(row.expiresAt) <= Date.now()) return undefined;
   if (!safeEqualHex(hashSecret(token), row.secretHash)) return undefined;
-  const user = await findUserById(row.userId);
+  const user = await findActiveMember(row.userId);
   if (!user) return undefined;
   await (await agentCredentials()).updateOne({ _id: row._id }, { $set: { lastUsedAt: nowIso() } });
   return {
-    user: toPublicUser(user),
+    user,
     scopes: row.toolScopes as ApiTokenScope[],
     via: "token",
     tokenKind: "token",

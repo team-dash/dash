@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { createSession } from "~/server/auth";
-import { getEnv } from "~/server/env";
+import { getEnv, multiTenancyEnabled } from "~/server/env";
 import { error, json, readJson, sessionCookie } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 import { RegistrationDeniedError } from "~/server/services/account-policy";
@@ -18,6 +18,9 @@ export const Route = createFileRoute("/api/auth/owner-invite")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (multiTenancyEnabled()) {
+          return error(403, "Registration is closed", "registration_closed");
+        }
         await ensureSeeded();
         const parsed = bodySchema.safeParse(await readJson(request));
         if (!parsed.success) {

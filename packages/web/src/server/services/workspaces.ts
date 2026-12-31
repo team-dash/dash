@@ -58,6 +58,25 @@ export async function ensurePersonalWorkspace(userId: string): Promise<string> {
   return id;
 }
 
+/**
+ * Give the personal workspace of a removed member to the organization admins.
+ * The id stays the same, so its sources and datasets keep their owner.
+ */
+export async function releasePersonalWorkspace(userId: string, name: string): Promise<void> {
+  await (await workspaces()).updateOne(
+    { _id: personalWorkspaceId(userId), kind: "personal" },
+    { $set: { kind: "shared", ownerId: null, name: `${name} (former member)` } },
+  );
+}
+
+/** A person who joins again gets back the workspace that the admins received. */
+export async function restorePersonalWorkspace(userId: string): Promise<void> {
+  await (await workspaces()).updateOne(
+    { _id: personalWorkspaceId(userId), kind: "shared" },
+    { $set: { kind: "personal", ownerId: userId, name: "Personal" } },
+  );
+}
+
 export async function listWorkspaces(user: PublicUser): Promise<Workspace[]> {
   await ensurePersonalWorkspace(user.id);
   const rows = await (

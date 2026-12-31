@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm build:mcp && vite dev",
     "build": "pnpm build:mcp && vite build && node ./scripts/prune-hana-binaries.mjs",
+    "org": "node --no-warnings --experimental-transform-types --env-file-if-exists=../../.env ./scripts/organization.ts",
     "preview": "vite preview",
     "start": "node .output/server/index.mjs",
     "test": "pnpm build:mcp && vitest run",

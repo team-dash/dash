@@ -34,6 +34,9 @@ function LoginPage() {
   if (bootstrap.data.needsSetup) {
     return <SetupPrompt />;
   }
+  if (bootstrap.data.organizationNeeded) {
+    return <OrganizationNeeded />;
+  }
   return <LoginForm allowRegistration={bootstrap.data.allowRegistration} />;
 }
 
@@ -49,6 +52,17 @@ function SetupPrompt() {
       >
         Create administrator
       </Link>
+    </AuthCard>
+  );
+}
+
+function OrganizationNeeded() {
+  return (
+    <AuthCard title="Create an organization" subtitle="This server has no organization yet.">
+      <p className="text-muted-foreground">Run this command in the Dash repository. Then refresh this page.</p>
+      <pre className="whitespace-pre-wrap rounded-md border border-border bg-hover p-3 text-xs">
+        pnpm org create --name Acme --email you@example.com
+      </pre>
     </AuthCard>
   );
 }

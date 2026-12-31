@@ -1,3 +1,5 @@
+import { withOrganizationHeader } from "./organization.ts";
+
 export type RefreshResult<T> = ({ ok: true } & T) | { ok: false; code: string; message: string };
 
 /** Call a refresh REST path and keep the `{ok:false, code, message}` envelope. */
@@ -6,7 +8,7 @@ export async function refreshRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<RefreshResult<T>> {
-  const headers = new Headers(init.headers);
+  const headers = withOrganizationHeader(init.headers);
   headers.set("x-dash-workspace-id", workspaceId);
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");

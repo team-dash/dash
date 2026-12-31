@@ -1,5 +1,6 @@
 import { MongoServerError } from "mongodb";
 import { nowIso, refreshAudit, refreshExecutionControl } from "../db.ts";
+import { multiTenancyEnabled } from "../env.ts";
 import { envAllowsRefreshExecution, holdRefreshChecksUntil } from "./switch.ts";
 
 function isDuplicateKey(error: unknown): boolean {
@@ -68,6 +69,8 @@ export async function enableDemoRefreshExecution(): Promise<boolean> {
  * A write error leaves the first check to write the row again.
  */
 export function startDemoRefreshBoot(): void {
+  // With more than one organization, each refresh check writes the control of its own organization.
+  if (multiTenancyEnabled()) return;
   holdRefreshChecksUntil(
     enableDemoRefreshExecution().then(
       () => undefined,

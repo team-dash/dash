@@ -20,13 +20,15 @@ import { OpenSearchAdapter } from "@dash/adapter-opensearch";
 import { OracleAdapter } from "@dash/adapter-oracle";
 import { StripeAdapter } from "@dash/adapter-stripe";
 import { SnowflakeAdapter } from "@dash/adapter-snowflake";
+import { assertConnectionAllowed } from "../tenancy/connections.ts";
+import { organizationKey } from "../tenancy/context.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 
 const cache = new Map<string, { fingerprint: string; adapter: DataAdapter }>();
 
-/** The cache key includes the workspace, so one workspace cannot reuse another workspace connection. */
+/** The cache key includes the organization and the workspace. A different one cannot reuse the connection. */
 export function adapterCacheKey(workspaceId: string, dataSourceId: string): string {
-  return `${workspaceId.length}:${workspaceId}\0${dataSourceId.length}:${dataSourceId}`;
+  return `${organizationKey()}${workspaceId.length}:${workspaceId}\0${dataSourceId.length}:${dataSourceId}`;
 }
 
 function fingerprint(config: ConnectionConfig): string {
@@ -37,6 +39,7 @@ function createAdapter(config: ConnectionConfig): DataAdapter {
   if (isServerClosing()) {
     throw new ServerClosingError();
   }
+  assertConnectionAllowed(config);
   switch (config.kind) {
     case "snowflake":
       return SnowflakeAdapter.fromConfig(config);

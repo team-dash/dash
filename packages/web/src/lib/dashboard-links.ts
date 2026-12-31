@@ -9,10 +9,11 @@ interface DashboardRef {
  * The browser address of a dashboard. The `workspace` search value opens the
  * workspace that owns the dashboard. The router encodes each search value, so
  * that a hex id such as `123e4567` stays a string and does not become a number.
+ * The `organization` value selects the organization on a server that holds more than one.
  */
-export function dashboardUrl(origin: string, dashboard: DashboardRef): string {
+export function dashboardUrl(origin: string, dashboard: DashboardRef, organization?: string): string {
   const url = new URL(`/dashboards/${encodeURIComponent(dashboard.id)}`, origin);
-  url.search = defaultStringifySearch({ workspace: dashboard.workspaceId });
+  url.search = defaultStringifySearch({ organization, workspace: dashboard.workspaceId });
   return url.href;
 }
 
@@ -21,9 +22,14 @@ export function dashboardUrl(origin: string, dashboard: DashboardRef): string {
  * given widgets. The `widgets` search value holds their ids, with commas
  * between them.
  */
-export function widgetUrl(origin: string, dashboard: DashboardRef, widgetIds: readonly string[]): string {
+export function widgetUrl(
+  origin: string,
+  dashboard: DashboardRef,
+  widgetIds: readonly string[],
+  organization?: string,
+): string {
   const url = new URL(dashboardUrl(origin, dashboard));
-  url.search = defaultStringifySearch({ workspace: dashboard.workspaceId, widgets: widgetIds.join(",") });
+  url.search = defaultStringifySearch({ organization, workspace: dashboard.workspaceId, widgets: widgetIds.join(",") });
   return url.href;
 }
 

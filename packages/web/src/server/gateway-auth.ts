@@ -5,14 +5,13 @@ import {
   verifyGatewayCredential,
 } from "@dash/cloud";
 import { isActiveAccount, toPublicUser } from "./auth.ts";
-import { getDb, users } from "./db.ts";
+import { settingsCollection, users } from "./db.ts";
 import { bearerToken, error } from "./http.ts";
 import { getWorkspace, WorkspaceError } from "./services/workspaces.ts";
 import type { WorkspaceAuthContext } from "./http.ts";
 
 async function storedInstanceId(): Promise<string | undefined> {
-  const row = await (await getDb())
-    .collection<{ _id: string; instanceId?: string }>("settings")
+  const row = await (await settingsCollection<{ _id: string; instanceId?: string }>("settings"))
     .findOne({ _id: "cloud_instance" });
   return typeof row?.instanceId === "string" ? row.instanceId : undefined;
 }

@@ -12,10 +12,24 @@ import type {
   UserRole,
   WorkspaceMemberRole,
 } from "@dash/core";
-import { MongoClient, type Collection, type Db } from "mongodb";
-import { getEnv } from "./env.ts";
+import { MongoClient, MongoServerError, type Collection, type Db, type Document } from "mongodb";
+import { confirmDataLocation } from "./data-location.ts";
+import {
+  IDENTITY_COLLECTION,
+  ensureAccountsIndexes,
+  ensureControlIndexes,
+  ensureDataIndexes,
+  ensureSettingsIndexes,
+  type DataCollection,
+  type SettingsCollection,
+} from "./db-collections.ts";
+import { getEnv, multiTenancyEnabled, type DatabaseTarget } from "./env.ts";
 import { explainDatabaseError } from "./mongo-error.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "./shutdown.ts";
+import { requireOrganization, type OrganizationRef } from "./tenancy/context.ts";
+import { appDatabaseLookup } from "./tenancy/egress.ts";
+import { assertSingleInstall } from "./tenancy/install-mode.ts";
+import { platformDatabaseName, type PlatformDatabase } from "./tenancy/names.ts";
 
 export interface UserDoc {
   _id: string;
@@ -26,6 +40,8 @@ export interface UserDoc {
   createdAt: string;
   /** Absent on older documents. Those accounts are active. */
   accountState?: "active" | "pending";
+  /** Set while an admin removes this member. A started removal can still stop for the last admin. */
+  removing?: "started" | "confirmed";
   /** True after this account starts the first-admin claim. */
   bootstrapClaim?: boolean;
 }
@@ -205,307 +221,244 @@ export interface DashboardDoc {
   version?: number;
 }
 
-let client: MongoClient | undefined;
-let database: Db | undefined;
-let connectTask: Promise<Db> | undefined;
+type ClientRole = "settings" | "data";
 
-async function migrateRefreshJobIndexes(db: Db): Promise<void> {
-  const collection = db.collection("refresh_jobs_v2");
-  const indexes = await collection.indexes().catch(() => []);
-  const idempotency = indexes.find((index) => index.name === "refresh_jobs_v2_idempotency");
-  if (idempotency && !idempotency.partialFilterExpression) {
-    await collection.dropIndex("refresh_jobs_v2_idempotency");
-  }
-  const datasetLeased = indexes.find((index) => index.name === "refresh_jobs_v2_dataset_leased");
-  if (datasetLeased && datasetLeased.key && !("workspaceId" in datasetLeased.key)) {
-    await collection.dropIndex("refresh_jobs_v2_dataset_leased");
-  }
-  const sourceLeased = indexes.find((index) => index.name === "refresh_jobs_v2_source_leased");
-  if (sourceLeased && sourceLeased.key && !("workspaceId" in sourceLeased.key)) {
-    await collection.dropIndex("refresh_jobs_v2_source_leased");
-  }
+interface OpenDatabases {
+  settings: Db;
+  data: Db;
 }
 
-async function migrateDatasetRowIndex(db: Db): Promise<void> {
-  const collection = db.collection("dataset_rows");
-  const indexes = await collection.indexes().catch(() => []);
-  if (indexes.some((index) => index.name === "dataset_row_chunks")) {
-    await collection.dropIndex("dataset_row_chunks");
-  }
-  await collection.createIndex(
-    { datasetId: 1, snapshotId: 1, index: 1 },
-    { unique: true, name: "dataset_row_snapshot_chunks" },
-  );
+interface ConnectionState {
+  generation: number;
+  clients: Partial<Record<ClientRole, Promise<MongoClient>>>;
+  connected: Set<MongoClient>;
+  /** One entry for each organization, or one entry for a single-organization install. */
+  databases: Map<string, Promise<OpenDatabases>>;
+  /** The registry database and the accounts database. */
+  platform: Map<PlatformDatabase, Promise<Db>>;
 }
 
-async function ensureIndexes(db: Db): Promise<void> {
-  await migrateRefreshJobIndexes(db);
-  await Promise.all([
-    db.collection("workspaces").createIndex({ ownerId: 1 }, {
-      unique: true,
-      name: "personal_workspace_owner",
-      partialFilterExpression: { kind: "personal" },
-    }),
-    db.collection("workspaces").createIndex({ "members.userId": 1 }, { name: "workspace_members" }),
-    db.collection("dashboards").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_dashboards" }),
-    db.collection("datasets").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "workspace_datasets" }),
-    db.collection("datasets").createIndex({ "visibility.kind": 1, createdAt: -1 }, { name: "dataset_visibility" }),
-    db.collection("datasets").createIndex({ "visibility.userIds": 1 }, { name: "dataset_people" }),
-    migrateDatasetRowIndex(db),
-    db.collection("schema_snapshots").createIndex(
-      { workspaceId: 1, sourceId: 1, createdAt: -1 },
-      { name: "schema_snapshots_source" },
-    ),
-    db.collection("schema_snapshots").createIndex(
-      { workspaceId: 1, datasetId: 1, createdAt: -1 },
-      { name: "schema_snapshots_dataset" },
-    ),
-    db.collection("schema_snapshots").createIndex(
-      { workspaceId: 1, subjectKind: 1, sourceId: 1, datasetId: 1, schemaHash: 1 },
-      { unique: true, name: "schema_snapshots_hash" },
-    ),
-    db.collection("schema_snapshots").createIndex(
-      { expireAt: 1 },
-      { expireAfterSeconds: 0, name: "schema_snapshots_ttl" },
-    ),
-    db.collection("dependency_edges").createIndex(
-      { workspaceId: 1, fromKind: 1, fromId: 1, toKind: 1, toId: 1, resource: 1 },
-      { unique: true, name: "dependency_edges_unique" },
-    ),
-    db.collection("dependency_edges").createIndex(
-      { workspaceId: 1, fromKind: 1, fromId: 1 },
-      { name: "dependency_edges_from" },
-    ),
-    db.collection("dependency_edges").createIndex(
-      { workspaceId: 1, toKind: 1, toId: 1 },
-      { name: "dependency_edges_to" },
-    ),
-    db.collection("refresh_policies").createIndex(
-      { workspaceId: 1, datasetId: 1 },
-      { unique: true, name: "refresh_policies_dataset" },
-    ),
-    db.collection("refresh_policies").createIndex(
-      { workspaceId: 1, updatedAt: -1 },
-      { name: "refresh_policies_updated" },
-    ),
-    db.collection("refresh_jobs_v2").createIndex(
-      { idempotencyKey: 1 },
-      {
-        unique: true,
-        name: "refresh_jobs_v2_idempotency",
-        partialFilterExpression: { status: { $in: ["queued", "leased"] } },
-      },
-    ),
-    db.collection("refresh_jobs_v2").createIndex(
-      { status: 1, nextAttemptAt: 1, leaseUntil: 1 },
-      { name: "refresh_jobs_v2_claim" },
-    ),
-    db.collection("refresh_jobs_v2").createIndex(
-      { workspaceId: 1, createdAt: -1 },
-      { name: "refresh_jobs_v2_workspace" },
-    ),
-    db.collection("refresh_jobs_v2").createIndex({ datasetId: 1, status: 1 }, { name: "refresh_jobs_v2_dataset" }),
-    db.collection("refresh_jobs_v2").createIndex(
-      { workspaceId: 1, datasetId: 1, trigger: 1 },
-      {
-        unique: true,
-        name: "refresh_jobs_v2_active_target",
-        partialFilterExpression: { status: { $in: ["queued", "leased"] }, datasetId: { $type: "string" } },
-      },
-    ),
-    db.collection("refresh_jobs_v2").createIndex(
-      { workspaceId: 1 },
-      {
-        unique: true,
-        name: "refresh_jobs_v2_workspace_leased",
-        partialFilterExpression: { status: "leased" },
-      },
-    ),
-    db.collection("refresh_jobs_v2").createIndex(
-      { workspaceId: 1, datasetId: 1 },
-      {
-        unique: true,
-        name: "refresh_jobs_v2_dataset_leased",
-        partialFilterExpression: { status: "leased", datasetId: { $type: "string" } },
-      },
-    ),
-    db.collection("refresh_jobs_v2").createIndex(
-      { workspaceId: 1, sourceId: 1 },
-      {
-        unique: true,
-        name: "refresh_jobs_v2_source_leased",
-        partialFilterExpression: { status: "leased", sourceId: { $type: "string" } },
-      },
-    ),
-    db.collection("widget_snapshots").createIndex(
-      { workspaceId: 1, widgetId: 1, createdAt: -1 },
-      { name: "widget_snapshots_widget" },
-    ),
-    db.collection("agent_credentials").createIndex({ secretHash: 1 }, { unique: true, name: "agent_credentials_secret" }),
-    db.collection("agent_credentials").createIndex(
-      { workspaceId: 1, userId: 1, revokedAt: 1 },
-      { name: "agent_credentials_owner" },
-    ),
-    db.collection("refresh_schedules").createIndex(
-      { workspaceId: 1, datasetId: 1 },
-      { unique: true, name: "refresh_schedules_dataset" },
-    ),
-    db.collection("refresh_schedules").createIndex(
-      { enabled: 1, nextRunAt: 1 },
-      { name: "refresh_schedules_due" },
-    ),
-    db.collection("refresh_history").createIndex(
-      { workspaceId: 1, datasetId: 1, createdAt: -1 },
-      { name: "refresh_history_dataset" },
-    ),
-    db.collection("refresh_audit").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "refresh_audit_workspace" }),
-    db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
-    db.collection("sessions").createIndex(
-      { tokenHash: 1 },
-      { unique: true, name: "sessions_token_hash" },
-    ),
-    db.collection("sessions").createIndex({ userId: 1 }, { name: "sessions_user" }),
-    db.collection("api_tokens").createIndex(
-      { tokenHash: 1 },
-      { unique: true, name: "api_tokens_token_hash" },
-    ),
-    db.collection("api_tokens").createIndex({ userId: 1 }, { name: "api_tokens_user" }),
-    db.collection("api_tokens").createIndex(
-      { apiUserId: 1 },
-      { name: "api_tokens_api_user", partialFilterExpression: { apiUserId: { $type: "string" } } },
-    ),
-    db.collection("api_users").createIndex({ ownerId: 1, createdAt: -1 }, { name: "api_users_owner" }),
-    db.collection("api_tokens").createIndex(
-      { refreshTokenHash: 1 },
-      {
-        unique: true,
-        name: "api_tokens_refresh_token_hash",
-        partialFilterExpression: { refreshTokenHash: { $type: "string" } },
-      },
-    ),
-    db.collection("oauth_codes").createIndex(
-      { codeHash: 1 },
-      { unique: true, name: "oauth_codes_code_hash" },
-    ),
-    db.collection("oauth_codes").createIndex(
-      { expiresAt: 1 },
-      { expireAfterSeconds: 0, name: "oauth_codes_expiry" },
-    ),
-    db.collection("invitations").createIndex(
-      { tokenHash: 1 },
-      { unique: true, name: "invitations_token_hash" },
-    ),
-    // One open invitation per email. Re-inviting replaces it instead of adding another link.
-    db.collection("invitations").createIndex(
-      { email: 1 },
-      {
-        unique: true,
-        name: "invitations_pending_email",
-        partialFilterExpression: { status: "pending" },
-      },
-    ),
-    db.collection("owner_invites").createIndex({ tokenHash: 1 }, { unique: true, name: "owner_invites_hash" }),
-  ]);
+const STATE = Symbol.for("dash.server.connections");
+const SINGLE = "single";
+
+/** The state is on `globalThis`, so the plugin bundle and the route bundle share one client. */
+function state(): ConnectionState {
+  const store = globalThis as typeof globalThis & { [STATE]?: ConnectionState };
+  store[STATE] ??= { generation: 0, clients: {}, connected: new Set(), databases: new Map(), platform: new Map() };
+  return store[STATE];
 }
 
-let generation = 0;
-
-/** Indexes create the database. A write probe rejects roles such as dbAdmin that cannot insert. */
+/** The first collection creates the database. A write probe rejects roles such as dbAdmin that cannot insert. */
 async function assertWritable(db: Db): Promise<void> {
-  const users = db.collection<{
-    _id: string;
-    email: string;
-    name: string;
-    role: string;
-    passwordHash: string;
-    createdAt: string;
-  }>("users");
-  const id = `dash-probe-${randomBytes(8).toString("hex")}`;
-  let inserted = false;
-  try {
-    await users.insertOne({
-      _id: id,
-      email: `${id}@probe.invalid`,
-      name: "probe",
-      role: "member",
-      passwordHash: "probe",
-      createdAt: new Date().toISOString(),
-    });
-    inserted = true;
-  } finally {
-    if (inserted) {
-      await users.deleteOne({ _id: id }).catch(() => undefined);
-    }
-  }
+  await db.createCollection(IDENTITY_COLLECTION).catch((error: unknown) => {
+    // The collection stays after the first start.
+    if (!(error instanceof MongoServerError) || error.codeName !== "NamespaceExists") throw error;
+  });
+  const probes = db.collection<{ _id: string }>(IDENTITY_COLLECTION);
+  const _id = `dash-probe-${randomBytes(8).toString("hex")}`;
+  await probes.insertOne({ _id });
+  await probes.deleteOne({ _id }).catch(() => undefined);
 }
 
-async function open(gen: number): Promise<Db> {
-  const { mongoUri, databaseName, authSource } = getEnv();
-  const next = new MongoClient(mongoUri, {
+async function connect(role: ClientRole, generation: number): Promise<MongoClient> {
+  const { mongoUri, databaseName, authSource, dataDatabase } = getEnv();
+  const target: DatabaseTarget =
+    role === "data" && dataDatabase ? dataDatabase : { uri: mongoUri, name: databaseName, authSource };
+  const client = new MongoClient(target.uri, {
     serverSelectionTimeoutMS: 5_000,
     appName: "dash",
-    ...(authSource ? { authSource } : {}),
+    // The connection guard recognizes the client of Dash by this function.
+    lookup: appDatabaseLookup(),
+    ...(target.authSource ? { authSource: target.authSource } : {}),
   });
-  let published = false;
   try {
-    await next.connect();
-    const db = next.db(databaseName);
-    await ensureIndexes(db);
-    await assertWritable(db);
-    if (generation !== gen) {
-      throw new Error("Database connection closed");
-    }
-    client = next;
-    database = db;
-    if (generation !== gen) {
-      client = undefined;
-      database = undefined;
-      throw new Error("Database connection closed");
-    }
-    published = true;
-    return db;
+    await client.connect();
+    if (state().generation !== generation) throw new Error("Database connection closed");
+    state().connected.add(client);
+    return client;
   } catch (error) {
-    if (!published) {
-      await next.close().catch(() => undefined);
-    }
-    throw explainDatabaseError(error, databaseName);
+    await client.close().catch(() => undefined);
+    throw explainDatabaseError(error, target.name);
   }
 }
 
-export function getDb(): Promise<Db> {
+function clientFor(role: ClientRole): Promise<MongoClient> {
+  const current = state();
+  const generation = current.generation;
+  current.clients[role] ??= connect(role, generation).catch((error: unknown) => {
+    if (current.generation === generation) delete current.clients[role];
+    throw error;
+  });
+  return current.clients[role];
+}
+
+async function prepare(settings: Db, data: Db): Promise<void> {
+  const separate = settings !== data;
+  await Promise.all([assertWritable(settings), ...(separate ? [assertWritable(data)] : [])]);
+  // Both checks come before the indexes. A wrong database must stay unchanged.
+  if (!getEnv().multiTenancy) await assertSingleInstall(settings);
+  await confirmDataLocation(settings, data, separate);
+  await Promise.all([ensureSettingsIndexes(settings), ensureDataIndexes(data)]);
+}
+
+async function openSingle(): Promise<OpenDatabases> {
+  const { databaseName, dataDatabase } = getEnv();
+  const settings = (await clientFor("settings")).db(databaseName);
+  const data = dataDatabase ? (await clientFor("data")).db(dataDatabase.name) : settings;
+  await prepare(settings, data);
+  return { settings, data };
+}
+
+async function organizationHandles(organization: OrganizationRef): Promise<OpenDatabases> {
+  const settings = (await clientFor("settings")).db(organization.settingsDatabase);
+  const ownCluster = getEnv().dataDatabase !== undefined;
+  const separate = ownCluster || organization.dataDatabase !== organization.settingsDatabase;
+  const data = separate
+    ? (await clientFor(ownCluster ? "data" : "settings")).db(organization.dataDatabase)
+    : settings;
+  return { settings, data };
+}
+
+interface OrganizationIdentityDoc {
+  _id: "organization";
+  organizationId: string;
+}
+
+function identities(db: Db): Collection<OrganizationIdentityDoc> {
+  return db.collection<OrganizationIdentityDoc>(IDENTITY_COLLECTION);
+}
+
+/** The database in `MONGODB_URI`. In multi-tenant mode, only the move of an existing install uses it. */
+export async function baseDatabase(): Promise<Db> {
+  return (await clientFor("settings")).db(getEnv().databaseName);
+}
+
+export async function readOrganizationIdentity(db: Db): Promise<string | undefined> {
+  return (await identities(db).findOne({ _id: "organization" }))?.organizationId;
+}
+
+/** Write the organization id into both databases. A database of a different organization is an error. */
+export async function claimOrganizationDatabases(organization: OrganizationRef): Promise<void> {
+  const { settings, data } = await organizationHandles(organization);
+  for (const db of settings === data ? [settings] : [settings, data]) {
+    await identities(db)
+      .updateOne({ _id: "organization" }, { $setOnInsert: { organizationId: organization.id } }, { upsert: true })
+      .catch((error: unknown) => {
+        if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      });
+  }
+  await confirmIdentity(organization, settings, data);
+}
+
+/** A bad restore or a wrong registry row can point at a database of a different organization. */
+async function confirmIdentity(organization: OrganizationRef, settings: Db, data: Db): Promise<void> {
+  const rows = await Promise.all([settings, data].map((db) => identities(db).findOne({ _id: "organization" })));
+  if (rows.some((row) => row?.organizationId !== organization.id)) {
+    throw new Error("A database does not belong to this organization");
+  }
+}
+
+async function openOrganization(organization: OrganizationRef): Promise<OpenDatabases> {
+  const { settings, data } = await organizationHandles(organization);
+  await confirmIdentity(organization, settings, data);
+  await prepare(settings, data);
+  return { settings, data };
+}
+
+/**
+ * The registry or the accounts database. Only the tenancy modules and the two
+ * accessors for sessions and OAuth clients use this function.
+ */
+export async function platformCollection<T extends Document>(
+  kind: PlatformDatabase,
+  name: string,
+): Promise<Collection<T>> {
+  if (isServerClosing()) throw new ServerClosingError();
+  const { platform } = state();
+  let open = platform.get(kind);
+  if (!open) {
+    open = (async () => {
+      const db = (await clientFor("settings")).db(platformDatabaseName(kind));
+      await (kind === "control" ? ensureControlIndexes(db) : ensureAccountsIndexes(db));
+      return db;
+    })().catch((error: unknown) => {
+      platform.delete(kind);
+      throw explainDatabaseError(error, platformDatabaseName(kind));
+    });
+    platform.set(kind, open);
+  }
+  return (await open).collection<T>(name);
+}
+
+function openDatabases(): Promise<OpenDatabases> {
   if (isServerClosing()) {
     return Promise.reject(new ServerClosingError());
   }
-  if (database) {
-    return Promise.resolve(database);
+  let organization: OrganizationRef | undefined;
+  try {
+    // With more than one organization there is no default. A missing context is an error.
+    organization = getEnv().multiTenancy ? requireOrganization() : undefined;
+  } catch (error) {
+    return Promise.reject(error);
   }
-  if (!connectTask) {
-    const gen = generation;
-    connectTask = open(gen).catch((error: unknown) => {
-      if (generation === gen) {
-        connectTask = undefined;
-      }
-      throw error;
-    });
-  }
-  return connectTask;
+  const { databases, generation } = state();
+  const key = organization?.id ?? SINGLE;
+  const existing = databases.get(key);
+  if (existing) return existing;
+  const open = (organization ? openOrganization(organization) : openSingle()).then(
+    (opened) => {
+      if (state().generation !== generation) throw new Error("Database connection closed");
+      return opened;
+    },
+    (error: unknown) => {
+      if (databases.get(key) === open) databases.delete(key);
+      throw explainDatabaseError(error, organization?.settingsDatabase ?? getEnv().databaseName);
+    },
+  );
+  databases.set(key, open);
+  return open;
 }
 
-/** Drop the current database. Used by tests so one cluster can host isolated app databases. */
+/** The settings database of the current organization. */
+export async function getDb(): Promise<Db> {
+  return (await openDatabases()).settings;
+}
+
+/** The data database of the current organization. It can be on a different cluster. */
+export async function getDataDb(): Promise<Db> {
+  return (await openDatabases()).data;
+}
+
+export async function settingsCollection<T extends Document>(name: SettingsCollection): Promise<Collection<T>> {
+  return (await getDb()).collection<T>(name);
+}
+
+export async function dataCollection<T extends Document>(name: DataCollection): Promise<Collection<T>> {
+  return (await getDataDb()).collection<T>(name);
+}
+
+/** Drop the open databases. Tests use this, so one cluster can host isolated app databases. */
 export async function dropDb(): Promise<void> {
-  if (!database) {
-    return;
+  const opened = await Promise.allSettled(state().databases.values());
+  for (const result of opened) {
+    if (result.status !== "fulfilled") continue;
+    await result.value.settings.dropDatabase();
+    if (result.value.data !== result.value.settings) await result.value.data.dropDatabase();
   }
-  await database.dropDatabase();
+  for (const result of await Promise.allSettled(state().platform.values())) {
+    if (result.status === "fulfilled") await result.value.dropDatabase();
+  }
 }
 
 export async function closeDb(): Promise<void> {
-  generation += 1;
-  const current = client;
-  client = undefined;
-  database = undefined;
-  connectTask = undefined;
-  await current?.close();
+  const current = state();
+  current.generation += 1;
+  const clients = [...current.connected];
+  current.clients = {};
+  current.connected = new Set();
+  current.databases = new Map();
+  current.platform = new Map();
+  await Promise.all(clients.map((client) => client.close()));
 }
 
 onServerClose(closeDb);
@@ -515,11 +468,36 @@ export type DatabaseCheck =
   | { ok: false; message: string };
 
 /** Confirm the cached app database accepts commands. Drops a failed client so the next check reconnects. */
-export async function checkDatabase(): Promise<DatabaseCheck> {
+/**
+ * Check the registry, the accounts, and the data cluster. A failed check keeps
+ * the clients open, because each organization uses them. The driver connects again.
+ */
+async function checkPlatform(): Promise<DatabaseCheck> {
   try {
-    const db = await getDb();
-    const result = await db.command({ ping: 1 });
-    if (result.ok !== 1) {
+    const [control, accounts] = await Promise.all([
+      platformCollection("control", "organizations"),
+      platformCollection("accounts", "accounts"),
+    ]);
+    const data = getEnv().dataDatabase ? [(await clientFor("data")).db("admin")] : [];
+    await Promise.all([
+      control.findOne({}, { projection: { _id: 1 } }),
+      accounts.findOne({}, { projection: { _id: 1 } }),
+      ...data.map((db) => db.command({ ping: 1 })),
+    ]);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Database unavailable" };
+  }
+}
+
+export async function checkDatabase(): Promise<DatabaseCheck> {
+  if (multiTenancyEnabled()) return checkPlatform();
+  try {
+    const { settings, data } = await openDatabases();
+    const results = await Promise.all(
+      (settings === data ? [settings] : [settings, data]).map((db) => db.command({ ping: 1 })),
+    );
+    if (results.some((result) => result.ok !== 1)) {
       await closeDb();
       return {
         ok: false,
@@ -539,52 +517,58 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
-export async function users(): Promise<Collection<UserDoc>> {
-  return (await getDb()).collection<UserDoc>("users");
+export function users(): Promise<Collection<UserDoc>> {
+  return settingsCollection<UserDoc>("users");
 }
 
-export async function sessions(): Promise<Collection<SessionDoc>> {
-  return (await getDb()).collection<SessionDoc>("sessions");
+/** In multi-tenant mode, one session belongs to the account and not to one organization. */
+export function sessions(): Promise<Collection<SessionDoc>> {
+  return multiTenancyEnabled()
+    ? platformCollection<SessionDoc>("accounts", "sessions")
+    : settingsCollection<SessionDoc>("sessions");
 }
 
-export async function apiTokens(): Promise<Collection<ApiTokenDoc>> {
-  return (await getDb()).collection<ApiTokenDoc>("api_tokens");
+export function apiTokens(): Promise<Collection<ApiTokenDoc>> {
+  return settingsCollection<ApiTokenDoc>("api_tokens");
 }
 
-export async function apiUsers(): Promise<Collection<ApiUserDoc>> {
-  return (await getDb()).collection<ApiUserDoc>("api_users");
+export function apiUsers(): Promise<Collection<ApiUserDoc>> {
+  return settingsCollection<ApiUserDoc>("api_users");
 }
 
-export async function oauthClients(): Promise<Collection<OAuthClientDoc>> {
-  return (await getDb()).collection<OAuthClientDoc>("oauth_clients");
+/** In multi-tenant mode, a client registers before the person selects an organization. */
+export function oauthClients(): Promise<Collection<OAuthClientDoc>> {
+  return multiTenancyEnabled()
+    ? platformCollection<OAuthClientDoc>("accounts", "oauth_clients")
+    : settingsCollection<OAuthClientDoc>("oauth_clients");
 }
 
-export async function oauthCodes(): Promise<Collection<OAuthCodeDoc>> {
-  return (await getDb()).collection<OAuthCodeDoc>("oauth_codes");
+export function oauthCodes(): Promise<Collection<OAuthCodeDoc>> {
+  return settingsCollection<OAuthCodeDoc>("oauth_codes");
 }
 
-export async function invitations(): Promise<Collection<InvitationDoc>> {
-  return (await getDb()).collection<InvitationDoc>("invitations");
+export function invitations(): Promise<Collection<InvitationDoc>> {
+  return settingsCollection<InvitationDoc>("invitations");
 }
 
-export async function organizationSettings(): Promise<Collection<SettingsDoc>> {
-  return (await getDb()).collection<SettingsDoc>("settings");
+export function organizationSettings(): Promise<Collection<SettingsDoc>> {
+  return settingsCollection<SettingsDoc>("settings");
 }
 
-export async function dataSources(): Promise<Collection<DataSourceDoc>> {
-  return (await getDb()).collection<DataSourceDoc>("data_sources");
+export function dataSources(): Promise<Collection<DataSourceDoc>> {
+  return settingsCollection<DataSourceDoc>("data_sources");
 }
 
-export async function dashboards(): Promise<Collection<DashboardDoc>> {
-  return (await getDb()).collection<DashboardDoc>("dashboards");
+export function dashboards(): Promise<Collection<DashboardDoc>> {
+  return dataCollection<DashboardDoc>("dashboards");
 }
 
-export async function datasets(): Promise<Collection<DatasetDoc>> {
-  return (await getDb()).collection<DatasetDoc>("datasets");
+export function datasets(): Promise<Collection<DatasetDoc>> {
+  return dataCollection<DatasetDoc>("datasets");
 }
 
-export async function datasetRows(): Promise<Collection<DatasetRowChunkDoc>> {
-  return (await getDb()).collection<DatasetRowChunkDoc>("dataset_rows");
+export function datasetRows(): Promise<Collection<DatasetRowChunkDoc>> {
+  return dataCollection<DatasetRowChunkDoc>("dataset_rows");
 }
 
 export interface SchemaSnapshotDoc {
@@ -612,12 +596,12 @@ export interface DependencyEdgeDoc {
   updatedAt: string;
 }
 
-export async function schemaSnapshots(): Promise<Collection<SchemaSnapshotDoc>> {
-  return (await getDb()).collection<SchemaSnapshotDoc>("schema_snapshots");
+export function schemaSnapshots(): Promise<Collection<SchemaSnapshotDoc>> {
+  return dataCollection<SchemaSnapshotDoc>("schema_snapshots");
 }
 
-export async function dependencyEdges(): Promise<Collection<DependencyEdgeDoc>> {
-  return (await getDb()).collection<DependencyEdgeDoc>("dependency_edges");
+export function dependencyEdges(): Promise<Collection<DependencyEdgeDoc>> {
+  return dataCollection<DependencyEdgeDoc>("dependency_edges");
 }
 
 export interface RefreshPolicyDoc {
@@ -682,20 +666,20 @@ export interface WidgetSnapshotDoc {
   createdAt: string;
 }
 
-export async function refreshPolicies(): Promise<Collection<RefreshPolicyDoc>> {
-  return (await getDb()).collection<RefreshPolicyDoc>("refresh_policies");
+export function refreshPolicies(): Promise<Collection<RefreshPolicyDoc>> {
+  return dataCollection<RefreshPolicyDoc>("refresh_policies");
 }
 
-export async function refreshJobsV2(): Promise<Collection<RefreshJobDoc>> {
-  return (await getDb()).collection<RefreshJobDoc>("refresh_jobs_v2");
+export function refreshJobsV2(): Promise<Collection<RefreshJobDoc>> {
+  return dataCollection<RefreshJobDoc>("refresh_jobs_v2");
 }
 
-export async function refreshExecutionControl(): Promise<Collection<RefreshExecutionDoc>> {
-  return (await getDb()).collection<RefreshExecutionDoc>("settings");
+export function refreshExecutionControl(): Promise<Collection<RefreshExecutionDoc>> {
+  return settingsCollection<RefreshExecutionDoc>("settings");
 }
 
-export async function widgetSnapshots(): Promise<Collection<WidgetSnapshotDoc>> {
-  return (await getDb()).collection<WidgetSnapshotDoc>("widget_snapshots");
+export function widgetSnapshots(): Promise<Collection<WidgetSnapshotDoc>> {
+  return dataCollection<WidgetSnapshotDoc>("widget_snapshots");
 }
 
 export interface AgentCredentialDoc {
@@ -764,20 +748,20 @@ export interface RefreshAuditDoc {
   detail?: string | null;
 }
 
-export async function agentCredentials(): Promise<Collection<AgentCredentialDoc>> {
-  return (await getDb()).collection<AgentCredentialDoc>("agent_credentials");
+export function agentCredentials(): Promise<Collection<AgentCredentialDoc>> {
+  return settingsCollection<AgentCredentialDoc>("agent_credentials");
 }
 
-export async function refreshSchedules(): Promise<Collection<RefreshScheduleDoc>> {
-  return (await getDb()).collection<RefreshScheduleDoc>("refresh_schedules");
+export function refreshSchedules(): Promise<Collection<RefreshScheduleDoc>> {
+  return dataCollection<RefreshScheduleDoc>("refresh_schedules");
 }
 
-export async function refreshHistory(): Promise<Collection<RefreshHistoryDoc>> {
-  return (await getDb()).collection<RefreshHistoryDoc>("refresh_history");
+export function refreshHistory(): Promise<Collection<RefreshHistoryDoc>> {
+  return dataCollection<RefreshHistoryDoc>("refresh_history");
 }
 
-export async function refreshAudit(): Promise<Collection<RefreshAuditDoc>> {
-  return (await getDb()).collection<RefreshAuditDoc>("refresh_audit");
+export function refreshAudit(): Promise<Collection<RefreshAuditDoc>> {
+  return dataCollection<RefreshAuditDoc>("refresh_audit");
 }
 
 export interface WorkspaceDoc {
@@ -791,6 +775,6 @@ export interface WorkspaceDoc {
   exportPreference?: ExportPreference | null;
 }
 
-export async function workspaces(): Promise<Collection<WorkspaceDoc>> {
-  return (await getDb()).collection<WorkspaceDoc>("workspaces");
+export function workspaces(): Promise<Collection<WorkspaceDoc>> {
+  return settingsCollection<WorkspaceDoc>("workspaces");
 }

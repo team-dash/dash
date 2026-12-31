@@ -1,7 +1,9 @@
 import { findUserByEmail } from "./auth.ts";
 import { verifyPassword } from "./crypto.ts";
-import { apiTokens, apiUsers, dashboards, getDb, nowIso, sessions, users } from "./db.ts";
+import { apiTokens, apiUsers, dashboards, nowIso, sessions, settingsCollection, users } from "./db.ts";
+import { multiTenancyEnabled } from "./env.ts";
 import { getSettings } from "./services/settings.ts";
+import { currentOrganization } from "./tenancy/context.ts";
 
 /** The published demo account. Startup removes it only while this password still matches. */
 const LEGACY_DEMO_EMAIL = "admin@dash.dev";
@@ -14,10 +16,9 @@ const LEGACY_DEMO_PASSWORD = "dashadmin";
  * no widget left is deleted too. The demo source held no data of its own.
  */
 async function retireDemoSources(): Promise<void> {
-  const db = await getDb();
-  const marker = db.collection<{ _id: string; complete: boolean }>("settings");
+  const marker = await settingsCollection<{ _id: string; complete: boolean }>("settings");
   if (await marker.findOne({ _id: "demo-retired" })) return;
-  const sources = db.collection<{ _id: string; kind: string }>("data_sources");
+  const sources = await settingsCollection<{ _id: string; kind: string }>("data_sources");
   const ids = (await sources.find({ kind: "demo" }).project<{ _id: string }>({ _id: 1 }).toArray()).map((row) => row._id);
   if (ids.length > 0) {
     const boards = await dashboards();
@@ -62,7 +63,7 @@ async function keepAnotherAdmin(removedId: string): Promise<void> {
  * A live account keeps the record. A later member stays a member.
  */
 async function releaseOrphanBootstrap(): Promise<void> {
-  const marker = (await getDb()).collection<{ _id: string; adminUserId?: string }>("settings");
+  const marker = await settingsCollection<{ _id: string; adminUserId?: string }>("settings");
   const bootstrap = await marker.findOne({ _id: "bootstrap" });
   if (!bootstrap?.adminUserId) return;
   if (await (await users()).findOne({ _id: bootstrap.adminUserId })) return;
@@ -77,8 +78,7 @@ async function releaseOrphanBootstrap(): Promise<void> {
  * The first-admin record goes before the account, so a stopped run can finish.
  */
 async function retireLegacyDemoAdmin(): Promise<void> {
-  const db = await getDb();
-  const marker = db.collection<{ _id: string; complete: boolean; adminUserId?: string }>("settings");
+  const marker = await settingsCollection<{ _id: string; complete: boolean; adminUserId?: string }>("settings");
   if (await marker.findOne({ _id: "demo-admin-retired" })) return;
   const user = await findUserByEmail(LEGACY_DEMO_EMAIL);
   if (user && (await verifyPassword(LEGACY_DEMO_PASSWORD, user.passwordHash))) {
@@ -99,10 +99,11 @@ async function retireLegacyDemoAdmin(): Promise<void> {
   await marker.updateOne({ _id: "demo-admin-retired" }, { $set: { complete: true } }, { upsert: true });
 }
 
-let seedTask: Promise<void> | undefined;
+/** One task for each organization, or one task for a single-organization install. */
+const seedTasks = new Map<string, Promise<void>>();
 
 export function resetSeedForTests(): void {
-  seedTask = undefined;
+  seedTasks.clear();
 }
 
 async function seedOnce(): Promise<void> {
@@ -112,11 +113,17 @@ async function seedOnce(): Promise<void> {
 }
 
 export function ensureSeeded(): Promise<void> {
-  if (!seedTask) {
-    seedTask = seedOnce().catch((error: unknown) => {
-      seedTask = undefined;
+  const organization = currentOrganization();
+  // A route for accounts has no organization, and there is nothing to seed.
+  if (multiTenancyEnabled() && !organization) return Promise.resolve();
+  const key = organization?.id ?? "single";
+  let task = seedTasks.get(key);
+  if (!task) {
+    task = seedOnce().catch((error: unknown) => {
+      seedTasks.delete(key);
       throw error;
     });
+    seedTasks.set(key, task);
   }
-  return seedTask;
+  return task;
 }

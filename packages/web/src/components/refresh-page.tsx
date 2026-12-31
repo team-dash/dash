@@ -5,6 +5,7 @@ import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Select } from "~/components/Select";
 import { useWorkspace } from "~/components/WorkspaceProvider";
 import { Badge, Button, Card, EmptyState, Field, Panel, Switch, TextInput } from "~/components/ui";
+import { withOrganizationHeader } from "~/lib/organization";
 import { refreshRequest } from "~/lib/refresh-api";
 
 const SCHEDULE_KINDS = [
@@ -337,6 +338,7 @@ export function RefreshPage() {
     const response = await fetch(`/api/tokens/${encodeURIComponent(id)}`, {
       method: "DELETE",
       credentials: "include",
+      headers: withOrganizationHeader(),
     });
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;

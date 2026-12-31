@@ -12,7 +12,7 @@ import {
   grantInitialAdmin,
   releasePendingAccount,
 } from "../auth.ts";
-import { getDb } from "../db.ts";
+import { settingsCollection } from "../db.ts";
 import { RegistrationDeniedError } from "./account-policy.ts";
 
 type OwnerInviteDoc = {
@@ -26,8 +26,8 @@ export function managedInstanceOn(): boolean {
   return managedInstanceEnabled(process.env.DASH_CLOUD_MANAGED);
 }
 
-async function invites() {
-  return (await getDb()).collection<OwnerInviteDoc>("owner_invites");
+function invites() {
+  return settingsCollection<OwnerInviteDoc>("owner_invites");
 }
 
 /** Store the invite hash. The token itself is not stored. */

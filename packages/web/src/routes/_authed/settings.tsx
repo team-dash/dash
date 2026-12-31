@@ -11,6 +11,7 @@ import { fetchMe } from "~/lib/session";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Button, Card, CheckRow, Field, Panel, TextArea, TextInput } from "~/components/ui";
 import { McpConnectionBanner } from "~/components/mcp-connection-banner";
+import { useAccountOrganizations } from "~/components/OrganizationChooser";
 import { DevSeedPanel } from "~/components/dev-seed-panel";
 import { ExportDestinationPanel } from "~/components/export-destination-panel";
 
@@ -28,6 +29,7 @@ function SettingsPage() {
       return payload.settings;
     },
   });
+  const multiTenant = useAccountOrganizations().data?.multiTenant ?? false;
   const [name, setName] = useState<string>();
   const [allowRegistration, setAllowRegistration] = useState<boolean>();
   const [domainsText, setDomainsText] = useState<string>();
@@ -42,8 +44,12 @@ function SettingsPage() {
       return api("/api/settings", {
         method: "PATCH",
         body: JSON.stringify({
-          name: name ?? settings.data?.name,
-          allowRegistration: allowRegistration ?? settings.data?.allowRegistration,
+          ...(multiTenant
+            ? {}
+            : {
+                name: name ?? settings.data?.name,
+                allowRegistration: allowRegistration ?? settings.data?.allowRegistration,
+              }),
           allowedEmailDomains: parsed.domains,
         }),
       });
@@ -80,16 +86,22 @@ function SettingsPage() {
                 <TextInput
                   value={name ?? current.name}
                   onChange={(event) => setName(event.target.value)}
-                  disabled={!isAdmin}
+                  disabled={!isAdmin || multiTenant}
                 />
               </Field>
-              <CheckRow
-                checked={allowRegistration ?? current.allowRegistration}
-                onChange={(event) => setAllowRegistration(event.target.checked)}
-                disabled={!isAdmin}
-              >
-                Allow new account registration
-              </CheckRow>
+              {multiTenant ? (
+                <p className="text-[13px] text-muted-foreground">
+                  Only an operator can change the name. A person needs an invitation to join.
+                </p>
+              ) : (
+                <CheckRow
+                  checked={allowRegistration ?? current.allowRegistration}
+                  onChange={(event) => setAllowRegistration(event.target.checked)}
+                  disabled={!isAdmin}
+                >
+                  Allow new account registration
+                </CheckRow>
+              )}
               <Field label="Email domains that can create accounts">
                 <TextArea
                   value={domainsText ?? current.allowedEmailDomains.join("\n")}

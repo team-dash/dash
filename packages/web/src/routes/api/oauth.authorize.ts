@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { isResponse, requireUser, requireWorkspace } from "~/server/guard";
+import { isResponse, requireBrowserSession, requireWorkspace } from "~/server/guard";
 import { error, json } from "~/server/http";
 import {
   approveAuthorization,
@@ -36,9 +36,8 @@ export const Route = createFileRoute("/api/oauth/authorize")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const auth = await requireUser(request, "read");
-        if (isResponse(auth)) return auth;
-        if (auth.via !== "session") return sessionOnly();
+        const refused = await requireBrowserSession(request);
+        if (refused) return refused;
         const check = await checkAuthorizationRequest(new URL(request.url).searchParams, request);
         if (!check.ok) {
           return json({ error: { message: check.message }, redirectTo: check.redirectTo ?? null });

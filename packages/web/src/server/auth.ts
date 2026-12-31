@@ -5,15 +5,16 @@ import {
   isApiTokenFormat,
   publicTokenPrefix,
 } from "@dash/core";
-import { getEnv } from "./env.ts";
+import { getEnv, multiTenancyEnabled } from "./env.ts";
+import { accounts, authenticateAccount, findActiveAccount, type AccountDoc } from "./tenancy/accounts.ts";
 import { getWorkspace } from "./services/workspaces.ts";
 import { MongoServerError } from "mongodb";
 import {
   apiTokens,
   apiUsers,
-  getDb,
   nowIso,
   sessions,
+  settingsCollection,
   users,
   type ApiTokenDoc,
   type UserDoc,
@@ -131,7 +132,7 @@ export async function activateAccount(userId: string): Promise<PublicUser> {
 }
 
 async function bootstrapAdminId(): Promise<string | undefined> {
-  const settings = (await getDb()).collection<{ _id: string; adminUserId?: string }>("settings");
+  const settings = await settingsCollection<{ _id: string; adminUserId?: string }>("settings");
   const doc = await settings.findOne({ _id: "bootstrap" });
   return doc?.adminUserId;
 }
@@ -176,7 +177,7 @@ export async function findUserById(id: string): Promise<UserDoc | undefined> {
 }
 
 async function writeBootstrapAdminId(userId: string): Promise<boolean> {
-  const settings = (await getDb()).collection<{ _id: string; adminUserId?: string }>("settings");
+  const settings = await settingsCollection<{ _id: string; adminUserId?: string }>("settings");
   try {
     const doc = await settings.findOneAndUpdate(
       { _id: "bootstrap" },
@@ -230,6 +231,23 @@ export async function grantInitialAdmin(userId: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * The member of the current organization, or undefined. In multi-tenant mode
+ * the account must also be active. The account holds the current name and email.
+ */
+export async function findActiveMember(userId: string): Promise<PublicUser | undefined> {
+  const user = await findUserById(userId);
+  if (!user || !isActiveAccount(user)) return undefined;
+  if (!multiTenancyEnabled()) return toPublicUser(user);
+  const account = await findActiveAccount(userId);
+  if (!account) return undefined;
+  if (account.name !== user.name || account.email !== user.email) {
+    // The member list and the invitations show this copy.
+    await (await users()).updateOne({ _id: userId }, { $set: { name: account.name, email: account.email } });
+  }
+  return { ...toPublicUser(user), name: account.name, email: account.email };
+}
+
 export async function assertUserExists(userId: string): Promise<void> {
   const user = await findUserById(userId);
   if (!user || !isActiveAccount(user)) {
@@ -253,7 +271,11 @@ export async function authenticatePassword(
 }
 
 export async function createSession(userId: string): Promise<string> {
-  await assertUserExists(userId);
+  if (multiTenancyEnabled()) {
+    if (!(await findActiveAccount(userId))) throw new Error("Account not found");
+  } else {
+    await assertUserExists(userId);
+  }
   const token = generateSessionToken();
   const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await (
@@ -272,7 +294,8 @@ export async function deleteSessionByToken(token: string): Promise<void> {
   await (await sessions()).deleteOne({ tokenHash: hashSecret(token) });
 }
 
-async function sessionUser(token: string): Promise<PublicUser | undefined> {
+/** The person that a session cookie belongs to. This check does not look at membership. */
+async function sessionOwner(token: string): Promise<string | undefined> {
   const collection = await sessions();
   const session = await collection.findOne({ tokenHash: hashSecret(token) });
   if (!session) {
@@ -282,8 +305,20 @@ async function sessionUser(token: string): Promise<PublicUser | undefined> {
     await collection.deleteOne({ _id: session._id });
     return undefined;
   }
-  const user = await findUserById(session.userId);
-  return user && isActiveAccount(user) ? toPublicUser(user) : undefined;
+  return session.userId;
+}
+
+/** The signed-in account in multi-tenant mode, without an organization. */
+export async function sessionAccount(request: Request): Promise<AccountDoc | undefined> {
+  const token = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE];
+  const owner = token ? await sessionOwner(token) : undefined;
+  return owner ? findActiveAccount(owner) : undefined;
+}
+
+/** Check a password in multi-tenant mode. The result has no role, because a role belongs to an organization. */
+export async function authenticateAccountPassword(email: string, password: string) {
+  const account = await authenticateAccount(email, password);
+  return account ? { id: account._id, email: account.email, name: account.name } : undefined;
 }
 
 /** A token write of `lastUsedAt` happens at most once in this interval. */
@@ -382,15 +417,15 @@ async function tokenAuth(token: string): Promise<AuthContext | undefined> {
   if (row.apiUserId && !(await (await apiUsers()).findOne({ _id: row.apiUserId, deletedAt: null }))) {
     return undefined;
   }
-  const user = await findUserById(row.userId);
-  if (!user || !isActiveAccount(user)) {
+  const user = await findActiveMember(row.userId);
+  if (!user) {
     return undefined;
   }
   if (!row.lastUsedAt || Date.parse(row.lastUsedAt) <= Date.now() - LAST_USED_WRITE_INTERVAL_MS) {
     await collection.updateOne({ _id: row._id }, { $set: { lastUsedAt: nowIso() } });
   }
   return {
-    user: toPublicUser(user),
+    user,
     scopes: row.scopes as ApiTokenScope[],
     via: "token",
     tokenKind: row.kind ?? "token",
@@ -413,7 +448,8 @@ export async function resolveAuth(request: Request): Promise<AuthContext | undef
   if (!sessionToken) {
     return undefined;
   }
-  const user = await sessionUser(sessionToken);
+  const owner = await sessionOwner(sessionToken);
+  const user = owner ? await findActiveMember(owner) : undefined;
   if (!user) {
     return undefined;
   }
@@ -437,10 +473,14 @@ export async function updateUser(
   if (patch.password) {
     passwordHash = await hashPassword(patch.password);
   }
+  if (multiTenancyEnabled()) {
+    await (await accounts()).updateOne(
+      { _id: userId },
+      { $set: { name, ...(patch.password ? { passwordHash } : {}) } },
+    );
+    await (await users()).updateOne({ _id: userId }, { $set: { name } });
+    return { ...toPublicUser(user), name };
+  }
   await (await users()).updateOne({ _id: userId }, { $set: { name, passwordHash } });
   return { ...toPublicUser(user), name };
-}
-
-export function getSecret(): string {
-  return getEnv().secret;
 }

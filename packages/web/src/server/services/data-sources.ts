@@ -22,9 +22,11 @@ import {
   type DataSourceKind,
   type DataSourceRecord,
 } from "@dash/core";
-import { assertUserExists, findUserById, getSecret, isActiveAccount, toPublicUser } from "../auth.ts";
-import { decryptJson, encryptJson, randomId } from "../crypto.ts";
-import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
+import { assertUserExists, findUserById, isActiveAccount, toPublicUser } from "../auth.ts";
+import { randomId } from "../crypto.ts";
+import { assertConnectionAllowed } from "../tenancy/connections.ts";
+import { sourceCipher, type SourceCipher } from "../tenancy/data-key.ts";
+import { dataSources, nowIso, settingsCollection, type DataSourceDoc } from "../db.ts";
 import { getWorkspace, listWorkspaces, personalWorkspaceId } from "./workspaces.ts";
 
 /** The workspace a caller selected, and whether that caller may see a source with no owner. */
@@ -162,7 +164,7 @@ interface SampleSeedDoc {
 }
 
 async function sampleWorkspaceBySource(): Promise<Map<string, string>> {
-  const row = await (await getDb()).collection<SampleSeedDoc>("settings").findOne({ _id: "dev-seed" });
+  const row = await (await settingsCollection<SampleSeedDoc>("settings")).findOne({ _id: "dev-seed" });
   const workspaceId = nonEmpty(row?.workspaceId);
   const map = new Map<string, string>();
   if (!workspaceId || !row?.owned) return map;
@@ -350,8 +352,8 @@ function summarize(config: ConnectionConfig): DataSourceRecord["summary"] {
   };
 }
 
-function toRecord(row: DataSourceDoc): DataSourceRecord {
-  const config = decryptJson<ConnectionConfig>(row.configEncrypted, getSecret());
+function toRecord(row: DataSourceDoc, cipher: SourceCipher): DataSourceRecord {
+  const config = cipher.decrypt<ConnectionConfig>(row._id, row.configEncrypted);
   return {
     id: row._id,
     name: row.name,
@@ -405,18 +407,22 @@ export async function sourceWorkspaceIdForLookup(id: unknown): Promise<string | 
 export async function listDataSources(access: DataSourceAccess): Promise<DataSourceRecord[]> {
   const sampleWorkspace = await sampleWorkspaceBySource();
   const rows = await (await dataSources()).find({}).sort({ createdAt: -1 }).toArray();
-  return rows.filter((row) => canRead(row, access, sampleWorkspace)).map(toRecord);
+  const cipher = await sourceCipher();
+  return rows.filter((row) => canRead(row, access, sampleWorkspace)).map((row) => toRecord(row, cipher));
 }
 
 export async function getDataSource(access: DataSourceAccess, id: string): Promise<DataSourceRecord | undefined> {
   const row = await visibleRow(access, id);
-  return row ? toRecord(row) : undefined;
+  return row ? toRecord(row, await sourceCipher()) : undefined;
 }
 
+/** The settings to connect with. A connection that is not allowed in this mode is an error. */
 export async function getDataSourceConfig(access: DataSourceAccess, id: string): Promise<ConnectionConfig | undefined> {
   const row = await visibleRow(access, id);
   if (!row) return undefined;
-  return decryptJson<ConnectionConfig>(row.configEncrypted, getSecret());
+  const config = (await sourceCipher()).decrypt<ConnectionConfig>(row._id, row.configEncrypted);
+  assertConnectionAllowed(config);
+  return config;
 }
 
 export async function createDataSource(input: {
@@ -428,6 +434,7 @@ export async function createDataSource(input: {
   workspaceId?: string;
 }): Promise<DataSourceRecord> {
   await assertUserExists(input.createdBy);
+  assertConnectionAllowed(input.config);
   const id = randomId();
   const createdAt = nowIso();
   const workspaceId = nonEmpty(input.workspaceId) ?? personalWorkspaceId(input.createdBy);
@@ -438,7 +445,7 @@ export async function createDataSource(input: {
     name: input.name,
     kind: input.config.kind,
     description: input.description,
-    configEncrypted: encryptJson(input.config, getSecret()),
+    configEncrypted: (await sourceCipher()).encrypt(id, input.config),
     createdBy: input.createdBy,
     workspaceId,
     createdAt,
@@ -458,7 +465,9 @@ export async function updateDataSource(
 ): Promise<DataSourceRecord | undefined> {
   const row = await visibleRow(access, id);
   if (!row) return undefined;
-  const config = patch.config ?? decryptJson<ConnectionConfig>(row.configEncrypted, getSecret());
+  if (patch.config) assertConnectionAllowed(patch.config);
+  const cipher = await sourceCipher();
+  const config = patch.config ?? cipher.decrypt<ConnectionConfig>(row._id, row.configEncrypted);
   const name = patch.name ?? row.name;
   const description = patch.description ?? row.description;
   const updatedAt = nowIso();
@@ -471,7 +480,7 @@ export async function updateDataSource(
         name,
         kind: config.kind,
         description,
-        configEncrypted: encryptJson(config, getSecret()),
+        configEncrypted: cipher.encrypt(id, config),
         updatedAt,
       },
     },

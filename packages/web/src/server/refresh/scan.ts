@@ -2,6 +2,8 @@ import { refreshSchedules } from "../db.ts";
 import { enqueueRefreshJobInsert } from "./queue.ts";
 import { nextIntervalRun, nextScheduleRun } from "./schedule-math.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
+import { organizationKey } from "../tenancy/context.ts";
+import { organizationJob } from "../tenancy/jobs.ts";
 
 export const SCAN_ROW_CAP = 100;
 
@@ -13,8 +15,8 @@ export interface ScheduleScanResult {
   skipped: boolean;
 }
 
-const workspaceScans = new Set<string>();
-let allWorkspaceScanRunning = false;
+/** One entry for each running scan. The all-workspaces scan of an organization has an empty workspace id. */
+const runningScans = new Set<string>();
 
 /**
  * Find due schedules and compute the next run.
@@ -24,7 +26,8 @@ let allWorkspaceScanRunning = false;
  * The all-workspaces scan has its own guard and does not block a tick for one workspace.
  */
 export async function scanDueSchedules(now = new Date(), workspaceId?: string): Promise<ScheduleScanResult> {
-  if (workspaceId ? workspaceScans.has(workspaceId) : allWorkspaceScanRunning) {
+  const scan = organizationKey(workspaceId);
+  if (runningScans.has(scan)) {
     return {
       due: 0,
       queued: 0,
@@ -33,8 +36,7 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
       skipped: true,
     };
   }
-  if (workspaceId) workspaceScans.add(workspaceId);
-  else allWorkspaceScanRunning = true;
+  runningScans.add(scan);
   try {
     const executionAllowed = await refreshExecutionAllowed();
     const filter: Record<string, unknown> = {
@@ -81,8 +83,7 @@ export async function scanDueSchedules(now = new Date(), workspaceId?: string): 
     }
     return { due: due.length, queued, advanced, executionAllowed, skipped: false };
   } finally {
-    if (workspaceId) workspaceScans.delete(workspaceId);
-    else allWorkspaceScanRunning = false;
+    runningScans.delete(scan);
   }
 }
 
@@ -91,8 +92,12 @@ let scanTimer: ReturnType<typeof setInterval> | undefined;
 /** In-process fallback while the container is awake. The tick endpoint runs the same scan. */
 export function startScheduleScan(): void {
   if (scanTimer) return;
+  const scan = organizationJob("refresh schedule scan", async () => {
+    await scanDueSchedules();
+    return false;
+  });
   scanTimer = setInterval(() => {
-    void scanDueSchedules().catch((error: unknown) => {
+    void scan().catch((error: unknown) => {
       console.error("The refresh schedule scan failed.", error);
     });
   }, 60_000);

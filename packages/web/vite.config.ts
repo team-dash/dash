@@ -11,6 +11,8 @@ import { nitro } from "nitro/vite";
 const root = dirname(fileURLToPath(import.meta.url));
 const mergeRequire = createRequire(resolve(root, "../merge/package.json"));
 
+const NATIVE_PACKAGES = ["@sap/hana-client", "couchbase", "ibm_db", "@duckdb/node-api"];
+
 export default defineConfig({
   envDir: resolve(root, "../.."),
   server: {
@@ -20,9 +22,15 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  // The development server cannot put a native binary in its dependency bundle.
+  optimizeDeps: { exclude: NATIVE_PACKAGES },
+  environments: {
+    ssr: { optimizeDeps: { exclude: NATIVE_PACKAGES } },
+    nitro: { optimizeDeps: { exclude: NATIVE_PACKAGES } },
+  },
   // Keep native drivers out of the bundle so each one finds its own files.
   ssr: {
-    external: ["@sap/hana-client", "couchbase", "ibm_db", "@duckdb/node-api"],
+    external: NATIVE_PACKAGES,
   },
   plugins: [
     tailwindcss(),
@@ -33,6 +41,7 @@ export default defineConfig({
     nitro({
       // Close database clients on SIGTERM so the process exits after the listener stops.
       plugins: [
+        "./src/server/plugins/tenancy.ts",
         "./src/server/plugins/shutdown.ts",
         "./src/server/plugins/demo-refresh-execution.ts",
         "./src/server/plugins/refresh-scan.ts",

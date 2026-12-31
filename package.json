@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @dash/web dev",
     "dev:site": "pnpm --filter @dash/site dev",
+    "org": "pnpm --filter @dash/web org",
     "build": "pnpm -r --if-present build",
     "test": "pnpm -r --if-present test",
     "test:services:start": "bash ./scripts/test-services.sh start",
