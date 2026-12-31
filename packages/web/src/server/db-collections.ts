@@ -242,3 +242,26 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
     db.collection("refresh_audit").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "refresh_audit_workspace" }),
   ]);
 }
+
+/** Create the indexes of the organization registry. */
+export async function ensureControlIndexes(db: Db): Promise<void> {
+  await Promise.all([
+    db.collection("organizations").createIndex({ nameKey: 1 }, { unique: true, name: "organizations_name" }),
+    // One index over both names. No database can belong to two organizations.
+    db.collection("organizations").createIndex({ databases: 1 }, { unique: true, name: "organizations_databases" }),
+    db.collection("organizations").createIndex(
+      { main: 1 },
+      { unique: true, name: "organizations_main", partialFilterExpression: { main: true } },
+    ),
+  ]);
+}
+
+/** Create the indexes of the accounts database. */
+export async function ensureAccountsIndexes(db: Db): Promise<void> {
+  await Promise.all([
+    db.collection("accounts").createIndex({ email: 1 }, { unique: true, name: "accounts_email" }),
+    db.collection("sessions").createIndex({ tokenHash: 1 }, { unique: true, name: "sessions_token_hash" }),
+    db.collection("sessions").createIndex({ userId: 1 }, { name: "sessions_user" }),
+    db.collection("memberships").createIndex({ accountId: 1 }, { name: "memberships_account" }),
+  ]);
+}

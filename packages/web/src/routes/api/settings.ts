@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { isResponse, requireSession, requireUser } from "~/server/guard";
 import { error, isAdmin, json, readJson } from "~/server/http";
-import { getSettings, InvalidEmailDomainError, updateSettings } from "~/server/services/settings";
+import { getSettings, InvalidEmailDomainError, OperatorSettingError, updateSettings } from "~/server/services/settings";
 
 const bodySchema = z.object({
   name: z.string().min(1).max(80).optional(),
@@ -37,6 +37,9 @@ export const Route = createFileRoute("/api/settings")({
         } catch (cause) {
           if (cause instanceof InvalidEmailDomainError) {
             return error(400, cause.message, "invalid_domain");
+          }
+          if (cause instanceof OperatorSettingError) {
+            return error(403, cause.message, "operator_setting");
           }
           throw cause;
         }

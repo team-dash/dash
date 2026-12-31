@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { authenticatePassword, createSession } from "~/server/auth";
-import { getEnv } from "~/server/env";
+import { authenticateAccountPassword, authenticatePassword, createSession } from "~/server/auth";
+import { getEnv, multiTenancyEnabled } from "~/server/env";
 import { error, json, readJson, sessionCookie } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 
@@ -19,10 +19,8 @@ export const Route = createFileRoute("/api/auth/login")({
         if (!parsed.success) {
           return error(400, "Invalid login payload", "invalid_body");
         }
-        const user = await authenticatePassword(
-          parsed.data.email.trim().toLowerCase(),
-          parsed.data.password,
-        );
+        const authenticate = multiTenancyEnabled() ? authenticateAccountPassword : authenticatePassword;
+        const user = await authenticate(parsed.data.email.trim().toLowerCase(), parsed.data.password);
         if (!user) {
           return error(401, "Invalid email or password", "invalid_credentials");
         }

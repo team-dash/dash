@@ -1,7 +1,9 @@
 import { findUserByEmail } from "./auth.ts";
 import { verifyPassword } from "./crypto.ts";
 import { apiTokens, apiUsers, dashboards, nowIso, sessions, settingsCollection, users } from "./db.ts";
+import { multiTenancyEnabled } from "./env.ts";
 import { getSettings } from "./services/settings.ts";
+import { currentOrganization } from "./tenancy/context.ts";
 
 /** The published demo account. Startup removes it only while this password still matches. */
 const LEGACY_DEMO_EMAIL = "admin@dash.dev";
@@ -97,10 +99,11 @@ async function retireLegacyDemoAdmin(): Promise<void> {
   await marker.updateOne({ _id: "demo-admin-retired" }, { $set: { complete: true } }, { upsert: true });
 }
 
-let seedTask: Promise<void> | undefined;
+/** One task for each organization, or one task for a single-organization install. */
+const seedTasks = new Map<string, Promise<void>>();
 
 export function resetSeedForTests(): void {
-  seedTask = undefined;
+  seedTasks.clear();
 }
 
 async function seedOnce(): Promise<void> {
@@ -110,11 +113,17 @@ async function seedOnce(): Promise<void> {
 }
 
 export function ensureSeeded(): Promise<void> {
-  if (!seedTask) {
-    seedTask = seedOnce().catch((error: unknown) => {
-      seedTask = undefined;
+  const organization = currentOrganization();
+  // A route for accounts has no organization, and there is nothing to seed.
+  if (multiTenancyEnabled() && !organization) return Promise.resolve();
+  const key = organization?.id ?? "single";
+  let task = seedTasks.get(key);
+  if (!task) {
+    task = seedOnce().catch((error: unknown) => {
+      seedTasks.delete(key);
       throw error;
     });
+    seedTasks.set(key, task);
   }
-  return seedTask;
+  return task;
 }

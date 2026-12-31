@@ -19,6 +19,7 @@ import {
 import { fetchMe } from "~/lib/session";
 import { cn } from "~/lib/cn";
 import { AccountMenu } from "./AccountMenu";
+import { OrganizationChooser, needsOrganization } from "./OrganizationChooser";
 import { BrandMark, FullPageMessage, ICON_STROKE, IconButton } from "./ui";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceProvider";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -195,6 +196,14 @@ export function AuthedGate() {
   const router = useRouter();
   if (me.isLoading) {
     return <FullPageMessage>Loading workspace…</FullPageMessage>;
+  }
+  if (needsOrganization(me.error)) {
+    return (
+      <OrganizationChooser
+        href={router.state.location.href}
+        notFound={me.error.code === "organization_not_found"}
+      />
+    );
   }
   if (me.isError || !me.data) {
     // Return to this page after sign-in, so that a shared dashboard or chart

@@ -8,6 +8,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { API_TOKEN_PREFIX } from "@dash/core";
+import { newCredentialBody } from "./tenancy/credential-format.ts";
 
 const SCRYPT_N = 16_384;
 const SCRYPT_R = 8;
@@ -90,11 +91,11 @@ export function generateSessionToken(): string {
 }
 
 export function generateInvitationToken(): string {
-  return randomBytes(32).toString("base64url");
+  return newCredentialBody();
 }
 
 export function generateApiToken(): string {
-  return `${API_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+  return `${API_TOKEN_PREFIX}${newCredentialBody()}`;
 }
 
 export function deriveKey(secret: string): Buffer {

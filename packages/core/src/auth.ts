@@ -19,6 +19,20 @@ export interface PublicUser {
   createdAt: string;
 }
 
+/** One organization of the signed-in person. */
+export interface AccountOrganization {
+  id: string;
+  name: string;
+  role: UserRole;
+}
+
+/** The signed-in person, without an organization. The list is empty when the server holds one organization. */
+export interface AccountOrganizations {
+  multiTenant: boolean;
+  account: { id: string; email: string; name: string };
+  organizations: AccountOrganization[];
+}
+
 /** A pending invitation as administrators see it. The link token is never listed. */
 export interface PublicInvitation {
   id: string;
@@ -54,6 +68,8 @@ export function isApiTokenScope(value: string): value is ApiTokenScope {
 }
 
 export const API_TOKEN_PREFIX = "dash_live_";
+export const AGENT_CREDENTIAL_PREFIX = "dash_agent_";
+export const REFRESH_TOKEN_PREFIX = "dash_refresh_";
 
 /** `token` is a static bearer token. `oauth` is an agent that connected through the MCP OAuth flow. */
 export type ApiTokenKind = "token" | "oauth";

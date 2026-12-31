@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import type { ApiTokenScope, PublicUser, Workspace } from "@dash/core";
+import type { AccountOrganizations, ApiTokenScope, Workspace } from "@dash/core";
 import { api, ApiError } from "~/lib/api";
-import { fetchMe } from "~/lib/session";
+import { ORGANIZATION_HEADER } from "~/lib/organization";
 import { Select } from "~/components/Select";
 import { AuthCard, Button, Field, TextInput, FullPageMessage } from "~/components/ui";
 
@@ -38,7 +38,12 @@ function useAuthorizationQuery(): string | undefined {
 function AuthorizePage() {
   const navigate = useNavigate();
   const query = useAuthorizationQuery();
-  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
+  // The account query needs no organization. The person selects one on this page.
+  const me = useQuery({
+    queryKey: ["account-organizations"],
+    queryFn: () => api<AccountOrganizations>("/api/account/organizations"),
+    retry: false,
+  });
   const signedOut = me.error instanceof ApiError && me.error.status === 401;
   const preview = useQuery({
     queryKey: ["oauth-authorize", query],
@@ -46,12 +51,6 @@ function AuthorizePage() {
     enabled: query !== undefined && me.isSuccess,
     retry: false,
   });
-  const workspaces = useQuery({
-    queryKey: ["workspaces", me.data?.id],
-    queryFn: async () => (await api<{ workspaces: Workspace[] }>("/api/workspaces")).workspaces,
-    enabled: me.isSuccess,
-  });
-
   useEffect(() => {
     if (signedOut && query !== undefined) {
       void navigate({
@@ -65,10 +64,10 @@ function AuthorizePage() {
   if (me.isError && !signedOut) {
     return <Unavailable message={me.error.message} />;
   }
-  if (preview.isError || workspaces.isError) {
-    return <Unavailable message={(preview.error ?? workspaces.error)?.message ?? "Could not load the request."} />;
+  if (preview.isError) {
+    return <Unavailable message={preview.error.message} />;
   }
-  if (!me.data || !preview.data || !workspaces.data) {
+  if (!me.data || !preview.data) {
     return <FullPageMessage>Loading…</FullPageMessage>;
   }
   if (!preview.data.client) {
@@ -82,10 +81,9 @@ function AuthorizePage() {
   return (
     <ConsentForm
       query={query ?? ""}
-      user={me.data}
+      account={me.data}
       client={preview.data.client}
       requestedScopes={preview.data.requestedScopes ?? []}
-      workspaces={workspaces.data}
     />
   );
 }
@@ -106,20 +104,31 @@ function Unavailable({ message, redirectTo }: { message: string; redirectTo?: st
 
 function ConsentForm({
   query,
-  user,
+  account: { multiTenant, account: user, organizations },
   client,
   requestedScopes,
-  workspaces,
 }: {
   query: string;
-  user: PublicUser;
+  account: AccountOrganizations;
   client: { name: string; redirectHost: string };
   requestedScopes: ApiTokenScope[];
-  workspaces: Workspace[];
 }) {
+  // With more than one organization, the person must select one. Dash does not guess.
+  const [organizationId, setOrganizationId] = useState(organizations.length === 1 ? organizations[0]!.id : "");
+  const organizationHeader: HeadersInit = organizationId ? { [ORGANIZATION_HEADER]: organizationId } : {};
+  const workspacesQuery = useQuery({
+    queryKey: ["workspaces", user.id, organizationId],
+    queryFn: async () =>
+      (await api<{ workspaces: Workspace[] }>("/api/workspaces", { headers: organizationHeader })).workspaces,
+    enabled: !multiTenant || organizationId !== "",
+  });
+  const workspaces = workspacesQuery.data ?? [];
   const personal = workspaces.find((item) => item.ownerId === user.id) ?? workspaces[0];
   const [name, setName] = useState(client.name);
-  const [workspaceId, setWorkspaceId] = useState(personal?.id ?? "");
+  const [selectedWorkspaceId, setWorkspaceId] = useState("");
+  const workspaceId = workspaces.some((item) => item.id === selectedWorkspaceId)
+    ? selectedWorkspaceId
+    : (personal?.id ?? "");
   const workspace = workspaces.find((item) => item.id === workspaceId);
   const canWrite = workspace !== undefined && workspace.role !== "viewer";
   const [write, setWrite] = useState(requestedScopes.includes("write"));
@@ -133,7 +142,7 @@ function ConsentForm({
     try {
       const payload = await api<{ redirectTo: string }>("/api/oauth/authorize", {
         method: "POST",
-        headers: { "x-dash-workspace-id": workspaceId },
+        headers: { ...organizationHeader, "x-dash-workspace-id": workspaceId },
         body: JSON.stringify({ query, decision, name: name.trim(), write: write && canWrite, role }),
       });
       window.location.assign(payload.redirectTo);
@@ -164,6 +173,19 @@ function ConsentForm({
       <Field label="Agent name">
         <TextInput required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
+      {multiTenant ? (
+        <Field label="Organization">
+          <Select
+            value={organizationId}
+            placeholder="Select an organization"
+            options={organizations.map((item) => ({ value: item.id, label: item.name }))}
+            onValueChange={setOrganizationId}
+          />
+        </Field>
+      ) : null}
+      {workspacesQuery.isError ? (
+        <p role="alert" className="text-negative">{workspacesQuery.error.message}</p>
+      ) : null}
       <Field label="Workspace">
         <Select
           value={workspaceId}

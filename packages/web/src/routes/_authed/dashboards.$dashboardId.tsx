@@ -8,6 +8,7 @@ import { WidgetEditor } from "~/components/WidgetEditor";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Button, EmptyState, TextInput } from "~/components/ui";
 import { parseWidgetIds, widgetUrl } from "~/lib/dashboard-links";
+import { pageOrganizationId } from "~/lib/organization";
 
 export const Route = createFileRoute("/_authed/dashboards/$dashboardId")({
   // `widgets` holds widget ids with commas between them. With it, the page
@@ -82,7 +83,7 @@ function DashboardPage() {
   }
   // A focused view keeps the dashboard order. One widget fills the width.
   const shown = selected ? dashboard.widgets.filter((widget) => selected.includes(widget.id)) : dashboard.widgets;
-  const shareUrl = (widgetId: string) => widgetUrl(window.location.origin, dashboard, [widgetId]);
+  const shareUrl = (widgetId: string) => widgetUrl(window.location.origin, dashboard, [widgetId], pageOrganizationId());
 
   async function addWidget(widget: DashboardWidget) {
     const current = dashboardQuery.data;

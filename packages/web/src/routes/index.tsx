@@ -1,5 +1,6 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { needsOrganization } from "~/components/OrganizationChooser";
 import { FullPageMessage } from "~/components/ui";
 import { fetchMe } from "~/lib/session";
 
@@ -18,7 +19,8 @@ function HomeRedirect() {
     return <FullPageMessage>Loading workspace…</FullPageMessage>;
   }
 
-  if (me.data) {
+  // The dashboards page shows the choice when the server holds more than one organization.
+  if (me.data || needsOrganization(me.error)) {
     return <Navigate to="/dashboards" />;
   }
 

@@ -247,6 +247,11 @@ export function multiTenancyEnabled(): boolean {
   return true;
 }
 
+/** True when a reverse proxy overwrites the forwarded headers. Multi-tenant mode ignores them otherwise. */
+export function trustsProxy(): boolean {
+  return (process.env.DASH_TRUST_PROXY ?? "").trim().toLowerCase() === "true";
+}
+
 export function getEnv() {
   const { settings, data } = databaseTargets();
   return {

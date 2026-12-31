@@ -39,6 +39,7 @@ import { Route as OauthTokenRouteImport } from './routes/oauth.token'
 import { Route as DotwellKnownOauthProtectedResourceMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource.mcp'
 import { Route as AuthedDashboardsIndexRouteImport } from './routes/_authed/dashboards.index'
 import { Route as AuthedDashboardsDashboardIdRouteImport } from './routes/_authed/dashboards.$dashboardId'
+import { Route as ApiAccountOrganizationsRouteImport } from './routes/api/account/organizations'
 import { Route as ApiApiUsersIndexRouteImport } from './routes/api/api-users.index'
 import { Route as ApiApiUsersIdRouteImport } from './routes/api/api-users.$id'
 import { Route as ApiAuthBootstrapRouteImport } from './routes/api/auth/bootstrap'
@@ -251,6 +252,11 @@ const AuthedDashboardsDashboardIdRoute =
     path: '/dashboards/$dashboardId',
     getParentRoute: () => AuthedRoute,
   } as any)
+const ApiAccountOrganizationsRoute = ApiAccountOrganizationsRouteImport.update({
+  id: '/api/account/organizations',
+  path: '/api/account/organizations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiApiUsersIndexRoute = ApiApiUsersIndexRouteImport.update({
   id: '/api/api-users/',
   path: '/api/api-users/',
@@ -577,6 +583,7 @@ export interface FileRoutesByFullPath {
   '/oauth/token': typeof OauthTokenRoute
   '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
   '/dashboards/$dashboardId': typeof AuthedDashboardsDashboardIdRoute
+  '/api/account/organizations': typeof ApiAccountOrganizationsRoute
   '/api/api-users/$id': typeof ApiApiUsersIdRouteWithChildren
   '/api/auth/bootstrap': typeof ApiAuthBootstrapRoute
   '/api/auth/invitation': typeof ApiAuthInvitationRouteWithChildren
@@ -666,6 +673,7 @@ export interface FileRoutesByTo {
   '/oauth/token': typeof OauthTokenRoute
   '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
   '/dashboards/$dashboardId': typeof AuthedDashboardsDashboardIdRoute
+  '/api/account/organizations': typeof ApiAccountOrganizationsRoute
   '/api/api-users/$id': typeof ApiApiUsersIdRouteWithChildren
   '/api/auth/bootstrap': typeof ApiAuthBootstrapRoute
   '/api/auth/invitation': typeof ApiAuthInvitationRouteWithChildren
@@ -757,6 +765,7 @@ export interface FileRoutesById {
   '/oauth/token': typeof OauthTokenRoute
   '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
   '/_authed/dashboards/$dashboardId': typeof AuthedDashboardsDashboardIdRoute
+  '/api/account/organizations': typeof ApiAccountOrganizationsRoute
   '/api/api-users/$id': typeof ApiApiUsersIdRouteWithChildren
   '/api/auth/bootstrap': typeof ApiAuthBootstrapRoute
   '/api/auth/invitation': typeof ApiAuthInvitationRouteWithChildren
@@ -848,6 +857,7 @@ export interface FileRouteTypes {
     | '/oauth/token'
     | '/.well-known/oauth-protected-resource/mcp'
     | '/dashboards/$dashboardId'
+    | '/api/account/organizations'
     | '/api/api-users/$id'
     | '/api/auth/bootstrap'
     | '/api/auth/invitation'
@@ -937,6 +947,7 @@ export interface FileRouteTypes {
     | '/oauth/token'
     | '/.well-known/oauth-protected-resource/mcp'
     | '/dashboards/$dashboardId'
+    | '/api/account/organizations'
     | '/api/api-users/$id'
     | '/api/auth/bootstrap'
     | '/api/auth/invitation'
@@ -1027,6 +1038,7 @@ export interface FileRouteTypes {
     | '/oauth/token'
     | '/.well-known/oauth-protected-resource/mcp'
     | '/_authed/dashboards/$dashboardId'
+    | '/api/account/organizations'
     | '/api/api-users/$id'
     | '/api/auth/bootstrap'
     | '/api/auth/invitation'
@@ -1105,6 +1117,7 @@ export interface RootRouteChildren {
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
   OauthTokenRoute: typeof OauthTokenRoute
+  ApiAccountOrganizationsRoute: typeof ApiAccountOrganizationsRoute
   ApiApiUsersIdRoute: typeof ApiApiUsersIdRouteWithChildren
   ApiAuthBootstrapRoute: typeof ApiAuthBootstrapRoute
   ApiAuthInvitationRoute: typeof ApiAuthInvitationRouteWithChildren
@@ -1366,6 +1379,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboards/$dashboardId'
       preLoaderRoute: typeof AuthedDashboardsDashboardIdRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/api/account/organizations': {
+      id: '/api/account/organizations'
+      path: '/api/account/organizations'
+      fullPath: '/api/account/organizations'
+      preLoaderRoute: typeof ApiAccountOrganizationsRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/api-users/': {
       id: '/api/api-users/'
@@ -1913,6 +1933,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,
   OauthTokenRoute: OauthTokenRoute,
+  ApiAccountOrganizationsRoute: ApiAccountOrganizationsRoute,
   ApiApiUsersIdRoute: ApiApiUsersIdRouteWithChildren,
   ApiAuthBootstrapRoute: ApiAuthBootstrapRoute,
   ApiAuthInvitationRoute: ApiAuthInvitationRouteWithChildren,
@@ -1967,10 +1988,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

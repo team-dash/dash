@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import type { InvitationPreview } from "@dash/core";
+import type { AccountOrganizations, InvitationPreview } from "@dash/core";
 import { USER_ROLE_LABELS } from "@dash/core";
 import { api } from "~/lib/api";
 import { invitationTokenFromHash } from "~/lib/invitation";
@@ -75,6 +75,13 @@ function AcceptForm({ token, invitation }: { token: string; invitation: Invitati
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const role = USER_ROLE_LABELS[invitation.role];
+  const account = useQuery({
+    queryKey: ["account-organizations"],
+    queryFn: () => api<AccountOrganizations>("/api/account/organizations"),
+    retry: false,
+  });
+  // The server also compares the email of the signed-in account with the invitation.
+  const join = account.data?.multiTenant === true && account.data.account.email === invitation.email;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -83,8 +90,12 @@ function AcceptForm({ token, invitation }: { token: string; invitation: Invitati
     try {
       await api("/api/auth/invitation/accept", {
         method: "POST",
-        body: JSON.stringify({ token, name, password }),
+        body: JSON.stringify(join ? { token, join: true } : { token, name, password }),
       });
+      if (join) {
+        window.location.assign("/dashboards");
+        return;
+      }
       // Drop anything cached for a previous account in this browser.
       queryClient.clear();
       await navigate({ to: "/dashboards", replace: true });
@@ -121,6 +132,8 @@ function AcceptForm({ token, invitation }: { token: string; invitation: Invitati
           className="text-muted-foreground"
         />
       </Field>
+      {join ? null : (
+        <>
       <Field label="Name">
         <TextInput
           value={name}
@@ -140,9 +153,11 @@ function AcceptForm({ token, invitation }: { token: string; invitation: Invitati
           required
         />
       </Field>
+        </>
+      )}
       {error ? <p className="text-negative">{error}</p> : null}
       <Button variant="primary" type="submit" disabled={pending} className="w-full">
-        {pending ? "Creating account…" : "Accept invitation"}
+        {pending ? "Please wait…" : join ? `Join ${invitation.organizationName}` : "Accept invitation"}
       </Button>
     </AuthCard>
   );

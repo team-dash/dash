@@ -4,6 +4,7 @@ import { dashboardUrl, widgetUrl } from "../../lib/dashboard-links.ts";
 import { getDashboard } from "./dashboards.ts";
 import { queryDataSource } from "./query.ts";
 import type { DataSourceAccess } from "./data-sources.ts";
+import { currentOrganization } from "../tenancy/context.ts";
 
 const activeCallers = new Set<string>();
 const MAX_VIEW_BYTES = 2 * 1024 * 1024;
@@ -67,7 +68,10 @@ async function resolveView(workspaceId: string, origin: string, dashboardId: str
   let rowCount = 0;
   let budgetExhausted = false;
   view.title = mode === "widget" ? selected[0]!.title : dashboard.name;
-  view.url = widgetIds ? widgetUrl(origin, dashboard, widgetIds) : dashboardUrl(origin, dashboard);
+  const organization = currentOrganization()?.id;
+  view.url = widgetIds
+    ? widgetUrl(origin, dashboard, widgetIds, organization)
+    : dashboardUrl(origin, dashboard, organization);
   for (const widget of selected) {
     const item: DashView["widgets"][number] = {
       id: widget.id, title: widget.title, type: widget.type, layout: widget.layout,
@@ -77,7 +81,7 @@ async function resolveView(workspaceId: string, origin: string, dashboardId: str
         encode: Object.fromEntries(Object.entries(widget.chart.encode).filter(([, value]) => value != null)),
       } : undefined, kpi: widget.kpi, rows: [], truncated: false,
       source: widget.snapshot ? "snapshot" : "live", savedAt: widget.snapshot?.savedAt,
-      resolvedAt, url: widgetUrl(origin, dashboard, [widget.id]),
+      resolvedAt, url: widgetUrl(origin, dashboard, [widget.id], organization),
     };
     if (!(widget.type === "table" || (widget.type === "kpi" && widget.kpi) || (widget.type === "chart" && widget.chart && isChartType(widget.chart.type)))) {
       item.error = "This widget type or configuration is not supported.";

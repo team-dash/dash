@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, defaultStringifySearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { PublicUser, Workspace, WorkspaceMember, WorkspaceMemberRole } from "@dash/core";
@@ -7,6 +7,7 @@ import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Select, type SelectOption } from "~/components/Select";
 import { Badge, Button, Card, Field, Panel, TextInput } from "~/components/ui";
 import { api } from "~/lib/api";
+import { pageOrganizationId } from "~/lib/organization";
 import { fetchMe } from "~/lib/session";
 
 export const Route = createFileRoute("/_authed/workspaces")({ component: WorkspacesPage });
@@ -139,7 +140,10 @@ function WorkspacesPage() {
                   onClick={async () => {
                     try {
                       const url = new URL("/dashboards", window.location.origin);
-                      url.searchParams.set("workspace", workspace.id);
+                      url.search = defaultStringifySearch({
+                        organization: pageOrganizationId(),
+                        workspace: workspace.id,
+                      });
                       await navigator.clipboard.writeText(url.href);
                       setCopyStatus("Workspace link copied. Only people with access can open it.");
                     } catch {

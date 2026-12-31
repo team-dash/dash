@@ -5,11 +5,25 @@ import type {
   UserRole,
 } from "@dash/core";
 import { MongoServerError } from "mongodb";
-import { EmailTakenError, createUser, findUserByEmail, toPublicUser } from "../auth.ts";
+import { EmailTakenError, createUser, findActiveMember, findUserByEmail, toPublicUser } from "../auth.ts";
 import { generateInvitationToken, hashSecret, randomId } from "../crypto.ts";
-import { invitations, nowIso, users, type InvitationDoc } from "../db.ts";
+import {
+  agentCredentials,
+  apiTokens,
+  apiUsers,
+  datasets,
+  invitations,
+  nowIso,
+  users,
+  workspaces,
+  type InvitationDoc,
+} from "../db.ts";
+import { multiTenancyEnabled } from "../env.ts";
+import { addMember, createAccount, findAccountByEmail, forgetMembership } from "../tenancy/accounts.ts";
+import { requireOrganization } from "../tenancy/context.ts";
 import { assertEmailDomainAllowed } from "./account-policy.ts";
 import { getSettings } from "./settings.ts";
+import { releasePersonalWorkspace } from "./workspaces.ts";
 
 export const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
@@ -17,6 +31,14 @@ export class LastAdminError extends Error {
   constructor() {
     super("The organization needs at least one admin");
     this.name = "LastAdminError";
+  }
+}
+
+/** The person must sign in to their account before they can join one more organization. */
+export class AccountSignInRequiredError extends Error {
+  constructor() {
+    super("Log in to your account, and then open this link again.");
+    this.name = "AccountSignInRequiredError";
   }
 }
 
@@ -70,6 +92,44 @@ export async function setMemberRole(
     }
   }
   return toPublicUser({ ...before, role });
+}
+
+/**
+ * Remove a member from the current organization. The account stays, and the
+ * other organizations of that person do not change.
+ *
+ * The first write stops all access, because each request reads the member
+ * state. The later steps can run again if the server stops between them.
+ */
+export async function removeMember(userId: string, adminId: string): Promise<boolean> {
+  const collection = await users();
+  const before = await collection.findOneAndUpdate(
+    { _id: userId, removing: { $ne: true }, accountState: { $ne: "pending" } },
+    { $set: { accountState: "pending", removing: true } },
+    { returnDocument: "before" },
+  );
+  if (!before && !(await collection.findOne({ _id: userId, removing: true }))) return false;
+  if (before?.role === "admin") {
+    const admins = await collection.countDocuments({ role: "admin", accountState: { $ne: "pending" } });
+    if (admins === 0) {
+      await collection.updateOne({ _id: userId }, { $set: { accountState: "active" }, $unset: { removing: "" } });
+      throw new LastAdminError();
+    }
+  }
+  const now = nowIso();
+  const open = { userId, revokedAt: null };
+  await Promise.all([
+    (await apiTokens()).updateMany(open, { $set: { revokedAt: now } }),
+    (await agentCredentials()).updateMany(open, { $set: { revokedAt: now } }),
+    (await apiUsers()).updateMany({ ownerId: userId, deletedAt: null }, { $set: { deletedAt: now, updatedAt: now } }),
+  ]);
+  await releasePersonalWorkspace(userId, before?.name ?? "Former member");
+  await (await workspaces()).updateMany({ "members.userId": userId }, { $pull: { members: { userId } } });
+  // A dataset refresh runs with the access of its owner. The admin takes that part.
+  await (await datasets()).updateMany({ createdBy: userId }, { $set: { createdBy: adminId } });
+  await forgetMembership(userId, requireOrganization().id);
+  await collection.deleteOne({ _id: userId, removing: true });
+  return true;
 }
 
 async function inviterNames(ids: string[]): Promise<Map<string, string>> {
@@ -202,16 +262,47 @@ export async function previewInvitation(token: string): Promise<InvitationPrevie
 }
 
 /**
+ * Create the person that an invitation names. In multi-tenant mode, a person
+ * with an account must be signed in to it. The same email alone joins nobody.
+ */
+async function createInvitedUser(
+  invitation: InvitationDoc,
+  input: { name: string; password: string } | { accountId: string },
+): Promise<PublicUser> {
+  const { email, role } = invitation;
+  if (!multiTenancyEnabled()) {
+    if (!("password" in input)) throw new AccountSignInRequiredError();
+    return createUser({ email, name: input.name.trim(), password: input.password, role });
+  }
+  let account = await findAccountByEmail(email);
+  if (account) {
+    if (!("accountId" in input) || input.accountId !== account._id || account.disabledAt) {
+      throw new AccountSignInRequiredError();
+    }
+  } else {
+    if (!("password" in input)) throw new AccountSignInRequiredError();
+    account = await createAccount({ email, name: input.name.trim(), password: input.password });
+  }
+  try {
+    await addMember(requireOrganization(), account, role);
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new EmailTakenError();
+    throw error;
+  }
+  const member = await findActiveMember(account._id);
+  if (!member) throw new Error("The member was not created");
+  return member;
+}
+
+/**
  * Create the invited account. The invitation is claimed atomically first, so
  * a link opened twice creates at most one user. If the account cannot be
  * created (for example the email registered in the meantime), the claim is
  * released and the error is rethrown.
  */
-export async function acceptInvitation(input: {
-  token: string;
-  name: string;
-  password: string;
-}): Promise<PublicUser | undefined> {
+export async function acceptInvitation(
+  input: { token: string } & ({ name: string; password: string } | { accountId: string }),
+): Promise<PublicUser | undefined> {
   const collection = await invitations();
   const acceptedAt = nowIso();
   const claimed = await collection.findOneAndUpdate(
@@ -225,12 +316,7 @@ export async function acceptInvitation(input: {
   let user: PublicUser;
   try {
     await assertEmailDomainAllowed(claimed.email);
-    user = await createUser({
-      email: claimed.email,
-      name: input.name.trim(),
-      password: input.password,
-      role: claimed.role,
-    });
+    user = await createInvitedUser(claimed, input);
   } catch (error) {
     await collection
       .updateOne(

@@ -13,6 +13,7 @@ import {
   releasePendingAccount,
   revisePendingAccount,
 } from "../auth.ts";
+import { multiTenancyEnabled } from "../env.ts";
 import { getSettings } from "./settings.ts";
 import { managedInstanceOn } from "./owner-invite.ts";
 
@@ -87,6 +88,10 @@ export async function registerAccount(input: {
 }): Promise<PublicUser> {
   const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
+  // In multi-tenant mode, an account starts only from an invitation.
+  if (multiTenancyEnabled()) {
+    throw new RegistrationDeniedError({ code: "registration_closed", message: "Registration is closed" });
+  }
   let existing = await findUserByEmail(email);
   if (existing && isActiveAccount(existing)) {
     throw new EmailTakenError();

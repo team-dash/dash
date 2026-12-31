@@ -1,0 +1,118 @@
+import { MongoServerError, type Collection } from "mongodb";
+import type { AccountOrganization, UserRole } from "@dash/core";
+import { hashPassword, randomId, verifyPassword } from "../crypto.ts";
+import { nowIso, platformCollection, users } from "../db.ts";
+import { restorePersonalWorkspace } from "../services/workspaces.ts";
+import { runInOrganization, type OrganizationRef } from "./context.ts";
+import { listActiveOrganizations } from "./registry.ts";
+
+/** One person. The account proves the identity, and each organization decides about membership. */
+export interface AccountDoc {
+  _id: string;
+  email: string;
+  name: string;
+  passwordHash: string;
+  createdAt: string;
+  disabledAt: string | null;
+}
+
+/**
+ * A list of organizations to look in. It gives no access.
+ * The `users` collection of the organization is the authority.
+ */
+interface MembershipHintDoc {
+  _id: string;
+  accountId: string;
+  organizationId: string;
+}
+
+export class AccountEmailTakenError extends Error {
+  constructor() {
+    super("An account has this email");
+    this.name = "AccountEmailTakenError";
+  }
+}
+
+export function accounts(): Promise<Collection<AccountDoc>> {
+  return platformCollection<AccountDoc>("accounts", "accounts");
+}
+
+function membershipHints(): Promise<Collection<MembershipHintDoc>> {
+  return platformCollection<MembershipHintDoc>("accounts", "memberships");
+}
+
+export async function findActiveAccount(id: string): Promise<AccountDoc | undefined> {
+  return (await (await accounts()).findOne({ _id: id, disabledAt: null })) ?? undefined;
+}
+
+export async function findAccountByEmail(email: string): Promise<AccountDoc | undefined> {
+  return (await (await accounts()).findOne({ email })) ?? undefined;
+}
+
+export async function createAccount(input: { email: string; name: string; password: string }): Promise<AccountDoc> {
+  const row: AccountDoc = {
+    _id: randomId(),
+    email: input.email,
+    name: input.name,
+    passwordHash: await hashPassword(input.password),
+    createdAt: nowIso(),
+    disabledAt: null,
+  };
+  try {
+    await (await accounts()).insertOne(row);
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) throw new AccountEmailTakenError();
+    throw error;
+  }
+  return row;
+}
+
+export async function authenticateAccount(email: string, password: string): Promise<AccountDoc | undefined> {
+  const account = await findAccountByEmail(email);
+  if (!account || account.disabledAt) return undefined;
+  return (await verifyPassword(password, account.passwordHash)) ? account : undefined;
+}
+
+/** Add the account to the current organization. The member has the same id as the account. */
+export async function addMember(organization: OrganizationRef, account: AccountDoc, role: UserRole): Promise<void> {
+  await runInOrganization(organization, async () => {
+    await (await users()).insertOne({
+      _id: account._id,
+      email: account.email,
+      name: account.name,
+      role,
+      // The account holds the password. A member row never does.
+      passwordHash: "",
+      createdAt: nowIso(),
+    });
+    await restorePersonalWorkspace(account._id);
+  });
+  await rememberMembership(account._id, organization.id);
+}
+
+export async function rememberMembership(accountId: string, organizationId: string): Promise<void> {
+  await (await membershipHints()).updateOne(
+    { _id: `${accountId}:${organizationId}` },
+    { $setOnInsert: { accountId, organizationId } },
+    { upsert: true },
+  );
+}
+
+export async function forgetMembership(accountId: string, organizationId: string): Promise<void> {
+  await (await membershipHints()).deleteOne({ _id: `${accountId}:${organizationId}` });
+}
+
+/** The active organizations of one account. Each one confirms the membership in its own database. */
+export async function accountOrganizations(accountId: string): Promise<AccountOrganization[]> {
+  const hinted = new Set(await (await membershipHints()).distinct("organizationId", { accountId }));
+  const candidates = (await listActiveOrganizations()).filter((organization) => hinted.has(organization.id));
+  const found = await Promise.all(
+    candidates.map(async (organization): Promise<AccountOrganization | undefined> => {
+      const member = await runInOrganization(organization, async () =>
+        (await users()).findOne({ _id: accountId, accountState: { $ne: "pending" } }),
+      );
+      return member ? { id: organization.id, name: organization.name, role: member.role } : undefined;
+    }),
+  );
+  return found.filter((item) => item !== undefined).sort((left, right) => left.name.localeCompare(right.name));
+}

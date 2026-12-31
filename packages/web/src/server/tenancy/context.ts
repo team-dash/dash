@@ -8,8 +8,16 @@ export interface OrganizationRef {
   dataDatabase: string;
 }
 
+/** The answer for a request that names no usable organization. The guard sends it. */
+export interface OrganizationRefusal {
+  status: number;
+  message: string;
+  code: string;
+}
+
 interface TenantStore {
   organization?: OrganizationRef;
+  refusal?: OrganizationRefusal;
 }
 
 const STORE = Symbol.for("dash.tenancy.context");
@@ -36,6 +44,15 @@ export class OrganizationContextError extends Error {
 /** Run a function for one organization. A request and a scheduled job use this same function. */
 export function runInOrganization<T>(organization: OrganizationRef, fn: () => T): T {
   return storage().run({ organization }, fn);
+}
+
+/** Run a request handler that has no organization. App state access then throws. */
+export function runWithRefusal<T>(refusal: OrganizationRefusal, fn: () => T): T {
+  return storage().run({ refusal }, fn);
+}
+
+export function organizationRefusal(): OrganizationRefusal | undefined {
+  return storage().getStore()?.refusal;
 }
 
 export function currentOrganization(): OrganizationRef | undefined {

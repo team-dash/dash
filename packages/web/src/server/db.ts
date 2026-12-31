@@ -16,15 +16,18 @@ import { MongoClient, MongoServerError, type Collection, type Db, type Document 
 import { confirmDataLocation } from "./data-location.ts";
 import {
   IDENTITY_COLLECTION,
+  ensureAccountsIndexes,
+  ensureControlIndexes,
   ensureDataIndexes,
   ensureSettingsIndexes,
   type DataCollection,
   type SettingsCollection,
 } from "./db-collections.ts";
-import { getEnv, type DatabaseTarget } from "./env.ts";
+import { getEnv, multiTenancyEnabled, type DatabaseTarget } from "./env.ts";
 import { explainDatabaseError } from "./mongo-error.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "./shutdown.ts";
 import { requireOrganization, type OrganizationRef } from "./tenancy/context.ts";
+import { platformDatabaseName, type PlatformDatabase } from "./tenancy/names.ts";
 
 export interface UserDoc {
   _id: string;
@@ -35,6 +38,8 @@ export interface UserDoc {
   createdAt: string;
   /** Absent on older documents. Those accounts are active. */
   accountState?: "active" | "pending";
+  /** True while an admin removes this member. */
+  removing?: boolean;
   /** True after this account starts the first-admin claim. */
   bootstrapClaim?: boolean;
 }
@@ -227,6 +232,8 @@ interface ConnectionState {
   connected: Set<MongoClient>;
   /** One entry for each organization, or one entry for a single-organization install. */
   databases: Map<string, Promise<OpenDatabases>>;
+  /** The registry database and the accounts database. */
+  platform: Map<PlatformDatabase, Promise<Db>>;
 }
 
 const STATE = Symbol.for("dash.server.connections");
@@ -235,7 +242,7 @@ const SINGLE = "single";
 /** The state is on `globalThis`, so the plugin bundle and the route bundle share one client. */
 function state(): ConnectionState {
   const store = globalThis as typeof globalThis & { [STATE]?: ConnectionState };
-  store[STATE] ??= { generation: 0, clients: {}, connected: new Set(), databases: new Map() };
+  store[STATE] ??= { generation: 0, clients: {}, connected: new Set(), databases: new Map(), platform: new Map() };
   return store[STATE];
 }
 
@@ -297,15 +304,76 @@ async function openSingle(): Promise<OpenDatabases> {
   return { settings, data };
 }
 
-async function openOrganization(organization: OrganizationRef): Promise<OpenDatabases> {
+async function organizationHandles(organization: OrganizationRef): Promise<OpenDatabases> {
   const settings = (await clientFor("settings")).db(organization.settingsDatabase);
   const ownCluster = getEnv().dataDatabase !== undefined;
   const separate = ownCluster || organization.dataDatabase !== organization.settingsDatabase;
   const data = separate
     ? (await clientFor(ownCluster ? "data" : "settings")).db(organization.dataDatabase)
     : settings;
+  return { settings, data };
+}
+
+interface OrganizationIdentityDoc {
+  _id: "organization";
+  organizationId: string;
+}
+
+function identities(db: Db): Collection<OrganizationIdentityDoc> {
+  return db.collection<OrganizationIdentityDoc>(IDENTITY_COLLECTION);
+}
+
+/** Write the organization id into both databases. A database of a different organization is an error. */
+export async function claimOrganizationDatabases(organization: OrganizationRef): Promise<void> {
+  const { settings, data } = await organizationHandles(organization);
+  for (const db of settings === data ? [settings] : [settings, data]) {
+    await identities(db)
+      .updateOne({ _id: "organization" }, { $setOnInsert: { organizationId: organization.id } }, { upsert: true })
+      .catch((error: unknown) => {
+        if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      });
+  }
+  await confirmIdentity(organization, settings, data);
+}
+
+/** A bad restore or a wrong registry row can point at a database of a different organization. */
+async function confirmIdentity(organization: OrganizationRef, settings: Db, data: Db): Promise<void> {
+  const rows = await Promise.all([settings, data].map((db) => identities(db).findOne({ _id: "organization" })));
+  if (rows.some((row) => row?.organizationId !== organization.id)) {
+    throw new Error("A database does not belong to this organization");
+  }
+}
+
+async function openOrganization(organization: OrganizationRef): Promise<OpenDatabases> {
+  const { settings, data } = await organizationHandles(organization);
+  await confirmIdentity(organization, settings, data);
   await prepare(settings, data);
   return { settings, data };
+}
+
+/**
+ * The registry or the accounts database. Only the tenancy modules and the two
+ * accessors for sessions and OAuth clients use this function.
+ */
+export async function platformCollection<T extends Document>(
+  kind: PlatformDatabase,
+  name: string,
+): Promise<Collection<T>> {
+  if (isServerClosing()) throw new ServerClosingError();
+  const { platform } = state();
+  let open = platform.get(kind);
+  if (!open) {
+    open = (async () => {
+      const db = (await clientFor("settings")).db(platformDatabaseName(kind));
+      await (kind === "control" ? ensureControlIndexes(db) : ensureAccountsIndexes(db));
+      return db;
+    })().catch((error: unknown) => {
+      platform.delete(kind);
+      throw explainDatabaseError(error, platformDatabaseName(kind));
+    });
+    platform.set(kind, open);
+  }
+  return (await open).collection<T>(name);
 }
 
 function openDatabases(): Promise<OpenDatabases> {
@@ -363,6 +431,9 @@ export async function dropDb(): Promise<void> {
     await result.value.settings.dropDatabase();
     if (result.value.data !== result.value.settings) await result.value.data.dropDatabase();
   }
+  for (const result of await Promise.allSettled(state().platform.values())) {
+    if (result.status === "fulfilled") await result.value.dropDatabase();
+  }
 }
 
 export async function closeDb(): Promise<void> {
@@ -372,6 +443,7 @@ export async function closeDb(): Promise<void> {
   current.clients = {};
   current.connected = new Set();
   current.databases = new Map();
+  current.platform = new Map();
   await Promise.all(clients.map((client) => client.close()));
 }
 
@@ -412,8 +484,11 @@ export function users(): Promise<Collection<UserDoc>> {
   return settingsCollection<UserDoc>("users");
 }
 
+/** In multi-tenant mode, one session belongs to the account and not to one organization. */
 export function sessions(): Promise<Collection<SessionDoc>> {
-  return settingsCollection<SessionDoc>("sessions");
+  return multiTenancyEnabled()
+    ? platformCollection<SessionDoc>("accounts", "sessions")
+    : settingsCollection<SessionDoc>("sessions");
 }
 
 export function apiTokens(): Promise<Collection<ApiTokenDoc>> {
@@ -424,8 +499,11 @@ export function apiUsers(): Promise<Collection<ApiUserDoc>> {
   return settingsCollection<ApiUserDoc>("api_users");
 }
 
+/** In multi-tenant mode, a client registers before the person selects an organization. */
 export function oauthClients(): Promise<Collection<OAuthClientDoc>> {
-  return settingsCollection<OAuthClientDoc>("oauth_clients");
+  return multiTenancyEnabled()
+    ? platformCollection<OAuthClientDoc>("accounts", "oauth_clients")
+    : settingsCollection<OAuthClientDoc>("oauth_clients");
 }
 
 export function oauthCodes(): Promise<Collection<OAuthCodeDoc>> {

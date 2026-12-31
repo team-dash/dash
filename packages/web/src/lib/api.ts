@@ -1,15 +1,19 @@
+import { withOrganizationHeader } from "./organization.ts";
+
 export class ApiError extends Error {
   status: number;
+  code: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
     this.name = "ApiError";
   }
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
+  const headers = withOrganizationHeader(init.headers);
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
@@ -22,7 +26,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     return undefined as T;
   }
   const payload = (await response.json().catch(() => null)) as
-    | { error?: { message?: string }; ok?: boolean; message?: string; [key: string]: unknown }
+    | { error?: { message?: string; code?: string }; ok?: boolean; message?: string; [key: string]: unknown }
     | null;
   if (!response.ok) {
     const failedMessage =
@@ -30,6 +34,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(
       response.status,
       payload?.error?.message ?? failedMessage ?? response.statusText,
+      payload?.error?.code,
     );
   }
   return payload as T;

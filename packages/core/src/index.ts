@@ -142,6 +142,8 @@ export type {
 export { MYSQL_CA_MAX, ORACLE_WALLET_PASSWORD_MAX, ORACLE_WALLET_PEM_MAX } from "./datasource.ts";
 
 export type {
+  AccountOrganization,
+  AccountOrganizations,
   ApiTokenKind,
   ApiTokenScope,
   ApiUserScope,
@@ -155,7 +157,9 @@ export type {
 } from "./auth.ts";
 export {
   API_TOKEN_EXPIRY_DAYS,
+  AGENT_CREDENTIAL_PREFIX,
   API_TOKEN_PREFIX,
+  REFRESH_TOKEN_PREFIX,
   API_TOKEN_SCOPES,
   API_USER_SCOPES,
   DEFAULT_API_TOKEN_EXPIRY_DAYS,

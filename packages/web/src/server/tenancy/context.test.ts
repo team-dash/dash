@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
-import { dashboards, getDataDb, getDb, users } from "../db.ts";
+import { claimOrganizationDatabases, dashboards, getDataDb, getDb, users } from "../db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { OrganizationContextError, runInOrganization, type OrganizationRef } from "./context.ts";
 
@@ -37,6 +37,7 @@ describe("organization context", () => {
         await new Promise((resolve) => setTimeout(resolve, (index * 7) % 5));
         await data.collection<{ _id: string }>("dashboards").insertOne({ _id: `${target.name}-${index}` });
       });
+    await Promise.all(both.map(claimOrganizationDatabases));
     await Promise.all(Array.from({ length: 20 }, (_, index) => write(both[index % 2]!, index)));
 
     for (const target of both) {

@@ -1,0 +1,102 @@
+import { isIP } from "node:net";
+import { multiTenancyEnabled, trustsProxy } from "../env.ts";
+import { SESSION_COOKIE, bearerToken, parseCookies } from "../http.ts";
+import { runInOrganization, runWithRefusal, type OrganizationRef, type OrganizationRefusal } from "./context.ts";
+import { organizationOfToken } from "./credentials.ts";
+import { findActiveOrganization } from "./registry.ts";
+import { routeClass } from "./routes.ts";
+
+export const ORGANIZATION_HEADER = "x-dash-organization-id";
+
+/** An unknown organization, a suspended one, and one without this person all get the same answer. */
+export const ORGANIZATION_NOT_FOUND: OrganizationRefusal = {
+  status: 404,
+  message: "Organization not found",
+  code: "organization_not_found",
+};
+
+const UNAUTHENTICATED: OrganizationRefusal = {
+  status: 401,
+  message: "Authentication required",
+  code: "unauthenticated",
+};
+
+const ORGANIZATION_REQUIRED: OrganizationRefusal = {
+  status: 400,
+  message: "Select an organization",
+  code: "organization_required",
+};
+
+type Resolved = { organization: OrganizationRef } | { refusal: OrganizationRefusal };
+
+/**
+ * Find the organization that a request names. The result is not an access
+ * decision: the guard then checks the credential in that organization.
+ */
+async function resolveOrganization(request: Request, path: string): Promise<Resolved> {
+  const token = bearerToken(request);
+  const named = request.headers.get(ORGANIZATION_HEADER)?.trim();
+  if (token) {
+    const organization = await organizationOfToken(token);
+    if (!organization) return { refusal: UNAUTHENTICATED };
+    if (named && named !== organization.id) {
+      return {
+        refusal: { status: 403, message: "This token belongs to a different organization", code: "forbidden" },
+      };
+    }
+    return { organization };
+  }
+  // An MCP client sends a token. A browser session at this address would act in no known organization.
+  if (path === "/mcp") return { refusal: UNAUTHENTICATED };
+  if (!parseCookies(request.headers.get("cookie"))[SESSION_COOKIE]) return { refusal: UNAUTHENTICATED };
+  const organization = named ? await findActiveOrganization(named) : undefined;
+  if (organization) return { organization };
+  // A visitor with no valid session does not learn if the organization exists.
+  const { sessionAccount } = await import("../auth.ts");
+  if (!(await sessionAccount(request))) return { refusal: UNAUTHENTICATED };
+  return { refusal: named ? ORGANIZATION_NOT_FOUND : ORGANIZATION_REQUIRED };
+}
+
+function hostOf(request: Request): URL | undefined {
+  const forwarded = trustsProxy() ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() : undefined;
+  const host = forwarded || request.headers.get("host") || new URL(request.url).host;
+  return URL.canParse(`http://${host}`) ? new URL(`http://${host}`) : undefined;
+}
+
+/** Loopback, a private network address, or a name with no public domain. */
+function isLocalHost(hostname: string): boolean {
+  const name = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (isIP(name) === 4) return /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(name);
+  if (isIP(name) === 6) return name === "::1" || /^f[cd]/.test(name) || name.startsWith("fe80");
+  return !name.includes(".") || name.endsWith(".local") || name.endsWith(".localhost");
+}
+
+/** Accept only the configured address. Local development also accepts local addresses. */
+export function acceptsHost(request: Request): boolean {
+  const host = hostOf(request);
+  if (!host) return false;
+  const configured = process.env.DASH_PUBLIC_URL?.trim();
+  if (configured && URL.canParse(configured) && new URL(configured).host === host.host) return true;
+  return process.env.NODE_ENV !== "production" && isLocalHost(host.hostname);
+}
+
+/**
+ * Run a request in the context of its organization. In single-organization
+ * mode this function only calls `next`.
+ */
+export async function withRequestTenant<T>(request: Request, next: () => T | Promise<T>): Promise<T | Response> {
+  if (!multiTenancyEnabled()) return next();
+  const path = new URL(request.url).pathname;
+  const area = routeClass(path, request.method);
+  if (area !== "system" && !acceptsHost(request)) {
+    return Response.json(
+      { error: { message: "Dash does not serve this address", code: "wrong_host" } },
+      { status: 421, headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (area !== "organization") return next();
+  const resolved = await resolveOrganization(request, path.replace(/\/+$/, ""));
+  return "organization" in resolved
+    ? runInOrganization(resolved.organization, () => next())
+    : runWithRefusal(resolved.refusal, () => next());
+}

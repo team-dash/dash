@@ -7,6 +7,7 @@ import { USER_ROLE_LABELS, USER_ROLES } from "@dash/core";
 import { api } from "~/lib/api";
 import { invitationUrl } from "~/lib/invitation";
 import { fetchMe } from "~/lib/session";
+import { useAccountOrganizations } from "~/components/OrganizationChooser";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Select, type SelectOption } from "~/components/Select";
 import { Badge, Button, Card, Field, ICON_STROKE, Panel, TextInput } from "~/components/ui";
@@ -241,8 +242,23 @@ function MembersTable({
     },
   });
 
+  const remove = useMutation({
+    mutationFn: async (id: string) => api(`/api/members/${id}`, { method: "DELETE" }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["members"] });
+    },
+  });
+  // An install with one organization has no separate account that can stay.
+  const multiTenant = useAccountOrganizations(canManage).data?.multiTenant === true;
+  const canRemove = canManage && multiTenant;
+
   return (
     <>
+      {remove.isError ? (
+        <p className="mb-3 text-negative">
+          {remove.error instanceof Error ? remove.error.message : "Could not remove the member"}
+        </p>
+      ) : null}
       {changeRole.isError ? (
         <p className="mb-3 text-negative">
           {changeRole.error instanceof Error ? changeRole.error.message : "Could not change role"}
@@ -256,6 +272,7 @@ function MembersTable({
               <th>Email</th>
               <th>Role</th>
               <th>Joined</th>
+              {canRemove ? <th><span className="sr-only">Actions</span></th> : null}
             </tr>
           </thead>
           <tbody>
@@ -292,6 +309,23 @@ function MembersTable({
                   <td className="tabular whitespace-nowrap text-muted-foreground">
                     {new Date(member.createdAt).toLocaleDateString()}
                   </td>
+                  {canRemove ? (
+                    <td className="text-right">
+                      {member.id === me.id ? null : (
+                        <Button
+                          type="button"
+                          disabled={remove.isPending}
+                          aria-label={`Remove ${member.name}`}
+                          onClick={() => {
+                            const question = `Remove ${member.name}? Their access, API tokens, and agents in this organization stop now. An administrator receives their personal workspace.`;
+                            if (window.confirm(question)) remove.mutate(member.id);
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}
