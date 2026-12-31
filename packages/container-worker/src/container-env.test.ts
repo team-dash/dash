@@ -4,7 +4,7 @@ import {
   containerBlockedReason,
   containerEnv,
   forwardToContainer,
-  pinSiteClientAddress,
+  pinClientAddress,
   mongoUriConfigured,
   secretConfigured,
 } from "./container-env.ts";
@@ -54,6 +54,12 @@ describe("containerEnv", () => {
     ).toBe("true");
   });
 
+  it("forwards the settings of the server, and leaves out an empty one", () => {
+    const env = { DASH_MULTI_TENANCY: "true", RESEND_API_KEY: " key ", DASH_SCHEDULER: "" };
+    expect(containerEnv(env)).toMatchObject({ DASH_MULTI_TENANCY: "true", RESEND_API_KEY: "key" });
+    expect(containerEnv(env)).not.toHaveProperty("DASH_SCHEDULER");
+  });
+
   it("enables the demo environment only when the Worker var is true", () => {
     expect(containerEnv({ DASH_SECRET: "secret", DEMO_ENVIRONMENT: "true" }).DEMO_ENVIRONMENT).toBe(
       "true",
@@ -77,17 +83,20 @@ describe("forwardToContainer", () => {
         "cf-container-target-port": "22",
         "x-forwarded-proto": "http",
         "x-forwarded-host": "evil.example",
+        "x-forwarded-for": "198.51.100.1",
+        "cf-connecting-ip": "203.0.113.9",
       },
     });
     const forwarded = forwardToContainer(request);
     expect(forwarded.headers.get("cf-container-target-port")).toBe(String(CONTAINER_PORT));
     expect(forwarded.headers.get("x-forwarded-proto")).toBe("https");
     expect(forwarded.headers.get("x-forwarded-host")).toBe("dev.dash.io");
+    expect(forwarded.headers.get("x-forwarded-for")).toBe("203.0.113.9");
     expect(new URL(forwarded.url).pathname).toBe("/api/auth/me");
   });
 });
 
-describe("pinSiteClientAddress", () => {
+describe("pinClientAddress", () => {
   it("replaces a spoofed forwarded address with the Cloudflare client address", () => {
     const request = new Request("https://dev.dash.io/waitlist/", {
       headers: {
@@ -96,7 +105,7 @@ describe("pinSiteClientAddress", () => {
         "x-real-ip": "198.51.100.1",
       },
     });
-    const pinned = pinSiteClientAddress(request);
+    const pinned = pinClientAddress(request);
     expect(pinned.headers.get("cf-connecting-ip")).toBe("203.0.113.9");
     expect(pinned.headers.get("x-forwarded-for")).toBe("203.0.113.9");
     expect(pinned.headers.get("x-real-ip")).toBeNull();
@@ -109,7 +118,7 @@ describe("pinSiteClientAddress", () => {
         "x-real-ip": "198.51.100.1",
       },
     });
-    const pinned = pinSiteClientAddress(request);
+    const pinned = pinClientAddress(request);
     expect(pinned.headers.get("cf-connecting-ip")).toBeNull();
     expect(pinned.headers.get("x-forwarded-for")).toBeNull();
     expect(pinned.headers.get("x-real-ip")).toBeNull();
@@ -135,9 +144,14 @@ describe("containerBlockedReason", () => {
     expect(containerBlockedReason({ DASH_SECRET: "a-real-secret" })).toBe(
       "MONGODB_URI is not configured",
     );
-    expect(containerBlockedReason({ DASH_SECRET: "a-real-secret", MONGODB_URI: uri })).toBe(
-      undefined,
-    );
+    const ready = { DASH_SECRET: "a-real-secret", MONGODB_URI: uri };
+    expect(containerBlockedReason(ready)).toBe(undefined);
+    const multi = { ...ready, DASH_MULTI_TENANCY: "true" };
+    expect(containerBlockedReason(multi)).toBe("RESEND_API_KEY is not configured");
+    expect(containerBlockedReason({ ...multi, RESEND_API_KEY: "key" })).toBe("AUTH_EMAIL_FROM is not configured");
+    const email = { RESEND_API_KEY: "key", AUTH_EMAIL_FROM: "dash@example.com" };
+    expect(containerBlockedReason({ ...multi, ...email })).toBe(undefined);
+    expect(containerBlockedReason({ ...multi, ...email, DASH_CLOUD_GATEWAY: "true" })).toContain("DASH_CLOUD_GATEWAY");
   });
 });
 

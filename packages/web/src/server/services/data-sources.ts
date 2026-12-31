@@ -25,6 +25,7 @@ import {
 import { assertUserExists, findUserById, isActiveAccount, toPublicUser } from "../auth.ts";
 import { randomId } from "../crypto.ts";
 import { assertConnectionAllowed } from "../tenancy/connections.ts";
+import { assertSourceFits } from "../tenancy/quotas.ts";
 import { sourceCipher, type SourceCipher } from "../tenancy/data-key.ts";
 import { dataSources, nowIso, settingsCollection, type DataSourceDoc } from "../db.ts";
 import { getWorkspace, listWorkspaces, personalWorkspaceId } from "./workspaces.ts";
@@ -435,6 +436,7 @@ export async function createDataSource(input: {
 }): Promise<DataSourceRecord> {
   await assertUserExists(input.createdBy);
   assertConnectionAllowed(input.config);
+  await assertSourceFits();
   const id = randomId();
   const createdAt = nowIso();
   const workspaceId = nonEmpty(input.workspaceId) ?? personalWorkspaceId(input.createdBy);

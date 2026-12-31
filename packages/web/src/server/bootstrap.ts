@@ -1,10 +1,10 @@
 import type { AuthBootstrap } from "../lib/bootstrap.ts";
 import { countUsers } from "./auth.ts";
-import { multiTenancyEnabled } from "./env.ts";
+import { emailVerificationEnabled, multiTenancyEnabled } from "./env.ts";
 import { ensureSeeded } from "./seed.ts";
 import { getSettings } from "./services/settings.ts";
 import { installOwnerInviteFromEnv, managedInstanceOn } from "./services/owner-invite.ts";
-import { accounts } from "./tenancy/accounts.ts";
+import { organizations } from "./tenancy/registry.ts";
 
 export async function getAuthBootstrap(): Promise<AuthBootstrap> {
   if (multiTenancyEnabled()) {
@@ -13,7 +13,8 @@ export async function getAuthBootstrap(): Promise<AuthBootstrap> {
       allowRegistration: false,
       allowedEmailDomains: [],
       multiTenant: true,
-      organizationNeeded: (await (await accounts()).findOne({}, { projection: { _id: 1 } })) === null,
+      emailVerification: true,
+      organizationNeeded: (await (await organizations()).findOne({}, { projection: { _id: 1 } })) === null,
     };
   }
   await ensureSeeded();
@@ -32,6 +33,7 @@ export async function getAuthBootstrap(): Promise<AuthBootstrap> {
   return {
     needsSetup,
     allowRegistration: needsSetup || settings.allowRegistration,
+    ...(emailVerificationEnabled() ? { emailVerification: true } : {}),
     allowedEmailDomains: settings.allowedEmailDomains,
   };
 }

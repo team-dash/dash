@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionConfig } from "@dash/core";
 import { createUser } from "../auth.ts";
-import { baseDatabase, closeDb, getDb } from "../db.ts";
+import { passwordHashOf } from "../account-email.ts";
+import { baseDatabase, closeDb, getDb, users } from "../db.ts";
 import { createDataSource, getDataSourceConfig } from "../services/data-sources.ts";
 import { hashPassword } from "../crypto.ts";
 import { accounts, createAccount } from "./accounts.ts";
@@ -11,7 +12,8 @@ import { installEgressGuard } from "./egress.ts";
 import { InstallModeError, claimMove } from "./install-mode.ts";
 import { createOrganization } from "./provisioning.ts";
 import { findMainOrganization, listActiveOrganizations } from "./registry.ts";
-import { TEST_PASSWORD, destroyTenancy, send, useFreshTenancy } from "./test-tenancy.ts";
+import { affectedSources } from "./source-check.ts";
+import { TEST_PASSWORD, destroyTenancy, emailedToken, send, useFreshTenancy } from "./test-tenancy.ts";
 
 const config = { kind: "postgres", host: "db.example.com", database: "sales", user: "u", password: "p" } as ConnectionConfig;
 const access = { workspaceId: "shared", includeUnowned: false };
@@ -28,6 +30,15 @@ async function signIn(email: string, password: string): Promise<{ status: number
   return { status: response.status, cookie: response.headers.get("set-cookie")?.split(";")[0] ?? "" };
 }
 
+/** A member who moved has no confirmed address. The first sign-in sends a link. */
+async function confirmAddress(email: string, password: string): Promise<string> {
+  expect(await signIn(email, password)).toEqual({ status: 403, cookie: "" });
+  const token = await emailedToken(email, "/verify-email");
+  const response = await send("POST", "/api/auth/verify-email", {}, { token, password });
+  expect(response.status).toBe(200);
+  return response.headers.get("set-cookie")!.split(";")[0]!;
+}
+
 async function newApiToken(cookie: string, organization?: string): Promise<string> {
   const body = { name: "ci", scopes: ["read"], token: {} };
   const response = await send("POST", "/api/api-users", { cookie, organization }, body);
@@ -42,6 +53,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await restart("multi");
   await destroyTenancy();
 });
@@ -54,8 +66,7 @@ describe("the move of an existing install", () => {
     const oldSource = await createDataSource(source);
 
     await restart("multi");
-    const { cookie, status } = await signIn("ann@example.com", TEST_PASSWORD);
-    expect(status).toBe(200);
+    const cookie = await confirmAddress("ann@example.com", TEST_PASSWORD);
     const main = (await findMainOrganization())!;
     expect((await send("GET", "/api/dashboards", { token: oldToken })).status).toBe(200);
     expect((await send("GET", "/api/members", { cookie, organization: main.id })).status).toBe(200);
@@ -85,6 +96,40 @@ describe("the move of an existing install", () => {
     for (const { id } of [oldSource, newSource]) expect(await getDataSourceConfig(access, id)).toEqual(config);
   });
 
+  it("keeps a disabled account closed after the return to one organization", async () => {
+    vi.stubEnv("DASH_EMAIL_VERIFICATION", "true");
+    const ann = await createUser({ email: "ann@example.com", name: "Ann", password: TEST_PASSWORD, role: "admin" });
+    await (await users()).updateOne({ _id: ann.id }, { $set: { emailVerifiedAt: "2026-01-01T00:00:00.000Z" } });
+    const token = await newApiToken((await signIn("ann@example.com", TEST_PASSWORD)).cookie);
+    await restart("multi");
+    await tenancyReady();
+    await (await accounts()).updateOne({ _id: ann.id }, { $set: { disabledAt: "2026-01-02T00:00:00.000Z" } });
+    await returnToSingleOrganization();
+    await restart("single");
+    expect((await send("GET", "/api/dashboards", { token })).status).toBe(401);
+    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(401);
+    expect(await passwordHashOf({ email: "ann@example.com" })).toBeUndefined();
+  });
+
+  it("lists the sources that stop after the move, before the move", async () => {
+    const admin = await createUser({ email: "ann@example.com", name: "Ann", password: TEST_PASSWORD, role: "admin" });
+    const sources: Record<string, unknown> = {
+      public: { kind: "postgres", connectionString: "postgres://u:p@8.8.8.8:5432/sales" },
+      private: { kind: "postgres", host: "10.1.2.3", database: "sales" },
+      loopback: { kind: "mongodb", connectionString: "mongodb://u:p@8.8.8.8:27017,[::1]:27017/sales" },
+      native: { kind: "db2", host: "8.8.8.8", database: "sales" },
+    };
+    for (const [name, value] of Object.entries(sources)) {
+      await createDataSource({ name, description: "", config: value as ConnectionConfig, createdBy: admin.id });
+    }
+    const found = (await affectedSources()).map(({ name, reason }) => [name, reason]);
+    expect(found).toEqual([
+      ["loopback", expect.stringContaining("private address ::1")],
+      ["native", expect.stringContaining("Db2 is not available")],
+      ["private", expect.stringContaining("private address 10.1.2.3")],
+    ]);
+  });
+
   it("registers one main organization when two servers start together", async () => {
     await createUser({ email: "ann@example.com", name: "Ann", password: TEST_PASSWORD, role: "admin" });
     await restart("multi");
@@ -103,7 +148,7 @@ describe("the move of an existing install", () => {
     expect(await (await accounts()).countDocuments()).toBe(0);
     await other!.release();
     await ready;
-    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(200);
+    expect(await (await accounts()).distinct("email")).toEqual(["ann@example.com"]);
   });
 
   it("does not join two people who have the same email", async () => {
@@ -130,7 +175,7 @@ describe("the move of an existing install", () => {
     });
     await restart("multi");
     expect((await signIn("admin@dash.dev", "dashadmin")).status).toBe(401);
-    expect((await signIn("ann@example.com", TEST_PASSWORD)).status).toBe(200);
+    expect(await (await accounts()).distinct("email")).toEqual(["ann@example.com"]);
   });
 
   it("does not show the first-admin page when a multi-tenant install starts with the flag off", async () => {

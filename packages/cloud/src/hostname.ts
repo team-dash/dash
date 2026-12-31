@@ -1,7 +1,7 @@
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** Names that a customer instance cannot use as a slug. */
-export const RESERVED_INSTANCE_SLUGS = ["www", "mcp", "api", "demo", "app", "dev"] as const;
+export const RESERVED_INSTANCE_SLUGS = ["www", "mcp", "api", "demo", "app", "dev", "cloud"] as const;
 
 const RESERVED = new Set<string>(RESERVED_INSTANCE_SLUGS);
 

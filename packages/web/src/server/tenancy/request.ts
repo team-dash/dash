@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { multiTenancyEnabled, trustsProxy } from "../env.ts";
-import { SESSION_COOKIE, bearerToken, parseCookies } from "../http.ts";
+import { isCsrfRequestAllowed } from "@tanstack/react-start";
+import { bearerToken, sessionTokenOf } from "../http.ts";
 import { tenancyReady } from "./adoption.ts";
 import { runInOrganization, runWithRefusal, type OrganizationRef, type OrganizationRefusal } from "./context.ts";
 import { organizationOfToken } from "./credentials.ts";
@@ -49,7 +50,7 @@ async function resolveOrganization(request: Request, path: string): Promise<Reso
   }
   // An MCP client sends a token. A browser session at this address would act in no known organization.
   if (path === "/mcp") return { refusal: UNAUTHENTICATED };
-  if (!parseCookies(request.headers.get("cookie"))[SESSION_COOKIE]) return { refusal: UNAUTHENTICATED };
+  if (!sessionTokenOf(request)) return { refusal: UNAUTHENTICATED };
   const organization = named ? await findActiveOrganization(named) : undefined;
   if (organization) return { organization };
   // A visitor with no valid session does not learn if the organization exists.
@@ -82,6 +83,50 @@ export function acceptsHost(request: Request): boolean {
 }
 
 /**
+ * The router ignores the case of a path and decodes it. The checks here and an
+ * access rule of a proxy do not. Refuse a path that means a different route to
+ * the router.
+ */
+function hidesRoute(path: string, method: string): boolean {
+  let plain = path;
+  try {
+    for (let next = decodeURIComponent(plain); next !== plain; next = decodeURIComponent(plain)) plain = next;
+  } catch {
+    return true;
+  }
+  plain = plain.toLowerCase().replace(/[/\\]+/g, "/");
+  const operator = (value: string) => /^\/operator(?:\/|$)/.test(value);
+  return routeClass(plain, method) !== routeClass(path, method) || operator(plain) !== operator(path);
+}
+
+/** Requests that read data. A browser can send these from a different site with no harm. */
+const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
+
+/**
+ * True when a write comes from a page of Dash, or uses no browser session. A
+ * browser adds the session cookie by itself, also for a form on a different
+ * site. A token does not have this risk, because a page must know it.
+ */
+async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
+  if (READ_METHODS.includes(request.method)) return true;
+  const operator = path.startsWith("/operator/");
+  if (!operator && (!path.startsWith("/api/") || bearerToken(request))) return true;
+  const configured = process.env.DASH_PUBLIC_URL?.trim();
+  const context = { request } as Parameters<typeof isCsrfRequestAllowed>[1];
+  return isCsrfRequestAllowed(
+    {
+      // Behind a proxy, the server sees a different address than the browser.
+      origin: (origin) =>
+        (configured !== undefined && URL.canParse(configured) && new URL(configured).origin === origin) ||
+        (process.env.NODE_ENV !== "production" && URL.canParse(origin) && new URL(origin).host === hostOf(request)?.host),
+      // A browser always names the origin of a write. A script with no cookie does not need one.
+      allowRequestsWithoutOriginCheck: !operator && sessionTokenOf(request) === undefined,
+    },
+    context,
+  );
+}
+
+/**
  * Run a request in the context of its organization. In single-organization
  * mode this function only calls `next`.
  */
@@ -95,9 +140,21 @@ export async function withRequestTenant<T>(request: Request, next: () => T | Pro
       { status: 421, headers: { "cache-control": "no-store" } },
     );
   }
-  if (area !== "organization" && area !== "account") return next();
+  if (hidesRoute(path, request.method)) {
+    return Response.json(
+      { error: { message: "Not found", code: "not_found" } },
+      { status: 404, headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (!(await acceptsOrigin(request, path))) {
+    return Response.json(
+      { error: { message: "Dash accepts this request only from its own pages", code: "wrong_origin" } },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (area === undefined || area === "system" || area === "public") return next();
   await tenancyReady();
-  if (area === "account") return next();
+  if (area !== "organization") return next();
   const resolved = await resolveOrganization(request, path.replace(/\/+$/, ""));
   return "organization" in resolved
     ? runInOrganization(resolved.organization, () => next())

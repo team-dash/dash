@@ -37,7 +37,12 @@ function LoginPage() {
   if (bootstrap.data.organizationNeeded) {
     return <OrganizationNeeded />;
   }
-  return <LoginForm allowRegistration={bootstrap.data.allowRegistration} />;
+  return (
+    <LoginForm
+      allowRegistration={bootstrap.data.allowRegistration}
+      passwordReset={bootstrap.data.emailVerification === true}
+    />
+  );
 }
 
 function SetupPrompt() {
@@ -59,15 +64,18 @@ function SetupPrompt() {
 function OrganizationNeeded() {
   return (
     <AuthCard title="Create an organization" subtitle="This server has no organization yet.">
-      <p className="text-muted-foreground">Run this command in the Dash repository. Then refresh this page.</p>
-      <pre className="whitespace-pre-wrap rounded-md border border-border bg-hover p-3 text-xs">
-        pnpm org create --name Acme --email you@example.com
-      </pre>
+      <p className="text-muted-foreground">
+        An operator creates organizations. In local development, the terminal shows a link that creates the first
+        operator. Emails also appear there.
+      </p>
+      <Link to="/operator" className={cn(buttonClass("primary"), "w-full")}>
+        Go to operator sign-in
+      </Link>
     </AuthCard>
   );
 }
 
-function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
+function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: boolean; passwordReset: boolean }) {
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
   const queryClient = useQueryClient();
@@ -117,7 +125,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
             </Link>
           </>
         ) : (
-          <>Need an account? Ask an administrator for an invite link.</>
+          <>Need an account? Ask an administrator for an invitation.</>
         )
       }
     >
@@ -143,6 +151,13 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       <Button variant="primary" type="submit" disabled={pending} className="w-full">
         {pending ? "Signing in…" : "Log in"}
       </Button>
+      {passwordReset ? (
+        <p>
+          <Link to="/reset-password" className="link">
+            Forgot your password?
+          </Link>
+        </p>
+      ) : null}
     </AuthCard>
   );
 }

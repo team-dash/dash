@@ -6,6 +6,8 @@ export interface AuthBootstrap {
   ownerInviteRequired?: boolean;
   /** True when this server holds more than one organization. */
   multiTenant?: boolean;
-  /** True when a multi-tenant server has no account yet. */
+  /** True when sign-in needs a confirmed email address. The person can then also reset a password by email. */
+  emailVerification?: boolean;
+  /** True when a multi-tenant server has no organization yet. */
   organizationNeeded?: boolean;
 }

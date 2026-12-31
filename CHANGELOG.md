@@ -13,6 +13,13 @@ All notable changes to Dash are documented here.
   `pnpm org create` creates an organization, and `pnpm org single` returns to one organization.
   An administrator can remove a member in this mode.
   See [ADR 0048](docs/adr/0048-multi-tenancy.md) and [Organizations](README.md#organizations).
+- An operator creates, suspends, and deletes organizations at `/operator`. Each organization has limits.
+  See [Operators](README.md#operators).
+- Dash can send invitations, address confirmations, and password reset links by email.
+  Many organizations always use email. One organization uses it with `DASH_EMAIL_VERIFICATION=true`.
+  See [Email](README.md#email).
+- `DASH_SCHEDULER` lets an external scheduler start the refresh work. See [Scheduler](README.md#scheduler).
+- `pnpm org check` lists the data sources that stop in multi-tenant mode.
 - `DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster.
 - ADR 0047 records the Cloud MCP gateway for Phase 3.
   The gateway MCP URL is `/api/cloud/gateway/mcp/` on the Cloud site.
@@ -35,6 +42,7 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
+- `demo.dash.io` holds many organizations. The existing data moves to its first organization. Each person signs in again and confirms the email address.
 - Dash Cloud lists 5 compute hours on Free, 40 hours on Pro, and 300 hours on Business. The prices and the plan names stay the same. The Free, Pro, and Business buttons open the waitlist. The Enterprise button stays Contact us. See [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md).
 - The website closes public account creation. A visitor joins a waitlist. The waitlist stores the email and the optional name, company, and note in MongoDB. Existing accounts can still sign in. The website Worker pins the Cloudflare client address for the waitlist limit.
 - The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.

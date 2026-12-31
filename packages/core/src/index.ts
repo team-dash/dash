@@ -148,6 +148,8 @@ export type {
   ApiTokenScope,
   ApiUserScope,
   InvitationPreview,
+  OperatorOrganization,
+  OrganizationLimits,
   OrganizationSettings,
   PublicApiToken,
   PublicApiUser,

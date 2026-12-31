@@ -33,7 +33,7 @@ describe("demo.dash.io deploy config", () => {
       observability?: unknown;
       durable_objects: { bindings: Array<{ name: string; class_name: string }> };
       exports: Record<string, { type: string; storage: string }>;
-      vars: { DEMO_ENVIRONMENT: string; DASH_REFRESH_EXECUTION: string };
+      vars: Record<string, string>;
       secrets?: { required: string[] };
       compatibility_date: string;
     };
@@ -59,8 +59,13 @@ describe("demo.dash.io deploy config", () => {
       type: "durable-object",
       storage: "sqlite",
     });
-    expect(config.vars.DEMO_ENVIRONMENT).toBe("true");
-    expect(config.vars.DASH_REFRESH_EXECUTION).toBe("true");
+    expect(config.vars).toEqual({
+      DEMO_ENVIRONMENT: "true",
+      DASH_REFRESH_EXECUTION: "true",
+      DASH_MULTI_TENANCY: "true",
+      DASH_PUBLIC_URL: `https://${config.routes[0]?.pattern}`,
+      DASH_TRUST_PROXY: "true",
+    });
     expect(config.secrets).toBeUndefined();
     expect(config.compatibility_date).toBe("2026-10-19");
     const raw = readRepo("wrangler.jsonc");

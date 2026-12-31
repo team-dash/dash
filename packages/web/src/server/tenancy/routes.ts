@@ -2,11 +2,12 @@
  * The class of a server route in multi-tenant mode.
  *
  * - `organization`: the request must name an organization. The handler gets its context.
- * - `account`: the handler works for a person or a client, with no organization.
+ * - `account`: the handler works for a person, a client, or a scheduler, with no organization.
+ * - `operator`: the operator area. It has its own sessions and no organization.
  * - `system`: a health check. It skips the host check.
  * - `public`: the handler opens no database.
  */
-export type RouteClass = "organization" | "account" | "system" | "public";
+export type RouteClass = "organization" | "account" | "operator" | "system" | "public";
 
 interface RouteRule {
   /** An exact path, or a path that ends with `*` for each path below it. */
@@ -20,16 +21,21 @@ const RULES: readonly RouteRule[] = [
   { path: "/healthz", class: "system" },
   { path: "/ping", class: "system" },
   { path: "/.well-known/*", class: "public" },
+  { path: "/operator/api/*", class: "operator" },
   { path: "/oauth/register", class: "account" },
   { path: "/oauth/token", class: "account" },
   { path: "/api/account/organizations", class: "account" },
+  { path: "/api/system/tick", class: "account" },
   { path: "/api/auth/bootstrap", class: "account" },
   { path: "/api/auth/invitation", class: "account" },
   { path: "/api/auth/invitation/accept", class: "account" },
   { path: "/api/auth/login", class: "account" },
   { path: "/api/auth/logout", class: "account" },
   { path: "/api/auth/owner-invite", class: "account" },
+  { path: "/api/auth/password-reset", class: "account" },
+  { path: "/api/auth/password-reset/request", class: "account" },
   { path: "/api/auth/register", class: "account" },
+  { path: "/api/auth/verify-email", class: "account" },
   { path: "/api/auth/me", class: "organization" },
   // The person sees the client before the choice of an organization.
   { path: "/api/oauth/authorize", methods: ["GET", "HEAD"], class: "account" },

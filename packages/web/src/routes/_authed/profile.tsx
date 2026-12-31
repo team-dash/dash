@@ -4,6 +4,7 @@ import { useState } from "react";
 import { USER_ROLE_LABELS } from "@dash/core";
 import { api } from "~/lib/api";
 import { fetchMe } from "~/lib/session";
+import { useAccountOrganizations } from "~/components/OrganizationChooser";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Button, Card, Field, Panel, TextInput } from "~/components/ui";
 
@@ -16,6 +17,8 @@ function ProfilePage() {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
   const [name, setName] = useState<string>();
   const [password, setPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const multiTenant = useAccountOrganizations().data?.multiTenant === true;
   const [message, setMessage] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: async () =>
@@ -24,10 +27,12 @@ function ProfilePage() {
         body: JSON.stringify({
           name: name ?? me.data?.name,
           password: password || undefined,
+          currentPassword: (password && currentPassword) || undefined,
         }),
       }),
     onSuccess: async () => {
       setPassword("");
+      setCurrentPassword("");
       setMessage("Profile updated");
       await queryClient.invalidateQueries({ queryKey: ["me"] });
     },
@@ -60,6 +65,16 @@ function ProfilePage() {
                 placeholder="Leave blank to keep the current password"
               />
             </Field>
+            {multiTenant && password ? (
+              <Field label="Current password">
+                <TextInput
+                  type="password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  autoComplete="current-password"
+                />
+              </Field>
+            ) : null}
             {message ? <p className="text-positive">{message}</p> : null}
             {save.isError ? (
               <p className="text-negative">

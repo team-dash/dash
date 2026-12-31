@@ -84,19 +84,24 @@ function mongoDatabase(config: ConnectionConfig): string | undefined {
   return undefined;
 }
 
+/** The reason that a server with more than one organization refuses these settings, or undefined. */
+export function connectionProblem(config: ConnectionConfig): string | undefined {
+  const native = NATIVE_KINDS.get(config.kind);
+  if (native) return `${native} is not available on a server with more than one organization`;
+  const problem = serverIdentityProblem(config);
+  if (problem) return problem;
+  const database = mongoDatabase(config);
+  if (database && isDashDatabaseName(database)) {
+    return "This database name belongs to Dash. Use a different database.";
+  }
+  return undefined;
+}
+
 /** Refuse a connection that can leave the area of an organization. Multi-tenant mode only. */
 export function assertConnectionAllowed(config: ConnectionConfig): void {
   if (!multiTenancyEnabled()) return;
-  const native = NATIVE_KINDS.get(config.kind);
-  if (native) {
-    throw new ConnectionNotAllowedError(`${native} is not available on a server with more than one organization`);
-  }
-  const problem = serverIdentityProblem(config);
+  const problem = connectionProblem(config);
   if (problem) throw new ConnectionNotAllowedError(problem);
-  const database = mongoDatabase(config);
-  if (database && isDashDatabaseName(database)) {
-    throw new ConnectionNotAllowedError("This database name belongs to Dash. Use a different database.");
-  }
   // A process with no guard opens no connection for an organization.
   if (!egressGuardInstalled()) throw new Error("The connection guard did not start");
 }

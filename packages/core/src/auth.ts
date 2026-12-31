@@ -33,6 +33,36 @@ export interface AccountOrganizations {
   organizations: AccountOrganization[];
 }
 
+/** What one organization can use, so that it cannot take the server from the others. An operator can change a limit. */
+export interface OrganizationLimits {
+  /** Queries to data sources at the same time, in one server process. */
+  queries: number;
+  /** Refresh jobs that wait or run. */
+  jobs: number;
+  sources: number;
+  /** Dataset rows, with the earlier snapshots. */
+  rows: number;
+}
+
+/** An organization as an operator sees it. It has no data of the organization. */
+export interface OperatorOrganization {
+  id: string;
+  name: string;
+  status: "provisioning" | "active" | "suspended" | "deleting" | "deleted";
+  createdAt: string;
+  /** The organization that this server had before multi-tenancy. An operator cannot delete it. */
+  main: boolean;
+  /** True when no person can manage this organization. */
+  needsAdmin: boolean;
+  /** True when Dash cannot open the databases of this organization. */
+  unavailable: boolean;
+  /** Private networks that its data sources can use, in CIDR notation. */
+  privateRanges: string[];
+  limits: OrganizationLimits;
+  /** Set while the status is `deleting`. Dash then removes the data. */
+  deleteAfter: string | null;
+}
+
 /** A pending invitation as administrators see it. The link token is never listed. */
 export interface PublicInvitation {
   id: string;
@@ -51,6 +81,8 @@ export interface InvitationPreview {
   organizationName: string;
   invitedByName: string | null;
   expiresAt: string;
+  /** Set only on a server with many organizations. When true, the person signs in to join. */
+  hasAccount?: boolean;
 }
 
 export interface OrganizationSettings {

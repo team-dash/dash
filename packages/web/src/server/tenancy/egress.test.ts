@@ -67,6 +67,22 @@ describe("connection guard in production", () => {
     ]);
   });
 
+  it("opens a private range only for the organization that an operator gave it to", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const acme = {
+      ...organization("acme"),
+      privateRanges: ["10.20.0.0/16", "100.64.0.0/10", "fd00::/8", "169.254.0.0/16", "0.0.0.0/0"],
+    };
+    const allowed = (address: string) => runInOrganization(acme, () => egressAllowed(address, 5432));
+    expect(["10.20.1.1", "::ffff:10.20.1.1", "100.64.0.9", "fd12::1"].map(allowed)).toEqual([true, true, true, true]);
+    // The metadata services and the other private addresses stay closed.
+    for (const address of ["10.21.0.1", "100.100.100.200", "fd00:ec2::254", "169.254.169.254", "127.0.0.1"]) {
+      expect(allowed(address), address).toBe(false);
+    }
+    expect(runInOrganization(organization("globex"), () => egressAllowed("10.20.1.1", 5432))).toBe(false);
+    expect(egressAllowed("10.20.1.1", 5432)).toBe(false);
+  });
+
   it("checks each way to open a socket, and the address behind a name", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const lookup: net.LookupFunction = (_name, options, done) =>
@@ -121,6 +137,13 @@ it("refuses each address of the Dash database server, in each spelling", async (
   const spellings = ["203.0.113.7", "::ffff:203.0.113.7", "::ffff:cb00:7107", "2600:1f18::1", "2600:1F18:0:0:0:0:0:1"];
   expect(spellings.filter((address) => egressAllowed(address, 27017))).toEqual([]);
   expect(egressAllowed("203.0.113.7", 5432)).toBe(true);
+
+  // An operator can open the network of that server, but not the server.
+  const own = new net.Socket().on("error", () => undefined);
+  own.connect({ host: "10.9.9.9", port: 27017, lookup: appDatabaseLookup() }).destroy();
+  const acme = { ...organization("acme"), privateRanges: ["10.0.0.0/8"] };
+  const allowed = (target: number) => runInOrganization(acme, () => egressAllowed("10.9.9.9", target));
+  expect([allowed(27017), allowed(5432)]).toEqual([false, true]);
 });
 
 describe("connection pools", () => {
@@ -136,5 +159,14 @@ describe("connection pools", () => {
     const [first, second, third] = clientPorts;
     expect(second).toBe(first);
     expect(third).not.toBe(first);
+  });
+
+  it("does not use an open connection after an operator changes the private ranges", async () => {
+    const request = async () => void (await (await fetch(`http://127.0.0.1:${port}/`)).text());
+    for (const privateRanges of [["10.0.0.0/8"], []]) {
+      await runInOrganization({ ...organization("one"), privateRanges }, request);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(clientPorts[1]).not.toBe(clientPorts[0]);
   });
 });

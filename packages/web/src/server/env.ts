@@ -247,6 +247,20 @@ export function multiTenancyEnabled(): boolean {
   return true;
 }
 
+/**
+ * True when a person must prove their email address before sign-in. Invitations
+ * then go by email. Multi-tenant mode always needs this. An install with one
+ * organization can turn it on with `DASH_EMAIL_VERIFICATION=true`.
+ */
+export function emailVerificationEnabled(): boolean {
+  if (multiTenancyEnabled()) return true;
+  const value = (process.env.DASH_EMAIL_VERIFICATION ?? "").trim().toLowerCase();
+  if (value !== "" && value !== "true" && value !== "false") {
+    throw new Error("DASH_EMAIL_VERIFICATION must be true or false");
+  }
+  return value === "true";
+}
+
 /** True when a reverse proxy overwrites the forwarded headers. Multi-tenant mode ignores them otherwise. */
 export function trustsProxy(): boolean {
   return (process.env.DASH_TRUST_PROXY ?? "").trim().toLowerCase() === "true";

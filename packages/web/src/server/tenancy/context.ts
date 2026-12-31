@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { OrganizationLimits } from "@dash/core";
 
 /** One organization, as the registry records it. The server chooses each value. */
 export interface OrganizationRef {
@@ -6,6 +7,10 @@ export interface OrganizationRef {
   name: string;
   settingsDatabase: string;
   dataDatabase: string;
+  /** Private networks that an operator opened for the data sources of this organization, in CIDR notation. */
+  privateRanges?: readonly string[];
+  /** Limits that an operator changed. */
+  limits?: Partial<OrganizationLimits>;
 }
 
 /** The answer for a request that names no usable organization. The guard sends it. */

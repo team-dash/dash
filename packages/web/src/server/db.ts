@@ -13,7 +13,7 @@ import type {
   WorkspaceMemberRole,
 } from "@dash/core";
 import { MongoClient, MongoServerError, type Collection, type Db, type Document } from "mongodb";
-import { confirmDataLocation } from "./data-location.ts";
+import { assertDataLocation, confirmDataLocation, markDataRemoved } from "./data-location.ts";
 import {
   IDENTITY_COLLECTION,
   ensureAccountsIndexes,
@@ -38,6 +38,10 @@ export interface UserDoc {
   role: PublicUser["role"];
   passwordHash: string;
   createdAt: string;
+  /** Set when the person opened a link that Dash sent to this email. */
+  emailVerifiedAt?: string | null;
+  /** Set for a person whose account an operator disabled before the return to one organization. */
+  disabledAt?: string | null;
   /** Absent on older documents. Those accounts are active. */
   accountState?: "active" | "pending";
   /** Set while an admin removes this member. A started removal can still stop for the last admin. */
@@ -52,6 +56,22 @@ export interface SessionDoc {
   tokenHash: string;
   expiresAt: string;
   createdAt: string;
+}
+
+/** A single-use link that Dash sent by email. The id is the hash of the token. */
+export interface EmailTokenDoc {
+  _id: string;
+  kind: "verify" | "reset";
+  accountId: string;
+  /** A Date, so that the TTL index can delete old links. */
+  expiresAt: Date;
+}
+
+/** The number of attempts in one time window. The id is a hash, so it shows no address. */
+export interface RateLimitDoc {
+  _id: string;
+  count: number;
+  expiresAt: Date;
 }
 
 export interface ApiTokenDoc {
@@ -111,6 +131,8 @@ export interface OAuthClientDoc {
   /** SHA-256 of the client secret. Null for a public client. */
   secretHash: string | null;
   createdAt: string;
+  /** A client that no person approved stops at this time. A Date, for the TTL index. */
+  unusedUntil?: Date;
 }
 
 /** A single-use authorization code. The code itself is never stored. */
@@ -132,8 +154,10 @@ export interface InvitationDoc {
   _id: string;
   email: string;
   role: UserRole;
-  /** SHA-256 of the link token. The token itself is shown once and never stored. */
+  /** SHA-256 of the link token. The token itself is never stored. */
   tokenHash: string;
+  /** True when only the email contained the link. The link then proves the address. */
+  emailed?: boolean;
   status: "pending" | "accepted" | "revoked";
   invitedBy: string;
   createdAt: string;
@@ -358,6 +382,34 @@ async function confirmIdentity(organization: OrganizationRef, settings: Db, data
   }
 }
 
+/**
+ * Remove all data of one organization. The key goes first, so that the saved
+ * connections cannot open again, also when a later step fails. The identity
+ * record goes last, so that a second call can continue.
+ */
+export async function dropOrganizationData(organization: OrganizationRef): Promise<void> {
+  const { settings, data } = await organizationHandles(organization);
+  // The settings go last, because they hold the location of the data.
+  const dbs = settings === data ? [settings] : [data, settings];
+  await assertDataLocation(settings, data);
+  for (const db of dbs) {
+    const owner = await readOrganizationIdentity(db);
+    const empty = (await db.listCollections({}, { nameOnly: true }).toArray()).length === 0;
+    if (owner !== organization.id && !empty) throw new Error("A database does not belong to this organization");
+  }
+  await settings.collection<{ _id: string }>("settings").deleteOne({ _id: "data_key" });
+  for (const db of dbs) {
+    // Dash needs only the `readWrite` role for these commands. A view or a system collection is not from Dash.
+    const names = (await db.listCollections({ type: "collection" }, { nameOnly: true }).toArray())
+      .map(({ name }) => name)
+      .filter((name) => name !== IDENTITY_COLLECTION && !name.startsWith("system."));
+    for (const name of names) await db.dropCollection(name);
+    if (db !== settings) await markDataRemoved(settings);
+    await db.dropCollection(IDENTITY_COLLECTION);
+  }
+  state().databases.delete(organization.id);
+}
+
 async function openOrganization(organization: OrganizationRef): Promise<OpenDatabases> {
   const { settings, data } = await organizationHandles(organization);
   await confirmIdentity(organization, settings, data);
@@ -526,6 +578,18 @@ export function sessions(): Promise<Collection<SessionDoc>> {
   return multiTenancyEnabled()
     ? platformCollection<SessionDoc>("accounts", "sessions")
     : settingsCollection<SessionDoc>("sessions");
+}
+
+export function emailTokens(): Promise<Collection<EmailTokenDoc>> {
+  return multiTenancyEnabled()
+    ? platformCollection<EmailTokenDoc>("accounts", "email_tokens")
+    : settingsCollection<EmailTokenDoc>("email_tokens");
+}
+
+export function rateLimits(): Promise<Collection<RateLimitDoc>> {
+  return multiTenancyEnabled()
+    ? platformCollection<RateLimitDoc>("accounts", "rate_limits")
+    : settingsCollection<RateLimitDoc>("rate_limits");
 }
 
 export function apiTokens(): Promise<Collection<ApiTokenDoc>> {

@@ -5,7 +5,9 @@ import { EmailTakenError } from "~/server/auth";
 import { isResponse, requireAdminSession } from "~/server/guard";
 import { error, json, readJson } from "~/server/http";
 import { EmailDomainNotAllowedError } from "~/server/services/account-policy";
-import { createInvitation, listInvitations } from "~/server/services/members";
+import { EmailNotSentError } from "~/server/email";
+import { emailVerificationEnabled } from "~/server/env";
+import { TooManyInvitationsError, invitePerson, listInvitations } from "~/server/services/members";
 
 const createSchema = z.object({
   email: z.string().trim().email(),
@@ -20,7 +22,7 @@ export const Route = createFileRoute("/api/invitations/")({
         if (isResponse(auth)) {
           return auth;
         }
-        return json({ invitations: await listInvitations() });
+        return json({ invitations: await listInvitations(), byEmail: emailVerificationEnabled() });
       },
       POST: async ({ request }) => {
         const auth = await requireAdminSession(request);
@@ -32,7 +34,7 @@ export const Route = createFileRoute("/api/invitations/")({
           return error(400, "Invalid invitation payload", "invalid_body");
         }
         try {
-          const issued = await createInvitation({
+          const issued = await invitePerson({
             email: parsed.data.email,
             role: parsed.data.role,
             invitedBy: auth.user.id,
@@ -44,6 +46,12 @@ export const Route = createFileRoute("/api/invitations/")({
           }
           if (cause instanceof EmailDomainNotAllowedError) {
             return error(403, cause.message, "domain_not_allowed");
+          }
+          if (cause instanceof TooManyInvitationsError) {
+            return error(429, cause.message, "too_many_invitations");
+          }
+          if (cause instanceof EmailNotSentError) {
+            return error(502, cause.message, "email_not_sent");
           }
           throw cause;
         }

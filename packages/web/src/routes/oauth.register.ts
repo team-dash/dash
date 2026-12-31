@@ -8,7 +8,7 @@ export const Route = createFileRoute("/oauth/register")({
     handlers: {
       POST: async ({ request }) => {
         const body: unknown = await request.json().catch(() => undefined);
-        return oauthResponse(await withSeed(() => registerClient(body)));
+        return oauthResponse(await withSeed(() => registerClient(body, request)));
       },
       OPTIONS: () => oauthPreflight(),
     },

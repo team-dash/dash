@@ -5,6 +5,7 @@ import {
   containerBlockedReason,
   containerEnv,
   forwardToContainer,
+  type CopiedEnv,
 } from "./container-env.ts";
 import {
   containerStartLog,
@@ -14,7 +15,7 @@ import {
 } from "./logs.ts";
 import { routeContainerInstance } from "./route-instance.ts";
 
-export interface Env {
+export interface Env extends CopiedEnv {
   DASH_CONTAINER: DurableObjectNamespace<DashContainer>;
   DASH_SECRET?: string;
   DEMO_ENVIRONMENT?: string;

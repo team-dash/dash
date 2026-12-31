@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { apiTokens, dashboards, datasets, getDb, users, workspaces } from "../db.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiTokens, dashboards, datasets, getDb, oauthClients, users, workspaces } from "../db.ts";
 import { LastAdminError, listMembers, removeMember } from "../services/members.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
 import { setOrganizationSuspended } from "./registry.ts";
+import { withRequestTenant } from "./request.ts";
 import {
   TEST_PASSWORD,
   createPerson,
   createTestOrganization,
   destroyTenancy,
+  emailedToken,
   send,
   useFreshTenancy,
   type Caller,
@@ -55,8 +57,11 @@ async function newToken(session: Caller): Promise<string> {
 }
 
 async function invite(session: Caller, email: string, role = "member"): Promise<string> {
-  const issued = await read<{ token: string }>(await send("POST", "/api/invitations", session, { email, role }), 201);
-  return issued.token;
+  const answer = await (await send("POST", "/api/invitations", session, { email, role })).text();
+  const token = await emailedToken(email, "/invite");
+  // The administrator must not see the link. It proves who owns the address.
+  expect(answer).not.toContain(token);
+  return token;
 }
 
 beforeEach(async () => {
@@ -191,10 +196,7 @@ describe("registration", () => {
 
 describe("member removal", () => {
   it("stops all access in one organization and keeps the other", async () => {
-    const { token: invitation } = await read<{ token: string }>(
-      await send("POST", "/api/invitations", acme.session, { email: "globex@example.com", role: "member" }),
-      201,
-    );
+    const invitation = await invite(acme.session, "globex@example.com");
     await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token: invitation, join: true }), 201);
     const id = globex.person.account._id;
     const inAcme = { cookie: globex.person.cookie, organization: acme.organization.id };
@@ -220,10 +222,7 @@ describe("member removal", () => {
   });
 
   it("does not remove the last admin when two admins remove each other", async () => {
-    const { token } = await read<{ token: string }>(
-      await send("POST", "/api/invitations", acme.session, { email: "globex@example.com", role: "admin" }),
-      201,
-    );
+    const token = await invite(acme.session, "globex@example.com", "admin");
     await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token, join: true }), 201);
     const second = { cookie: globex.person.cookie, organization: acme.organization.id };
     const ids = [globex.person.account._id, acme.person.account._id];
@@ -290,6 +289,8 @@ describe("OAuth connection", () => {
     const approval = { query: query.toString(), name: "Agent", decision: "approve", role: "data_analyst" };
     expect((await send("POST", "/api/oauth/authorize", { cookie: acme.person.cookie }, approval)).status).toBe(400);
     const approved = await read<{ redirectTo: string }>(await send("POST", "/api/oauth/authorize", acme.session, approval));
+    // Dash deletes a client only when no person approved it.
+    expect(await (await oauthClients()).findOne({ _id: client.client_id })).not.toHaveProperty("unusedUntil");
     const code = new URL(approved.redirectTo).searchParams.get("code")!;
     const exchange = (value: string) =>
       send("POST", "/oauth/token", {}, {
@@ -320,5 +321,48 @@ describe("OAuth connection", () => {
       client_id: client.client_id,
     });
     expect(refreshed.status).toBe(200);
+  });
+});
+
+describe("a write from a different site", () => {
+  const rename = (headers: Record<string, string>) =>
+    send("POST", "/api/dashboards", { ...acme.session, headers }, { name: "x" });
+
+  it.each([
+    ["a sibling site", { origin: "https://docs.dash.io" }],
+    ["a sibling site that the browser reports", { origin: "http://localhost:3000", "sec-fetch-site": "same-site" }],
+    ["a page that hides its origin", { origin: "null" }],
+  ])("is refused for %s", async (_name, headers) => {
+    const response = await rename(headers);
+    expect([response.status, await response.text()]).toEqual([403, expect.stringContaining("wrong_origin")]);
+  });
+
+  it.each(["/API/auth/login", "/%61pi/auth/login", "/Operator/api/session", "/%2561pi/auth/login", "//api/auth/login"])(
+    "is refused at %s, which the router reads as a protected path",
+    async (path) => {
+      const next = vi.fn();
+      const request = new Request(`http://localhost:3000${path}`, {
+        method: "POST",
+        headers: { host: "localhost:3000", origin: "https://evil.example" },
+      });
+      expect((await withRequestTenant(request, next))?.status).toBe(404);
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is refused when a session request has no origin", async () => {
+    const response = await send("POST", "/api/dashboards", { ...acme.session, noOrigin: true }, { name: "x" });
+    expect(response.status).toBe(403);
+  });
+
+  it("does not sign a person in to a different account", async () => {
+    const caller = { headers: { origin: "https://evil.example" } };
+    const response = await send("POST", "/api/auth/login", caller, { email: "acme@example.com", password: TEST_PASSWORD });
+    expect([response.status, response.headers.get("set-cookie")]).toEqual([403, null]);
+  });
+
+  it("lets a token write with no origin", async () => {
+    const token = await newToken(acme.session);
+    expect((await send("POST", "/api/dashboards", { token, noOrigin: true }, { name: "x" })).status).toBe(201);
   });
 });

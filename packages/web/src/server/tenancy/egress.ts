@@ -2,6 +2,7 @@ import dns from "node:dns";
 import http from "node:http";
 import net from "node:net";
 import { currentOrganization } from "./context.ts";
+import { inPrivateRanges } from "./private-ranges.ts";
 
 /** Address ranges that are not on the public internet, in CIDR notation. */
 const PRIVATE_RANGES = [
@@ -69,6 +70,12 @@ export class EgressBlockedError extends Error {
   }
 }
 
+/** True when an address is on a private network, also in development. */
+export function onPrivateNetwork(address: string): boolean {
+  const ip = address.split("%")[0]!;
+  return privateRanges.check(ip, net.isIP(ip) === 6 ? "ipv6" : "ipv4");
+}
+
 /** True when a connection for an organization can go to this address. */
 export function egressAllowed(address: string, port: number): boolean {
   const ip = address.split("%")[0]!;
@@ -77,7 +84,9 @@ export function egressAllowed(address: string, port: number): boolean {
   const family = version === 6 ? "ipv6" : "ipv4";
   // The documented local setup keeps its sample sources on loopback.
   if (process.env.NODE_ENV !== "production" && loopback.check(ip, family)) return true;
-  return !privateRanges.check(ip, family) && !state().own.get(port)?.check(ip, family);
+  // The servers of the Dash databases stay closed, also in a range that an operator opened.
+  if (state().own.get(port)?.check(ip, family)) return false;
+  return !privateRanges.check(ip, family) || inPrivateRanges(currentOrganization()?.privateRanges, ip, family);
 }
 
 /** The lookup function for the MongoDB client of Dash. It lets that client reach a private address. */
@@ -147,8 +156,10 @@ function guardSockets(): void {
 
 type Dispatcher = { dispatch(options: unknown, handler: unknown): boolean };
 
+/** The key has the private ranges, so an open connection has no use after an operator closes a range. */
 function poolKey(): string {
-  return currentOrganization()?.id ?? "none";
+  const organization = currentOrganization();
+  return organization ? [organization.id, ...(organization.privateRanges ?? [])].join(" ") : "none";
 }
 
 /**

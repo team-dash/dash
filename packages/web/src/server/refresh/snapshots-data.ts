@@ -7,6 +7,7 @@ import {
   type DatasetRowChunkDoc,
 } from "../db.ts";
 import { DATASET_CHUNK_ROWS } from "../services/datasets.ts";
+import { assertRowsFit } from "../tenancy/quotas.ts";
 
 export const MAX_GOOD_SNAPSHOTS = 3;
 
@@ -38,6 +39,7 @@ export async function writeDatasetSnapshot(input: {
   const collection = await datasets();
   const row = await collection.findOne({ _id: input.datasetId, workspaceId: input.workspaceId });
   if (!row) throw new Error("Dataset not found");
+  await assertRowsFit(input.rows.length);
   const previousSnapshotId = await backfillLegacySnapshot(row);
   const snapshotId = randomId();
   const chunks = await datasetRows();

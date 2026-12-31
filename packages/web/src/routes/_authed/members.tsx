@@ -24,14 +24,15 @@ const ROLE_OPTIONS: SelectOption<UserRole>[] = USER_ROLES.map((value) => ({
 interface IssuedInvitation {
   email: string;
   role: UserRole;
-  url: string;
+  /** Absent when Dash sent the link by email. The administrator does not see that link. */
+  url?: string;
 }
 
 function useInvite(onIssued: (issued: IssuedInvitation) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: { email: string; role: UserRole }) =>
-      api<{ token: string; invitation: PublicInvitation }>("/api/invitations", {
+      api<{ token?: string; invitation: PublicInvitation }>("/api/invitations", {
         method: "POST",
         body: JSON.stringify(input),
       }),
@@ -39,10 +40,11 @@ function useInvite(onIssued: (issued: IssuedInvitation) => void) {
       onIssued({
         email: payload.invitation.email,
         role: payload.invitation.role,
-        url: invitationUrl(window.location.origin, payload.token),
+        url: payload.token && invitationUrl(window.location.origin, payload.token),
       });
-      await queryClient.invalidateQueries({ queryKey: ["invitations"] });
     },
+    // The invitation stays open when the email fails. The list then lets the administrator send it again.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["invitations"] }),
   });
 }
 
@@ -55,10 +57,10 @@ function MembersPage() {
   });
   const invitations = useQuery({
     queryKey: ["invitations"],
-    queryFn: async () =>
-      (await api<{ invitations: PublicInvitation[] }>("/api/invitations")).invitations,
+    queryFn: () => api<{ invitations: PublicInvitation[]; byEmail: boolean }>("/api/invitations"),
     enabled: isAdmin,
   });
+  const byEmail = invitations.data?.byEmail === true;
   const [issued, setIssued] = useState<IssuedInvitation | null>(null);
 
   return (
@@ -70,8 +72,14 @@ function MembersPage() {
           dashboards and issue their own API tokens.
         </p>
 
-        {isAdmin ? <InviteForm onIssued={setIssued} /> : null}
-        {issued ? <IssuedLink issued={issued} onDismiss={() => setIssued(null)} /> : null}
+        {isAdmin ? <InviteForm byEmail={byEmail} onIssued={setIssued} /> : null}
+        {issued?.url ? (
+          <IssuedLink issued={issued} url={issued.url} onDismiss={() => setIssued(null)} />
+        ) : issued ? (
+          <p role="status" className="text-positive">
+            Dash sent an invitation to {issued.email} as {USER_ROLE_LABELS[issued.role]}.
+          </p>
+        ) : null}
 
         <Panel
           title="Active members"
@@ -96,8 +104,12 @@ function MembersPage() {
 
         {isAdmin ? (
           <Panel title="Pending invitations">
-            {invitations.data && invitations.data.length > 0 ? (
-              <InvitationsTable invitations={invitations.data} onIssued={setIssued} />
+            {invitations.data && invitations.data.invitations.length > 0 ? (
+              <InvitationsTable
+                invitations={invitations.data.invitations}
+                byEmail={byEmail}
+                onIssued={setIssued}
+              />
             ) : invitations.isError ? (
               <p className="text-negative">
                 {invitations.error instanceof Error
@@ -116,7 +128,13 @@ function MembersPage() {
   );
 }
 
-function InviteForm({ onIssued }: { onIssued: (issued: IssuedInvitation) => void }) {
+function InviteForm({
+  byEmail,
+  onIssued,
+}: {
+  byEmail: boolean;
+  onIssued: (issued: IssuedInvitation) => void;
+}) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("member");
   const invite = useInvite((issued) => {
@@ -127,7 +145,11 @@ function InviteForm({ onIssued }: { onIssued: (issued: IssuedInvitation) => void
   return (
     <Panel
       title="Invite someone"
-      note="Dash creates a sign-up link for you to share. It works once, even while open registration is off, and expires in 7 days."
+      note={
+        byEmail
+          ? "Dash sends an invitation by email. The link works once and expires in 7 days."
+          : "Dash creates a sign-up link for you to share. It works once, even while open registration is off, and expires in 7 days."
+      }
     >
     <Card className="p-5">
     <form
@@ -152,7 +174,7 @@ function InviteForm({ onIssued }: { onIssued: (issued: IssuedInvitation) => void
         </Field>
         <Button variant="primary" type="submit" disabled={invite.isPending}>
           <UserPlus size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          {invite.isPending ? "Creating…" : "Create invite link"}
+          {byEmail ? (invite.isPending ? "Sending…" : "Send invitation") : invite.isPending ? "Creating…" : "Create invite link"}
         </Button>
       </div>
       {invite.isError ? (
@@ -166,12 +188,20 @@ function InviteForm({ onIssued }: { onIssued: (issued: IssuedInvitation) => void
   );
 }
 
-function IssuedLink({ issued, onDismiss }: { issued: IssuedInvitation; onDismiss: () => void }) {
+function IssuedLink({
+  issued,
+  url,
+  onDismiss,
+}: {
+  issued: IssuedInvitation;
+  url: string;
+  onDismiss: () => void;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(issued.url);
+      await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
       setCopied(false);
@@ -190,7 +220,7 @@ function IssuedLink({ issued, onDismiss }: { issued: IssuedInvitation; onDismiss
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <TextInput
           readOnly
-          value={issued.url}
+          value={url}
           aria-label="Invite link"
           onFocus={(event) => event.currentTarget.select()}
           className="bg-background font-mono text-xs"
@@ -338,9 +368,11 @@ function MembersTable({
 
 function InvitationsTable({
   invitations,
+  byEmail,
   onIssued,
 }: {
   invitations: PublicInvitation[];
+  byEmail: boolean;
   onIssued: (issued: IssuedInvitation) => void;
 }) {
   const queryClient = useQueryClient();
@@ -398,7 +430,7 @@ function InvitationsTable({
                         reissue.mutate({ email: invitation.email, role: invitation.role })
                       }
                     >
-                      New link
+                      {byEmail ? "Send again" : "New link"}
                     </Button>
                     <Button
                       type="button"

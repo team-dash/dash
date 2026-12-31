@@ -5,6 +5,7 @@ import {
   isApiTokenFormat,
   publicTokenPrefix,
 } from "@dash/core";
+import { needsEmailVerification } from "./account-email.ts";
 import { getEnv, multiTenancyEnabled } from "./env.ts";
 import { accounts, authenticateAccount, findActiveAccount, type AccountDoc } from "./tenancy/accounts.ts";
 import { getWorkspace } from "./services/workspaces.ts";
@@ -30,10 +31,9 @@ import {
 } from "./crypto.ts";
 import {
   type AuthContext,
-  SESSION_COOKIE,
   SESSION_TTL_MS,
   bearerToken,
-  parseCookies,
+  sessionTokenOf,
 } from "./http.ts";
 
 export class EmailTakenError extends Error {
@@ -70,6 +70,8 @@ export async function createUser(input: {
   password: string;
   role: PublicUser["role"];
   accountState?: "pending";
+  /** True when the person opened a link that Dash sent to this email. */
+  emailVerified?: boolean;
 }): Promise<PublicUser> {
   const id = randomId();
   const createdAt = nowIso();
@@ -85,6 +87,7 @@ export async function createUser(input: {
       passwordHash,
       createdAt,
       ...(input.accountState === "pending" ? { accountState: "pending" as const } : {}),
+      ...(input.emailVerified ? { emailVerifiedAt: createdAt } : {}),
     });
   } catch (error) {
     if (error instanceof MongoServerError && error.code === 11000) {
@@ -276,6 +279,7 @@ export async function createSession(userId: string): Promise<string> {
   } else {
     await assertUserExists(userId);
   }
+  if (await needsEmailVerification(userId)) throw new Error("This person did not confirm the email address");
   const token = generateSessionToken();
   const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await (
@@ -310,7 +314,7 @@ async function sessionOwner(token: string): Promise<string | undefined> {
 
 /** The signed-in account in multi-tenant mode, without an organization. */
 export async function sessionAccount(request: Request): Promise<AccountDoc | undefined> {
-  const token = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE];
+  const token = sessionTokenOf(request);
   const owner = token ? await sessionOwner(token) : undefined;
   return owner ? findActiveAccount(owner) : undefined;
 }
@@ -443,8 +447,7 @@ export async function resolveAuth(request: Request): Promise<AuthContext | undef
     const { authenticateAgentCredential } = await import("./agent-credentials.ts");
     return authenticateAgentCredential(token);
   }
-  const cookies = parseCookies(request.headers.get("cookie"));
-  const sessionToken = cookies[SESSION_COOKIE];
+  const sessionToken = sessionTokenOf(request);
   if (!sessionToken) {
     return undefined;
   }

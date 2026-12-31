@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { createRouter } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { routeTree } from "../../routeTree.gen.ts";
@@ -45,6 +46,8 @@ export interface Caller {
   organization?: string;
   token?: string;
   headers?: Record<string, string>;
+  /** Send no `Origin` header, as a script does. A browser always sends one with a write. */
+  noOrigin?: boolean;
 }
 
 /** Send one request through the tenant middleware to the real route handler. */
@@ -54,6 +57,7 @@ export async function send(method: string, path: string, caller: Caller = {}, bo
     method,
     headers: {
       host: "localhost:3000",
+      ...(caller.noOrigin ? {} : { origin: "http://localhost:3000" }),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...(caller.cookie ? { cookie: caller.cookie } : {}),
       ...(caller.organization ? { [ORGANIZATION_HEADER]: caller.organization } : {}),
@@ -66,7 +70,29 @@ export async function send(method: string, path: string, caller: Caller = {}, bo
   return withRequestTenant(request, () => route.handlers[method]!({ request, params }));
 }
 
+let printed: string[] = [];
+
+/** With no email settings, development prints each email. Keep the text for `emailedToken`. */
+export function captureEmails(): void {
+  printed = [];
+  vi.spyOn(console, "info").mockImplementation((text: unknown) => void printed.push(String(text)));
+}
+
+export function emailsTo(address: string): string[] {
+  return printed.filter((text) => text.includes(`Email to ${address}\n`));
+}
+
+/** The token in the last email to this address. Dash can send an email after the response. */
+export async function emailedToken(address: string, path: string): Promise<string> {
+  return vi.waitFor(() => {
+    const link = new RegExp(`http://localhost:3000${path}#(\\S+)`).exec(emailsTo(address).at(-1) ?? "");
+    if (!link?.[1]) throw new Error(`No email to ${address} has a link to ${path}`);
+    return link[1];
+  });
+}
+
 export async function useFreshTenancy(): Promise<void> {
+  captureEmails();
   await useFreshAppDatabase();
   process.env.DASH_MULTI_TENANCY = "true";
 }
@@ -74,6 +100,7 @@ export async function useFreshTenancy(): Promise<void> {
 export async function destroyTenancy(): Promise<void> {
   await destroyAppDatabase();
   process.env.DASH_MULTI_TENANCY = "false";
+  vi.restoreAllMocks();
 }
 
 export interface TestPerson {
