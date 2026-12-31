@@ -1,6 +1,7 @@
 import { cloudGatewayEnabled, managedInstanceEnabled } from "@dash/cloud";
 import { emailProblems } from "../email.ts";
 import { emailVerificationEnabled, multiTenancyEnabled } from "../env.ts";
+import { assertScheduler } from "../scheduler.ts";
 import { installEgressGuard } from "./egress.ts";
 
 function isOn(value: string | undefined): boolean {
@@ -29,6 +30,7 @@ export function multiTenancyProblems(env: NodeJS.ProcessEnv = process.env, args:
 
 /** Check the configuration and start the connection guard. Run this before the first request. */
 export function startTenancy(): void {
+  assertScheduler();
   if (!multiTenancyEnabled()) {
     const problems = emailVerificationEnabled() ? emailProblems() : [];
     if (problems.length > 0) throw new Error(`Email verification cannot start. ${problems.join(" ")}`);

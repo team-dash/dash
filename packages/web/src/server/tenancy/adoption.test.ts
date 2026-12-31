@@ -11,6 +11,7 @@ import { installEgressGuard } from "./egress.ts";
 import { InstallModeError, claimMove } from "./install-mode.ts";
 import { createOrganization } from "./provisioning.ts";
 import { findMainOrganization, listActiveOrganizations } from "./registry.ts";
+import { affectedSources } from "./source-check.ts";
 import { TEST_PASSWORD, destroyTenancy, emailedToken, send, useFreshTenancy } from "./test-tenancy.ts";
 
 const config = { kind: "postgres", host: "db.example.com", database: "sales", user: "u", password: "p" } as ConnectionConfig;
@@ -91,6 +92,25 @@ describe("the move of an existing install", () => {
       expect((await send("GET", "/api/dashboards", { token })).status).toBe(200);
     }
     for (const { id } of [oldSource, newSource]) expect(await getDataSourceConfig(access, id)).toEqual(config);
+  });
+
+  it("lists the sources that stop after the move, before the move", async () => {
+    const admin = await createUser({ email: "ann@example.com", name: "Ann", password: TEST_PASSWORD, role: "admin" });
+    const sources: Record<string, unknown> = {
+      public: { kind: "postgres", connectionString: "postgres://u:p@8.8.8.8:5432/sales" },
+      private: { kind: "postgres", host: "10.1.2.3", database: "sales" },
+      loopback: { kind: "mongodb", connectionString: "mongodb://u:p@8.8.8.8:27017,[::1]:27017/sales" },
+      native: { kind: "db2", host: "8.8.8.8", database: "sales" },
+    };
+    for (const [name, value] of Object.entries(sources)) {
+      await createDataSource({ name, description: "", config: value as ConnectionConfig, createdBy: admin.id });
+    }
+    const found = (await affectedSources()).map(({ name, reason }) => [name, reason]);
+    expect(found).toEqual([
+      ["loopback", expect.stringContaining("private address ::1")],
+      ["native", expect.stringContaining("Db2 is not available")],
+      ["private", expect.stringContaining("private address 10.1.2.3")],
+    ]);
   });
 
   it("registers one main organization when two servers start together", async () => {

@@ -88,6 +88,7 @@ import { Route as ApiRefreshTickRouteImport } from './routes/api/refresh.tick'
 import { Route as ApiRefreshTriggerDatasetRouteImport } from './routes/api/refresh.trigger-dataset'
 import { Route as ApiRefreshTriggerSourceRouteImport } from './routes/api/refresh.trigger-source'
 import { Route as ApiRefreshValidateDependenciesRouteImport } from './routes/api/refresh.validate-dependencies'
+import { Route as ApiSystemTickRouteImport } from './routes/api/system.tick'
 import { Route as ApiTokensIndexRouteImport } from './routes/api/tokens.index'
 import { Route as ApiTokensIdRouteImport } from './routes/api/tokens.$id'
 import { Route as ApiUsersMeRouteImport } from './routes/api/users/me'
@@ -512,6 +513,11 @@ const ApiRefreshValidateDependenciesRoute =
     path: '/api/refresh/validate-dependencies',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiSystemTickRoute = ApiSystemTickRouteImport.update({
+  id: '/api/system/tick',
+  path: '/api/system/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTokensIndexRoute = ApiTokensIndexRouteImport.update({
   id: '/api/tokens/',
   path: '/api/tokens/',
@@ -701,6 +707,7 @@ export interface FileRoutesByFullPath {
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
+  '/api/system/tick': typeof ApiSystemTickRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
@@ -803,6 +810,7 @@ export interface FileRoutesByTo {
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
+  '/api/system/tick': typeof ApiSystemTickRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
@@ -907,6 +915,7 @@ export interface FileRoutesById {
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
+  '/api/system/tick': typeof ApiSystemTickRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
@@ -1011,6 +1020,7 @@ export interface FileRouteTypes {
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
+    | '/api/system/tick'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
@@ -1113,6 +1123,7 @@ export interface FileRouteTypes {
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
+    | '/api/system/tick'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
@@ -1216,6 +1227,7 @@ export interface FileRouteTypes {
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
+    | '/api/system/tick'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
@@ -1307,6 +1319,7 @@ export interface RootRouteChildren {
   ApiRefreshTriggerDatasetRoute: typeof ApiRefreshTriggerDatasetRoute
   ApiRefreshTriggerSourceRoute: typeof ApiRefreshTriggerSourceRoute
   ApiRefreshValidateDependenciesRoute: typeof ApiRefreshValidateDependenciesRoute
+  ApiSystemTickRoute: typeof ApiSystemTickRoute
   ApiTokensIdRoute: typeof ApiTokensIdRoute
   ApiUsersMeRoute: typeof ApiUsersMeRoute
   ApiWorkspacesIdRoute: typeof ApiWorkspacesIdRouteWithChildren
@@ -1881,6 +1894,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRefreshValidateDependenciesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/system/tick': {
+      id: '/api/system/tick'
+      path: '/api/system/tick'
+      fullPath: '/api/system/tick'
+      preLoaderRoute: typeof ApiSystemTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tokens/': {
       id: '/api/tokens/'
       path: '/api/tokens'
@@ -2229,6 +2249,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRefreshTriggerDatasetRoute: ApiRefreshTriggerDatasetRoute,
   ApiRefreshTriggerSourceRoute: ApiRefreshTriggerSourceRoute,
   ApiRefreshValidateDependenciesRoute: ApiRefreshValidateDependenciesRoute,
+  ApiSystemTickRoute: ApiSystemTickRoute,
   ApiTokensIdRoute: ApiTokensIdRoute,
   ApiUsersMeRoute: ApiUsersMeRoute,
   ApiWorkspacesIdRoute: ApiWorkspacesIdRouteWithChildren,

@@ -2,7 +2,7 @@
  * The class of a server route in multi-tenant mode.
  *
  * - `organization`: the request must name an organization. The handler gets its context.
- * - `account`: the handler works for a person or a client, with no organization.
+ * - `account`: the handler works for a person, a client, or a scheduler, with no organization.
  * - `operator`: the operator area. It has its own sessions and no organization.
  * - `system`: a health check. It skips the host check.
  * - `public`: the handler opens no database.
@@ -25,6 +25,7 @@ const RULES: readonly RouteRule[] = [
   { path: "/oauth/register", class: "account" },
   { path: "/oauth/token", class: "account" },
   { path: "/api/account/organizations", class: "account" },
+  { path: "/api/system/tick", class: "account" },
   { path: "/api/auth/bootstrap", class: "account" },
   { path: "/api/auth/invitation", class: "account" },
   { path: "/api/auth/invitation/accept", class: "account" },

@@ -11,6 +11,7 @@ const REVIEWED: Record<string, string> = {
   "refresh/scan.ts scanTimer": "One timer runs the scan for each organization",
   "refresh/schedule-math.ts zoneFormatters": "Date formats have no organization data",
   "refresh/switch.ts bootWrite": "Only an install with one organization changes it",
+  "scheduler.ts running": "One wake-up works for all organizations",
   "seed.ts seedTasks": "The key is the organization",
   "services/dashboard-view.ts activeCallers": "The key contains the organization",
   "services/dataset-export.ts EMPTY_PROGRESS": "Nothing writes to this list",

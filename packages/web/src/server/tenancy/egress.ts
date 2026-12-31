@@ -70,6 +70,12 @@ export class EgressBlockedError extends Error {
   }
 }
 
+/** True when an address is on a private network, also in development. */
+export function onPrivateNetwork(address: string): boolean {
+  const ip = address.split("%")[0]!;
+  return privateRanges.check(ip, net.isIP(ip) === 6 ? "ipv6" : "ipv4");
+}
+
 /** True when a connection for an organization can go to this address. */
 export function egressAllowed(address: string, port: number): boolean {
   const ip = address.split("%")[0]!;

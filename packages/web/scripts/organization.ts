@@ -3,6 +3,7 @@
  *
  *   pnpm org create --name Acme --email you@example.com
  *   pnpm org list
+ *   pnpm org check
  *   pnpm org verify --email you@example.com
  *   pnpm org operator
  *   pnpm org operator --remove --email you@example.com
@@ -10,7 +11,9 @@
  *
  * `create` makes an organization and sends an invitation to its first admin.
  * With no email settings, the invitation appears in the terminal. `verify`
- * marks the address of one account as confirmed. `operator` prints a one-time
+ * marks the address of one account as confirmed. `check` lists the data sources
+ * that stop in multi-tenant mode, and changes none of them. Run it before you
+ * turn the mode on. `operator` prints a one-time
  * link for a new operator and the two variables that make it work on a server.
  * `single` returns the install
  * in MONGODB_URI to one organization. Stop the server before `single`.
@@ -26,10 +29,12 @@ import { returnToSingleOrganization, tenancyReady } from "../src/server/tenancy/
 import { runInOrganization } from "../src/server/tenancy/context.ts";
 import { createOrganization } from "../src/server/tenancy/provisioning.ts";
 import { listActiveOrganizations } from "../src/server/tenancy/registry.ts";
+import { affectedSources } from "../src/server/tenancy/source-check.ts";
 
 const USAGE = `Use one of these commands:
   pnpm org create --name <name> --email <email>
   pnpm org list
+  pnpm org check
   pnpm org verify --email <email>
   pnpm org operator
   pnpm org operator --remove --email <email>
@@ -55,6 +60,16 @@ async function create(name: string, email: string): Promise<void> {
   console.log(`Invited ${email} as the first admin.`);
 }
 
+async function check(): Promise<void> {
+  if (multiTenancyEnabled()) await tenancyReady();
+  const organizations = multiTenancyEnabled() ? await listActiveOrganizations() : [undefined];
+  for (const organization of organizations) {
+    const affected = await (organization ? runInOrganization(organization, affectedSources) : affectedSources());
+    console.log(`${organization?.name ?? "This install"}: ${affected.length} data sources need a change`);
+    for (const source of affected) console.log(`  ${source.name} (${source.kind}, ${source.id}): ${source.reason}`);
+  }
+}
+
 async function verify(email: string): Promise<void> {
   await tenancyReady();
   if (!(await markEmailVerified(email))) throw new Error(`No account has the email ${email}`);
@@ -76,6 +91,7 @@ async function main(): Promise<void> {
   });
   const email = values.email?.trim().toLowerCase();
   if (positionals[0] === "verify" && email) return verify(email);
+  if (positionals[0] === "check") return check();
   if (!multiTenancyEnabled()) throw new Error("DASH_MULTI_TENANCY is off. This server holds one organization.");
   if (positionals[0] === "operator") {
     if (!values.remove) return printOperatorLink();
