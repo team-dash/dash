@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, IndexDescription } from "mongodb";
 
 /** The collections of the settings database: access, credentials, and organization settings. */
 export const SETTINGS_COLLECTIONS = [
@@ -68,35 +68,35 @@ async function migrateDatasetRowIndex(db: Db): Promise<void> {
 
 /** Create the indexes of the settings database. */
 export async function ensureSettingsIndexes(db: Db): Promise<void> {
-  await Promise.all([
-    db.collection("workspaces").createIndex({ ownerId: 1 }, {
+  await createIndexes(db, [
+    index("workspaces", { ownerId: 1 }, {
       unique: true,
       name: "personal_workspace_owner",
       partialFilterExpression: { kind: "personal" },
     }),
-    db.collection("workspaces").createIndex({ "members.userId": 1 }, { name: "workspace_members" }),
-    db.collection("agent_credentials").createIndex({ secretHash: 1 }, { unique: true, name: "agent_credentials_secret" }),
-    db.collection("agent_credentials").createIndex(
+    index("workspaces", { "members.userId": 1 }, { name: "workspace_members" }),
+    index("agent_credentials", { secretHash: 1 }, { unique: true, name: "agent_credentials_secret" }),
+    index("agent_credentials",
       { workspaceId: 1, userId: 1, revokedAt: 1 },
       { name: "agent_credentials_owner" },
     ),
-    db.collection("users").createIndex({ email: 1 }, { unique: true, name: "users_email" }),
-    db.collection("sessions").createIndex(
+    index("users", { email: 1 }, { unique: true, name: "users_email" }),
+    index("sessions",
       { tokenHash: 1 },
       { unique: true, name: "sessions_token_hash" },
     ),
-    db.collection("sessions").createIndex({ userId: 1 }, { name: "sessions_user" }),
-    db.collection("api_tokens").createIndex(
+    index("sessions", { userId: 1 }, { name: "sessions_user" }),
+    index("api_tokens",
       { tokenHash: 1 },
       { unique: true, name: "api_tokens_token_hash" },
     ),
-    db.collection("api_tokens").createIndex({ userId: 1 }, { name: "api_tokens_user" }),
-    db.collection("api_tokens").createIndex(
+    index("api_tokens", { userId: 1 }, { name: "api_tokens_user" }),
+    index("api_tokens",
       { apiUserId: 1 },
       { name: "api_tokens_api_user", partialFilterExpression: { apiUserId: { $type: "string" } } },
     ),
-    db.collection("api_users").createIndex({ ownerId: 1, createdAt: -1 }, { name: "api_users_owner" }),
-    db.collection("api_tokens").createIndex(
+    index("api_users", { ownerId: 1, createdAt: -1 }, { name: "api_users_owner" }),
+    index("api_tokens",
       { refreshTokenHash: 1 },
       {
         unique: true,
@@ -104,20 +104,20 @@ export async function ensureSettingsIndexes(db: Db): Promise<void> {
         partialFilterExpression: { refreshTokenHash: { $type: "string" } },
       },
     ),
-    db.collection("oauth_codes").createIndex(
+    index("oauth_codes",
       { codeHash: 1 },
       { unique: true, name: "oauth_codes_code_hash" },
     ),
-    db.collection("oauth_codes").createIndex(
+    index("oauth_codes",
       { expiresAt: 1 },
       { expireAfterSeconds: 0, name: "oauth_codes_expiry" },
     ),
-    db.collection("invitations").createIndex(
+    index("invitations",
       { tokenHash: 1 },
       { unique: true, name: "invitations_token_hash" },
     ),
     // One open invitation per email. Re-inviting replaces it instead of adding another link.
-    db.collection("invitations").createIndex(
+    index("invitations",
       { email: 1 },
       {
         unique: true,
@@ -125,56 +125,56 @@ export async function ensureSettingsIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: "pending" },
       },
     ),
-    db.collection("owner_invites").createIndex({ tokenHash: 1 }, { unique: true, name: "owner_invites_hash" }),
+    index("owner_invites", { tokenHash: 1 }, { unique: true, name: "owner_invites_hash" }),
   ]);
 }
 
 /** Create the indexes of the data database. */
 export async function ensureDataIndexes(db: Db): Promise<void> {
   await migrateRefreshJobIndexes(db);
-  await Promise.all([
-    db.collection("dashboards").createIndex({ workspaceId: 1, updatedAt: -1 }, { name: "workspace_dashboards" }),
-    db.collection("datasets").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "workspace_datasets" }),
-    db.collection("datasets").createIndex({ "visibility.kind": 1, createdAt: -1 }, { name: "dataset_visibility" }),
-    db.collection("datasets").createIndex({ "visibility.userIds": 1 }, { name: "dataset_people" }),
-    migrateDatasetRowIndex(db),
-    db.collection("schema_snapshots").createIndex(
+  await migrateDatasetRowIndex(db);
+  await createIndexes(db, [
+    index("dashboards", { workspaceId: 1, updatedAt: -1 }, { name: "workspace_dashboards" }),
+    index("datasets", { workspaceId: 1, createdAt: -1 }, { name: "workspace_datasets" }),
+    index("datasets", { "visibility.kind": 1, createdAt: -1 }, { name: "dataset_visibility" }),
+    index("datasets", { "visibility.userIds": 1 }, { name: "dataset_people" }),
+    index("schema_snapshots",
       { workspaceId: 1, sourceId: 1, createdAt: -1 },
       { name: "schema_snapshots_source" },
     ),
-    db.collection("schema_snapshots").createIndex(
+    index("schema_snapshots",
       { workspaceId: 1, datasetId: 1, createdAt: -1 },
       { name: "schema_snapshots_dataset" },
     ),
-    db.collection("schema_snapshots").createIndex(
+    index("schema_snapshots",
       { workspaceId: 1, subjectKind: 1, sourceId: 1, datasetId: 1, schemaHash: 1 },
       { unique: true, name: "schema_snapshots_hash" },
     ),
-    db.collection("schema_snapshots").createIndex(
+    index("schema_snapshots",
       { expireAt: 1 },
       { expireAfterSeconds: 0, name: "schema_snapshots_ttl" },
     ),
-    db.collection("dependency_edges").createIndex(
+    index("dependency_edges",
       { workspaceId: 1, fromKind: 1, fromId: 1, toKind: 1, toId: 1, resource: 1 },
       { unique: true, name: "dependency_edges_unique" },
     ),
-    db.collection("dependency_edges").createIndex(
+    index("dependency_edges",
       { workspaceId: 1, fromKind: 1, fromId: 1 },
       { name: "dependency_edges_from" },
     ),
-    db.collection("dependency_edges").createIndex(
+    index("dependency_edges",
       { workspaceId: 1, toKind: 1, toId: 1 },
       { name: "dependency_edges_to" },
     ),
-    db.collection("refresh_policies").createIndex(
+    index("refresh_policies",
       { workspaceId: 1, datasetId: 1 },
       { unique: true, name: "refresh_policies_dataset" },
     ),
-    db.collection("refresh_policies").createIndex(
+    index("refresh_policies",
       { workspaceId: 1, updatedAt: -1 },
       { name: "refresh_policies_updated" },
     ),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2",
       { idempotencyKey: 1 },
       {
         unique: true,
@@ -182,16 +182,16 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: { $in: ["queued", "leased"] } },
       },
     ),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2",
       { status: 1, nextAttemptAt: 1, leaseUntil: 1 },
       { name: "refresh_jobs_v2_claim" },
     ),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2",
       { workspaceId: 1, createdAt: -1 },
       { name: "refresh_jobs_v2_workspace" },
     ),
-    db.collection("refresh_jobs_v2").createIndex({ datasetId: 1, status: 1 }, { name: "refresh_jobs_v2_dataset" }),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2", { datasetId: 1, status: 1 }, { name: "refresh_jobs_v2_dataset" }),
+    index("refresh_jobs_v2",
       { workspaceId: 1, datasetId: 1, trigger: 1 },
       {
         unique: true,
@@ -199,7 +199,7 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: { $in: ["queued", "leased"] }, datasetId: { $type: "string" } },
       },
     ),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2",
       { workspaceId: 1 },
       {
         unique: true,
@@ -207,7 +207,7 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: "leased" },
       },
     ),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2",
       { workspaceId: 1, datasetId: 1 },
       {
         unique: true,
@@ -215,7 +215,7 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: "leased", datasetId: { $type: "string" } },
       },
     ),
-    db.collection("refresh_jobs_v2").createIndex(
+    index("refresh_jobs_v2",
       { workspaceId: 1, sourceId: 1 },
       {
         unique: true,
@@ -223,33 +223,33 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
         partialFilterExpression: { status: "leased", sourceId: { $type: "string" } },
       },
     ),
-    db.collection("widget_snapshots").createIndex(
+    index("widget_snapshots",
       { workspaceId: 1, widgetId: 1, createdAt: -1 },
       { name: "widget_snapshots_widget" },
     ),
-    db.collection("refresh_schedules").createIndex(
+    index("refresh_schedules",
       { workspaceId: 1, datasetId: 1 },
       { unique: true, name: "refresh_schedules_dataset" },
     ),
-    db.collection("refresh_schedules").createIndex(
+    index("refresh_schedules",
       { enabled: 1, nextRunAt: 1 },
       { name: "refresh_schedules_due" },
     ),
-    db.collection("refresh_history").createIndex(
+    index("refresh_history",
       { workspaceId: 1, datasetId: 1, createdAt: -1 },
       { name: "refresh_history_dataset" },
     ),
-    db.collection("refresh_audit").createIndex({ workspaceId: 1, createdAt: -1 }, { name: "refresh_audit_workspace" }),
+    index("refresh_audit", { workspaceId: 1, createdAt: -1 }, { name: "refresh_audit_workspace" }),
   ]);
 }
 
 /** Create the indexes of the organization registry. */
 export async function ensureControlIndexes(db: Db): Promise<void> {
-  await Promise.all([
-    db.collection("organizations").createIndex({ nameKey: 1 }, { unique: true, name: "organizations_name" }),
+  await createIndexes(db, [
+    index("organizations", { nameKey: 1 }, { unique: true, name: "organizations_name" }),
     // One index over both names. No database can belong to two organizations.
-    db.collection("organizations").createIndex({ databases: 1 }, { unique: true, name: "organizations_databases" }),
-    db.collection("organizations").createIndex(
+    index("organizations", { databases: 1 }, { unique: true, name: "organizations_databases" }),
+    index("organizations",
       { main: 1 },
       { unique: true, name: "organizations_main", partialFilterExpression: { main: true } },
     ),
@@ -258,10 +258,27 @@ export async function ensureControlIndexes(db: Db): Promise<void> {
 
 /** Create the indexes of the accounts database. */
 export async function ensureAccountsIndexes(db: Db): Promise<void> {
-  await Promise.all([
-    db.collection("accounts").createIndex({ email: 1 }, { unique: true, name: "accounts_email" }),
-    db.collection("sessions").createIndex({ tokenHash: 1 }, { unique: true, name: "sessions_token_hash" }),
-    db.collection("sessions").createIndex({ userId: 1 }, { name: "sessions_user" }),
-    db.collection("memberships").createIndex({ accountId: 1 }, { name: "memberships_account" }),
+  await createIndexes(db, [
+    index("accounts", { email: 1 }, { unique: true, name: "accounts_email" }),
+    index("sessions", { tokenHash: 1 }, { unique: true, name: "sessions_token_hash" }),
+    index("sessions", { userId: 1 }, { name: "sessions_user" }),
+    index("memberships", { accountId: 1 }, { name: "memberships_account" }),
   ]);
+}
+
+type NamedIndex = [collection: string, description: IndexDescription];
+
+function index(collection: string, key: IndexDescription["key"], options: Omit<IndexDescription, "key">): NamedIndex {
+  return [collection, { key, ...options }];
+}
+
+/**
+ * Create the indexes with one command for each collection. MongoDB builds only
+ * three indexes at a time, so one command for each index makes a slow queue.
+ */
+async function createIndexes(db: Db, indexes: NamedIndex[]): Promise<void> {
+  const groups = Map.groupBy(indexes, ([collection]) => collection);
+  await Promise.all(
+    [...groups].map(([collection, rows]) => db.collection(collection).createIndexes(rows.map(([, row]) => row))),
+  );
 }

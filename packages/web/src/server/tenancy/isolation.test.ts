@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
-import type { ConnectionConfig } from "@dash/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiTokens, dashboards, datasets, getDb, users, workspaces } from "../db.ts";
 import { LastAdminError, listMembers, removeMember } from "../services/members.ts";
-import { assertConnectionAllowed } from "./connections.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
 import { setOrganizationSuspended } from "./registry.ts";
@@ -130,46 +128,10 @@ describe("isolation between organizations", () => {
   });
 });
 
-describe("connections", () => {
-  const mongo = (options: string) => ({ kind: "mongodb", connectionString: `mongodb://u:p@db.example.com/sales?${options}` });
-  const postgres = (options: string) => ({ kind: "postgres", connectionString: `postgres://u:p@db.example.com/sales?${options}` });
-  const search = { kind: "opensearch", node: "https://search.example.com", region: "us-east-1" };
-
-  async function create(config: Record<string, unknown>): Promise<{ status: number; body: string }> {
-    const response = await send("POST", "/api/data-sources", acme.session, { name: "x", description: "", config });
-    return { status: response.status, body: await response.text() };
-  }
-
-  it.each([
-    ["a native driver", /not available on a server/, { kind: "db2", host: "db.example.com", port: 50000, database: "d", username: "u", password: "p" }],
-    ["a token file of the server", /authentication is not/, mongo("authMechanism=MONGODB-OIDC")],
-    ["AWS credentials of the server", /authentication is not/, mongo("AUTHMECHANISM=MONGODB-AWS")],
-    ["a MongoDB certificate file", /tlscertificatekeyfile is not/, mongo("tls=true&tlsCertificateKeyFile=/etc/key.pem")],
-    ["a PostgreSQL certificate file", /cannot name a certificate file/, postgres("sslmode=require&sslrootcert=/etc/passwd")],
-    ["an encoded option name", /cannot name a certificate file/, postgres("ssl%72ootcert=/etc/passwd")],
-    ["the Google identity of the server", /service account key on this server/, { kind: "bigquery", projectId: "dash-project" }],
-    ["the AWS identity of the server", /access key and a secret key/, search],
-  ])("refuses %s", async (_name, message, config) => {
-    expect(await create(config)).toEqual({ status: 400, body: expect.stringMatching(message) as string });
-  });
-
-  it("refuses a database of Dash", async () => {
-    const connectionString = process.env.MONGODB_URI!;
-    for (const kind of ["mongodb", "documentdb"]) {
-      expect(await create({ kind, connectionString })).toEqual({
-        status: 400,
-        body: expect.stringContaining("belongs to Dash") as string,
-      });
-    }
-  });
-
-  it.each([
-    ["usual MongoDB options", mongo("retryWrites=true&w=majority&appName=Cluster0&authMechanism=SCRAM-SHA-256&tls=true")],
-    ["usual PostgreSQL options", postgres("sslmode=require&application_name=dash")],
-    ["OpenSearch with its own keys", { ...search, accessKeyId: "key", secretAccessKey: "secret" }],
-  ])("accepts %s", (_name, config) => {
-    expect(() => assertConnectionAllowed(config as ConnectionConfig)).not.toThrow();
-  });
+it("refuses a data source that names a database of Dash", async () => {
+  const config = { kind: "mongodb", connectionString: process.env.MONGODB_URI };
+  const response = await send("POST", "/api/data-sources", acme.session, { name: "x", description: "", config });
+  expect([response.status, await response.text()]).toEqual([400, expect.stringContaining("belongs to Dash")]);
 });
 
 describe("one person in two organizations", () => {

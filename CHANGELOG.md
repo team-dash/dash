@@ -42,6 +42,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- The first start on an empty database is faster. Dash creates the indexes of each collection with one command.
 - `pnpm dev` starts again. The development server no longer puts the native DuckDB file in its dependency bundle.
 - The schema route returns a stable error when a schema read fails for a readable source.
   The response has no host, credential, or connection string.
