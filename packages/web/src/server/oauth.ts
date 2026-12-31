@@ -10,7 +10,9 @@ import {
   type OAuthClientDoc,
 } from "./db.ts";
 import { multiTenancyEnabled, trustsProxy } from "./env.ts";
+import { clientAddress } from "./client-address.ts";
 import { bearerToken } from "./http.ts";
+import { takeAttempt } from "./limits.ts";
 import { runInOrganization } from "./tenancy/context.ts";
 import { newCredentialBody } from "./tenancy/credential-format.ts";
 import { organizationOfBody, organizationOfToken } from "./tenancy/credentials.ts";
@@ -27,6 +29,9 @@ export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 /** An agent stops after 90 days without a refresh. */
 export const AGENT_TTL_MS = 90 * 86_400_000;
 const CODE_TTL_MS = 5 * 60_000;
+/** A server with many organizations deletes a client that no person approves in this time. */
+const UNUSED_CLIENT_TTL_MS = 7 * 86_400_000;
+const CLIENTS_PER_HOUR = 30;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BLOCKED_SCHEMES = new Set([
@@ -212,7 +217,11 @@ const registrationSchema = z.object({
 });
 
 /** RFC 7591 dynamic client registration. The endpoint is public, as the MCP spec expects. */
-export async function registerClient(input: unknown): Promise<OAuthResult> {
+export async function registerClient(input: unknown, request: Request): Promise<OAuthResult> {
+  const limited = multiTenancyEnabled();
+  if (limited && !(await takeAttempt(`oauth-register:${clientAddress(request)}`, CLIENTS_PER_HOUR, 3_600_000))) {
+    return oauthError(429, "too_many_requests", "Too many clients registered from this address. Try again later.");
+  }
   const parsed = registrationSchema.safeParse(input);
   if (!parsed.success) {
     return oauthError(400, "invalid_client_metadata", "The client metadata is not valid.");
@@ -249,6 +258,7 @@ export async function registerClient(input: unknown): Promise<OAuthResult> {
     tokenEndpointAuthMethod: method,
     secretHash: secret ? hashSecret(secret) : null,
     createdAt: nowIso(),
+    ...(limited ? { unusedUntil: new Date(Date.now() + UNUSED_CLIENT_TTL_MS) } : {}),
   };
   await (await oauthClients()).insertOne(client);
   return {
@@ -349,6 +359,7 @@ export async function approveAuthorization(input: {
   const { client, redirectUri, codeChallenge, state } = input.request;
   const now = Date.now();
   const tokenId = randomId();
+  await (await oauthClients()).updateOne({ _id: client._id }, { $unset: { unusedUntil: "" } });
   await (await apiTokens()).insertOne({
     _id: tokenId,
     workspaceId: input.workspaceId,

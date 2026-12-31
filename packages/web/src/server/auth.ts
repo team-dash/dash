@@ -31,10 +31,9 @@ import {
 } from "./crypto.ts";
 import {
   type AuthContext,
-  SESSION_COOKIE,
   SESSION_TTL_MS,
   bearerToken,
-  parseCookies,
+  sessionTokenOf,
 } from "./http.ts";
 
 export class EmailTakenError extends Error {
@@ -315,7 +314,7 @@ async function sessionOwner(token: string): Promise<string | undefined> {
 
 /** The signed-in account in multi-tenant mode, without an organization. */
 export async function sessionAccount(request: Request): Promise<AccountDoc | undefined> {
-  const token = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE];
+  const token = sessionTokenOf(request);
   const owner = token ? await sessionOwner(token) : undefined;
   return owner ? findActiveAccount(owner) : undefined;
 }
@@ -448,8 +447,7 @@ export async function resolveAuth(request: Request): Promise<AuthContext | undef
     const { authenticateAgentCredential } = await import("./agent-credentials.ts");
     return authenticateAgentCredential(token);
   }
-  const cookies = parseCookies(request.headers.get("cookie"));
-  const sessionToken = cookies[SESSION_COOKIE];
+  const sessionToken = sessionTokenOf(request);
   if (!sessionToken) {
     return undefined;
   }

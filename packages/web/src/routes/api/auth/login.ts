@@ -5,6 +5,7 @@ import { multiTenancyEnabled } from "~/server/env";
 import { error, readJson } from "~/server/http";
 import { ensureSeeded } from "~/server/seed";
 import { signInResponse } from "~/server/sign-in";
+import { limitedPasswordCheck, tooManyAttempts } from "~/server/sign-in-limit";
 
 const bodySchema = z.object({
   email: z.string().email(),
@@ -21,7 +22,11 @@ export const Route = createFileRoute("/api/auth/login")({
           return error(400, "Invalid login payload", "invalid_body");
         }
         const authenticate = multiTenancyEnabled() ? authenticateAccountPassword : authenticatePassword;
-        const user = await authenticate(parsed.data.email.trim().toLowerCase(), parsed.data.password);
+        const email = parsed.data.email.trim().toLowerCase();
+        const user = await limitedPasswordCheck(request, email, () => authenticate(email, parsed.data.password)).catch(
+          tooManyAttempts,
+        );
+        if (user instanceof Response) return user;
         if (!user) {
           return error(401, "Invalid email or password", "invalid_credentials");
         }

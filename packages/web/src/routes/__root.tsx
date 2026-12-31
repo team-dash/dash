@@ -5,6 +5,7 @@ import {
   Scripts,
   createRootRouteWithContext,
   retainSearchParams,
+  useRouter,
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { APPEARANCE_SCRIPT, followAppearance } from "~/lib/appearance";
@@ -51,6 +52,7 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const nonce = useRouter().options.ssr?.nonce;
   return (
     // The head script sets the `dark` class, `data-appearance` and `color-scheme` on
     // <html> before React starts. `suppressHydrationWarning` tells React to keep them.
@@ -59,11 +61,11 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
         {/* The server sends the full page, and it does not know the Appearance choice.
             This script runs before the first paint, so the page does not show the wrong
-            colors and then change. Dash sets no `script-src` policy (only
-            `frame-ancestors` on /oauth/authorize), so the browser runs an inline script.
+            colors and then change. With many organizations, a page has a content security
+            policy, and the nonce lets the browser run this script.
             A media query alone is not sufficient here: it cannot read a Light or Dark
             choice that is different from the device. */}
-        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
       </head>
       <body>
         {children}

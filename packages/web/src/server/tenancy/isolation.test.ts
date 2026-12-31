@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { apiTokens, dashboards, datasets, getDb, users, workspaces } from "../db.ts";
+import { apiTokens, dashboards, datasets, getDb, oauthClients, users, workspaces } from "../db.ts";
 import { LastAdminError, listMembers, removeMember } from "../services/members.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
@@ -10,7 +10,8 @@ import {
   createPerson,
   createTestOrganization,
   destroyTenancy,
-  emailedToken, send,
+  emailedToken,
+  send,
   useFreshTenancy,
   type Caller,
   type TestPerson,
@@ -287,6 +288,8 @@ describe("OAuth connection", () => {
     const approval = { query: query.toString(), name: "Agent", decision: "approve", role: "data_analyst" };
     expect((await send("POST", "/api/oauth/authorize", { cookie: acme.person.cookie }, approval)).status).toBe(400);
     const approved = await read<{ redirectTo: string }>(await send("POST", "/api/oauth/authorize", acme.session, approval));
+    // Dash deletes a client only when no person approved it.
+    expect(await (await oauthClients()).findOne({ _id: client.client_id })).not.toHaveProperty("unusedUntil");
     const code = new URL(approved.redirectTo).searchParams.get("code")!;
     const exchange = (value: string) =>
       send("POST", "/oauth/token", {}, {
@@ -317,5 +320,35 @@ describe("OAuth connection", () => {
       client_id: client.client_id,
     });
     expect(refreshed.status).toBe(200);
+  });
+});
+
+describe("a write from a different site", () => {
+  const rename = (headers: Record<string, string>) =>
+    send("POST", "/api/dashboards", { ...acme.session, headers }, { name: "x" });
+
+  it.each([
+    ["a sibling site", { origin: "https://docs.dash.io" }],
+    ["a sibling site that the browser reports", { origin: "http://localhost:3000", "sec-fetch-site": "same-site" }],
+    ["a page that hides its origin", { origin: "null" }],
+  ])("is refused for %s", async (_name, headers) => {
+    const response = await rename(headers);
+    expect([response.status, await response.text()]).toEqual([403, expect.stringContaining("wrong_origin")]);
+  });
+
+  it("is refused when a session request has no origin", async () => {
+    const response = await send("POST", "/api/dashboards", { ...acme.session, noOrigin: true }, { name: "x" });
+    expect(response.status).toBe(403);
+  });
+
+  it("does not sign a person in to a different account", async () => {
+    const caller = { headers: { origin: "https://evil.example" } };
+    const response = await send("POST", "/api/auth/login", caller, { email: "acme@example.com", password: TEST_PASSWORD });
+    expect([response.status, response.headers.get("set-cookie")]).toEqual([403, null]);
+  });
+
+  it("lets a token write with no origin", async () => {
+    const token = await newToken(acme.session);
+    expect((await send("POST", "/api/dashboards", { token, noOrigin: true }, { name: "x" })).status).toBe(201);
   });
 });

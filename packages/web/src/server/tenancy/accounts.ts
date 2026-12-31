@@ -71,10 +71,13 @@ export async function createAccount(input: { email: string; name: string; passwo
   return row;
 }
 
+/** A hash that no password has. The check of an unknown email then takes as long as a check of a known one. */
+const NO_PASSWORD = `scrypt$16384$8$1$${"A".repeat(22)}$${"A".repeat(43)}`;
+
 export async function authenticateAccount(email: string, password: string): Promise<AccountDoc | undefined> {
   const account = await findAccountByEmail(email);
-  if (!account || account.disabledAt) return undefined;
-  return (await verifyPassword(password, account.passwordHash)) ? account : undefined;
+  const correct = await verifyPassword(password, account?.passwordHash ?? NO_PASSWORD);
+  return account && correct && !account.disabledAt ? account : undefined;
 }
 
 /** Add the account to the current organization. The member has the same id as the account. */

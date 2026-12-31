@@ -129,6 +129,8 @@ export interface OAuthClientDoc {
   /** SHA-256 of the client secret. Null for a public client. */
   secretHash: string | null;
   createdAt: string;
+  /** A client that no person approved stops at this time. A Date, for the TTL index. */
+  unusedUntil?: Date;
 }
 
 /** A single-use authorization code. The code itself is never stored. */

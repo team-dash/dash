@@ -1,6 +1,21 @@
 import type { ApiTokenKind, ApiTokenScope, PublicUser, UserRole, Workspace } from "@dash/core";
+import { multiTenancyEnabled } from "./env.ts";
 
 export const SESSION_COOKIE = "dash_session";
+
+/**
+ * The name of the session cookie. In production with many organizations, a
+ * browser accepts the `__Host-` cookie only from this exact address. A
+ * different site below the same domain then cannot set it.
+ */
+function sessionCookieName(): string {
+  const hostOnly = multiTenancyEnabled() && process.env.NODE_ENV === "production";
+  return hostOnly ? `__Host-${SESSION_COOKIE}` : SESSION_COOKIE;
+}
+
+export function sessionTokenOf(request: Request): string | undefined {
+  return parseCookies(request.headers.get("cookie"))[sessionCookieName()] || undefined;
+}
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
 export interface AuthContext {
@@ -57,7 +72,11 @@ export function parseCookies(header: string | null): Record<string, string> {
     }
     const key = part.slice(0, index).trim();
     const value = part.slice(index + 1).trim();
-    out[key] = decodeURIComponent(value);
+    try {
+      out[key] = decodeURIComponent(value);
+    } catch {
+      // A different site below the same domain can set a cookie that is not valid. Ignore it.
+    }
   }
   return out;
 }
@@ -65,7 +84,7 @@ export function parseCookies(header: string | null): Record<string, string> {
 export function sessionCookie(token: string, isProduction: boolean): string {
   const maxAge = Math.floor(SESSION_TTL_MS / 1000);
   const parts = [
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    `${sessionCookieName()}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
@@ -79,7 +98,7 @@ export function sessionCookie(token: string, isProduction: boolean): string {
 
 export function clearSessionCookie(isProduction: boolean): string {
   const parts = [
-    `${SESSION_COOKIE}=`,
+    `${sessionCookieName()}=`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",

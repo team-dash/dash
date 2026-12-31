@@ -46,6 +46,8 @@ export interface Caller {
   organization?: string;
   token?: string;
   headers?: Record<string, string>;
+  /** Send no `Origin` header, as a script does. A browser always sends one with a write. */
+  noOrigin?: boolean;
 }
 
 /** Send one request through the tenant middleware to the real route handler. */
@@ -55,6 +57,7 @@ export async function send(method: string, path: string, caller: Caller = {}, bo
     method,
     headers: {
       host: "localhost:3000",
+      ...(caller.noOrigin ? {} : { origin: "http://localhost:3000" }),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...(caller.cookie ? { cookie: caller.cookie } : {}),
       ...(caller.organization ? { [ORGANIZATION_HEADER]: caller.organization } : {}),

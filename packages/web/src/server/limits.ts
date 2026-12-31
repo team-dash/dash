@@ -30,3 +30,7 @@ export async function takeAttempt(key: string, max: number, windowMs: number): P
   });
   return row !== null && row.count <= max;
 }
+
+export async function clearAttempts(key: string): Promise<void> {
+  await (await rateLimits()).deleteOne({ _id: hashSecret(key) });
+}

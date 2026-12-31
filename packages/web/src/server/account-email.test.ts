@@ -110,11 +110,12 @@ describe("many organizations", () => {
   it("takes the address of a link only from the configuration", async () => {
     vi.stubEnv("DASH_PUBLIC_URL", "https://cloud.example.com");
     vi.stubEnv("DASH_TRUST_PROXY", "true");
-    const headers = { "x-forwarded-host": "localhost:9999", "x-forwarded-proto": "http" };
+    const origin = "https://cloud.example.com";
+    const headers = { origin, "x-forwarded-host": "localhost:9999", "x-forwarded-proto": "http" };
     const response = await send("POST", "/api/auth/password-reset/request", { headers }, { email: "ann@example.com" });
     expect(response.status).toBe(202);
     await vi.waitFor(() => expect(emailsTo("ann@example.com")).toHaveLength(1));
-    expect(emailsTo("ann@example.com")[0]).toContain("https://cloud.example.com/reset-password#");
+    expect(emailsTo("ann@example.com")[0]).toContain(`${origin}/reset-password#`);
     expect(emailsTo("ann@example.com")[0]).not.toContain("9999");
   });
 

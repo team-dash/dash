@@ -265,6 +265,7 @@ export async function ensureAccountsIndexes(db: Db): Promise<void> {
     index("accounts", { email: 1 }, { unique: true, name: "accounts_email" }),
     index("sessions", { tokenHash: 1 }, { unique: true, name: "sessions_token_hash" }),
     index("sessions", { userId: 1 }, { name: "sessions_user" }),
+    index("oauth_clients", { unusedUntil: 1 }, { expireAfterSeconds: 0, name: "oauth_clients_unused" }),
     index("memberships", { accountId: 1 }, { name: "memberships_account" }),
     ...EMAIL_INDEXES,
   ]);

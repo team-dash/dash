@@ -5,6 +5,7 @@ import { agentCredentials, apiTokens, emailTokens, nowIso, sessions, users, type
 import { emailLink, sendEmail } from "./email.ts";
 import { emailVerificationEnabled, multiTenancyEnabled } from "./env.ts";
 import { takeAttempt } from "./limits.ts";
+import { limitedPasswordCheck } from "./sign-in-limit.ts";
 import { accounts, inEachOrganization } from "./tenancy/accounts.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -90,13 +91,19 @@ async function useToken(row: EmailTokenDoc): Promise<boolean> {
  * that they do not own.
  */
 export async function confirmEmail(
+  request: Request,
   token: string,
   password: string,
 ): Promise<{ accountId: string } | "invalid_link" | "invalid_password"> {
   const row = await findToken("verify", token);
   const identity = row && (await findIdentity({ _id: row.accountId }));
   if (!row || !identity) return "invalid_link";
-  if (!(await verifyPassword(password, identity.passwordHash))) return "invalid_password";
+  const correct = await limitedPasswordCheck(
+    request,
+    identity.email,
+    async () => (await verifyPassword(password, identity.passwordHash)) || undefined,
+  );
+  if (!correct) return "invalid_password";
   if (!(await useToken(row))) return "invalid_link";
   await (await identities()).updateOne({ _id: identity._id }, { $set: { emailVerifiedAt: nowIso() } });
   await (await emailTokens()).deleteMany({ accountId: identity._id, kind: "verify" });
@@ -128,6 +135,13 @@ export async function resetPassword(token: string, password: string): Promise<bo
   await (await emailTokens()).deleteMany({ accountId: identity._id });
   await revokeAccess(identity._id);
   return true;
+}
+
+/** Stop the other sessions and the open reset links after a person changes the password. */
+export async function endOtherSessions(accountId: string, keepToken: string | undefined): Promise<void> {
+  const others = keepToken ? { tokenHash: { $ne: hashSecret(keepToken) } } : {};
+  await (await sessions()).deleteMany({ userId: accountId, ...others });
+  await (await emailTokens()).deleteMany({ accountId, kind: "reset" });
 }
 
 /** Mark one address as confirmed with no email. Only the command line uses this function. */
