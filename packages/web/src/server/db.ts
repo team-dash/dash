@@ -380,6 +380,31 @@ async function confirmIdentity(organization: OrganizationRef, settings: Db, data
   }
 }
 
+/**
+ * Remove all data of one organization. The key goes first, so that the saved
+ * connections cannot open again, also when a later step fails. The identity
+ * record goes last, so that a second call can continue.
+ */
+export async function dropOrganizationData(organization: OrganizationRef): Promise<void> {
+  const { settings, data } = await organizationHandles(organization);
+  const dbs = settings === data ? [settings] : [settings, data];
+  for (const db of dbs) {
+    const owner = await readOrganizationIdentity(db);
+    const empty = (await db.listCollections({}, { nameOnly: true }).toArray()).length === 0;
+    if (owner !== organization.id && !empty) throw new Error("A database does not belong to this organization");
+  }
+  await settings.collection<{ _id: string }>("settings").deleteOne({ _id: "data_key" });
+  for (const db of dbs) {
+    // Dash needs only the `readWrite` role for these commands. A view or a system collection is not from Dash.
+    const names = (await db.listCollections({ type: "collection" }, { nameOnly: true }).toArray())
+      .map(({ name }) => name)
+      .filter((name) => name !== IDENTITY_COLLECTION && !name.startsWith("system."));
+    for (const name of names) await db.dropCollection(name);
+    await db.dropCollection(IDENTITY_COLLECTION);
+  }
+  state().databases.delete(organization.id);
+}
+
 async function openOrganization(organization: OrganizationRef): Promise<OpenDatabases> {
   const { settings, data } = await organizationHandles(organization);
   await confirmIdentity(organization, settings, data);

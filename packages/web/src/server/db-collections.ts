@@ -246,7 +246,7 @@ export async function ensureDataIndexes(db: Db): Promise<void> {
   ]);
 }
 
-/** Create the indexes of the organization registry. */
+/** Create the indexes of the organization registry and the operator area. */
 export async function ensureControlIndexes(db: Db): Promise<void> {
   await createIndexes(db, [
     index("organizations", { nameKey: 1 }, { unique: true, name: "organizations_name" }),
@@ -256,6 +256,10 @@ export async function ensureControlIndexes(db: Db): Promise<void> {
       { main: 1 },
       { unique: true, name: "organizations_main", partialFilterExpression: { main: true } },
     ),
+    index("operators", { email: 1 }, { unique: true, name: "operators_email" }),
+    index("operator_sessions", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "operator_sessions_expiry" }),
+    index("operator_invites", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "operator_invites_expiry" }),
+    index("operator_audit", { at: -1 }, { name: "operator_audit_time" }),
   ]);
 }
 

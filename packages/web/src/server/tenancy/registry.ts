@@ -1,3 +1,4 @@
+import type { OrganizationLimits } from "@dash/core";
 import { MongoServerError, type Collection } from "mongodb";
 import { nowIso, platformCollection } from "../db.ts";
 import type { OrganizationRef } from "./context.ts";
@@ -19,6 +20,10 @@ export interface OrganizationDoc {
   main?: true;
   createdAt: string;
   updatedAt: string;
+  privateRanges?: string[];
+  limits?: Partial<OrganizationLimits>;
+  /** Set while the status is `deleting`. Dash removes the data after this time. */
+  deleteAfter?: string;
 }
 
 export class OrganizationNameTakenError extends Error {
@@ -33,7 +38,8 @@ export function organizations(): Promise<Collection<OrganizationDoc>> {
 }
 
 export function organizationRef(row: OrganizationDoc): OrganizationRef {
-  return { id: row._id, name: row.name, settingsDatabase: row.settingsDatabase, dataDatabase: row.dataDatabase };
+  const { _id: id, name, settingsDatabase, dataDatabase, privateRanges, limits } = row;
+  return { id, name, settingsDatabase, dataDatabase, privateRanges, limits };
 }
 
 /** Read the registry each time, so that a suspension applies to the next request. */
@@ -60,7 +66,7 @@ export async function listOrganizations(): Promise<OrganizationRef[]> {
   return rows.map(organizationRef);
 }
 
-function cleanName(name: string): string {
+export function cleanName(name: string): string {
   const clean = name.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (clean.length < 1 || clean.length > 80) throw new Error("An organization name needs 1 to 80 characters");
   return clean;
@@ -97,6 +103,20 @@ export async function activateOrganization(id: string): Promise<void> {
     { _id: id, status: "provisioning" },
     { $set: { status: "active", updatedAt: nowIso() } },
   );
+}
+
+/** Change the name. Its members see it on the next page. */
+export async function renameOrganization(id: string, input: string): Promise<void> {
+  const name = cleanName(input);
+  try {
+    await (await organizations()).updateOne(
+      { _id: id },
+      { $set: { name, nameKey: name.toLowerCase(), updatedAt: nowIso() } },
+    );
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) throw new OrganizationNameTakenError();
+    throw error;
+  }
 }
 
 /** Suspend an active organization, or make a suspended organization active again. */

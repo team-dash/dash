@@ -64,13 +64,13 @@ function SetupPrompt() {
 function OrganizationNeeded() {
   return (
     <AuthCard title="Create an organization" subtitle="This server has no organization yet.">
-      <p className="text-muted-foreground">Run this command in the Dash repository. Then refresh this page.</p>
-      <pre className="whitespace-pre-wrap rounded-md border border-border bg-hover p-3 text-xs">
-        pnpm org create --name Acme --email you@example.com
-      </pre>
       <p className="text-muted-foreground">
-        The command sends an invitation. With no email settings, the invitation appears in the terminal.
+        An operator creates organizations. In local development, the terminal shows a link that creates the first
+        operator. Emails also appear there.
       </p>
+      <Link to="/operator" className={cn(buttonClass("primary"), "w-full")}>
+        Go to operator sign-in
+      </Link>
     </AuthCard>
   );
 }

@@ -51,6 +51,7 @@ import { randomId } from "../crypto.ts";
 import { datasetRows, datasets, nowIso, users, type DatasetDoc } from "../db.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { datasetUrl } from "../../lib/dataset-links.ts";
+import { OrganizationLimitError, assertRowsFit } from "../tenancy/quotas.ts";
 import { getDataSource, type DataSourceAccess } from "./data-sources.ts";
 
 /** Rows in one stored group. A preview reads only the groups for its page. */
@@ -863,6 +864,10 @@ export async function importMergedDataset(input: {
       : [await sourceRef(access, "a", parsed.spec.sourceA), await sourceRef(access, "b", parsed.spec.sourceB)]
     : [];
   await assertUserExists(input.createdBy);
+  await assertRowsFit(parsed.rows.length).catch((cause: unknown) => {
+    if (cause instanceof OrganizationLimitError) fail("storage_limit", cause.message);
+    throw cause;
+  });
   const id = randomId();
   const snapshotId = randomId();
   const createdAt = nowIso();

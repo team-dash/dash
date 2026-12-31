@@ -6,7 +6,6 @@ const SERVER = new URL("..", import.meta.url).pathname;
 
 /** One process serves all organizations. Each entry says why its state is safe to share. */
 const REVIEWED: Record<string, string> = {
-  "adapters/registry.ts cache": "The key contains the organization",
   "refresh/runner.ts jobTimer": "One timer runs the job for each organization",
   "refresh/scan.ts runningScans": "The key contains the organization",
   "refresh/scan.ts scanTimer": "One timer runs the scan for each organization",

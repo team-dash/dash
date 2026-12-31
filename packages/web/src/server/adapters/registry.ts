@@ -21,18 +21,91 @@ import { OracleAdapter } from "@dash/adapter-oracle";
 import { StripeAdapter } from "@dash/adapter-stripe";
 import { SnowflakeAdapter } from "@dash/adapter-snowflake";
 import { assertConnectionAllowed } from "../tenancy/connections.ts";
-import { organizationKey } from "../tenancy/context.ts";
+import { currentOrganization, organizationKey } from "../tenancy/context.ts";
+import { withQuerySlot } from "../tenancy/quotas.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 
-const cache = new Map<string, { fingerprint: string; adapter: DataAdapter }>();
+/** Limits for a server with many organizations. The oldest adapter closes when there are more. */
+const MAX_ORGANIZATION_ADAPTERS = 50;
+const MAX_ADAPTERS = 500;
+const IDLE_MS = 30 * 60_000;
+/** A query can still use an adapter that left the cache. */
+const CLOSE_DELAY_MS = 5 * 60_000;
+
+interface CachedAdapter {
+  organization: string;
+  fingerprint: string;
+  adapter: DataAdapter;
+  usedAt: number;
+}
+
+interface AdapterState {
+  /** The first entry is the one that nobody used for the longest time. */
+  cache: Map<string, CachedAdapter>;
+  /** Adapters that left the cache and close soon. */
+  retired: Map<DataAdapter, ReturnType<typeof setTimeout>>;
+}
+
+const STATE = Symbol.for("dash.adapters");
+
+/** The cache is on `globalThis`, so that a request can also close the adapters of the background jobs. */
+function state(): AdapterState {
+  const store = globalThis as typeof globalThis & { [STATE]?: AdapterState };
+  store[STATE] ??= { cache: new Map(), retired: new Map() };
+  return store[STATE];
+}
+
+function retire(key: string): void {
+  const { cache, retired } = state();
+  const entry = cache.get(key);
+  if (!entry) return;
+  cache.delete(key);
+  const timer = setTimeout(() => {
+    retired.delete(entry.adapter);
+    void entry.adapter.close().catch(() => undefined);
+  }, CLOSE_DELAY_MS);
+  timer.unref();
+  retired.set(entry.adapter, timer);
+}
+
+/** Close idle adapters, and the oldest ones when an organization or the server has too many. */
+function trim(organization: string): void {
+  const { cache } = state();
+  const entries = [...cache];
+  const idle = entries.filter(([, entry]) => entry.usedAt < Date.now() - IDLE_MS);
+  const own = entries.filter(([, entry]) => entry.organization === organization);
+  const extra = [
+    ...own.slice(0, Math.max(0, own.length - MAX_ORGANIZATION_ADAPTERS)),
+    ...entries.slice(0, Math.max(0, entries.length - MAX_ADAPTERS)),
+  ];
+  for (const [key] of [...idle, ...extra]) retire(key);
+}
+
+/** Close all connections of one organization now, for example after a suspension. */
+export async function closeOrganizationAdapters(organization: string): Promise<void> {
+  const { cache } = state();
+  const own = [...cache].filter(([, entry]) => entry.organization === organization);
+  for (const [key] of own) cache.delete(key);
+  await Promise.allSettled(own.map(([, entry]) => entry.adapter.close()));
+}
+
+const LIMITED = new Set<PropertyKey>(["query", "introspectSchema", "testConnection", "countRows", "maxWatermark", "checksum"]);
+
+/** Count each call to a data source as one query of the organization. */
+function withLimit(adapter: DataAdapter): DataAdapter {
+  return new Proxy(adapter, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target) as unknown;
+      if (typeof value !== "function") return value;
+      const call = value.bind(target) as (...args: unknown[]) => Promise<unknown>;
+      return LIMITED.has(property) ? (...args: unknown[]) => withQuerySlot(() => call(...args)) : call;
+    },
+  });
+}
 
 /** The cache key includes the organization and the workspace. A different one cannot reuse the connection. */
 export function adapterCacheKey(workspaceId: string, dataSourceId: string): string {
   return `${organizationKey()}${workspaceId.length}:${workspaceId}\0${dataSourceId.length}:${dataSourceId}`;
-}
-
-function fingerprint(config: ConnectionConfig): string {
-  return JSON.stringify(config);
 }
 
 function createAdapter(config: ConnectionConfig): DataAdapter {
@@ -91,15 +164,25 @@ export function getAdapter(
   dataSourceId: string,
   config: ConnectionConfig,
 ): DataAdapter {
+  const { cache } = state();
+  const organization = currentOrganization();
   const key = adapterCacheKey(workspaceId, dataSourceId);
   const existing = cache.get(key);
-  const mark = fingerprint(config);
+  // An open connection stays open after an operator closes a private range. A new adapter does not have it.
+  const mark = JSON.stringify([config, organization?.privateRanges ?? []]);
   if (existing && existing.fingerprint === mark) {
+    existing.usedAt = Date.now();
+    // The last entry is the newest one.
+    cache.delete(key);
+    cache.set(key, existing);
     return existing.adapter;
   }
   void existing?.adapter.close().catch(() => undefined);
-  const adapter = createAdapter(config);
-  cache.set(key, { fingerprint: mark, adapter });
+  const created = createAdapter(config);
+  const adapter = organization ? withLimit(created) : created;
+  cache.delete(key);
+  cache.set(key, { organization: organization?.id ?? "", fingerprint: mark, adapter, usedAt: Date.now() });
+  if (organization) trim(organization.id);
   return adapter;
 }
 
@@ -108,9 +191,15 @@ export function getAdapter(
  * open, and an open socket stops Node from exiting after the HTTP server stops.
  */
 export async function closeAdapters(): Promise<void> {
-  const open = [...cache.values()];
+  const { cache, retired } = state();
+  const open = [...cache.values()].map(({ adapter }) => adapter);
+  for (const [adapter, timer] of retired) {
+    clearTimeout(timer);
+    open.push(adapter);
+  }
   cache.clear();
-  const results = await Promise.allSettled(open.map(({ adapter }) => adapter.close()));
+  retired.clear();
+  const results = await Promise.allSettled(open.map((adapter) => adapter.close()));
   const reasons = results.flatMap((result) =>
     result.status === "rejected" ? [result.reason] : [],
   );

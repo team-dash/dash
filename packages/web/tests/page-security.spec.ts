@@ -13,7 +13,7 @@ test("a page works under its policy, and an injected script does not run", async
   const response = await page.goto(LOGIN);
   expect(response?.headers()["content-security-policy"]).toContain("script-src 'self' 'nonce-");
   // The heading comes from a request of the page script. The class comes from the script in the head.
-  await expect(page.getByRole("heading", { name: "Create an organization" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Create an organization|Welcome back/ })).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(problems).toEqual([]);
 

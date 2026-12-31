@@ -2,6 +2,7 @@ import dns from "node:dns";
 import http from "node:http";
 import net from "node:net";
 import { currentOrganization } from "./context.ts";
+import { inPrivateRanges } from "./private-ranges.ts";
 
 /** Address ranges that are not on the public internet, in CIDR notation. */
 const PRIVATE_RANGES = [
@@ -77,7 +78,9 @@ export function egressAllowed(address: string, port: number): boolean {
   const family = version === 6 ? "ipv6" : "ipv4";
   // The documented local setup keeps its sample sources on loopback.
   if (process.env.NODE_ENV !== "production" && loopback.check(ip, family)) return true;
-  return !privateRanges.check(ip, family) && !state().own.get(port)?.check(ip, family);
+  // The servers of the Dash databases stay closed, also in a range that an operator opened.
+  if (state().own.get(port)?.check(ip, family)) return false;
+  return !privateRanges.check(ip, family) || inPrivateRanges(currentOrganization()?.privateRanges, ip, family);
 }
 
 /** The lookup function for the MongoDB client of Dash. It lets that client reach a private address. */

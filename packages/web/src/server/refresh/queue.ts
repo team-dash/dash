@@ -11,6 +11,7 @@ import {
 import { writeRefreshAuditRecord } from "./audit.ts";
 import { sha256Hex } from "./hash.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
+import { jobFits } from "../tenancy/quotas.ts";
 
 export const JOB_LEASE_MS = 5 * 60_000;
 export const JOB_HEARTBEAT_MS = 30_000;
@@ -123,7 +124,7 @@ export async function enqueueRefreshJobInsert(input: {
   if (existing) return { job: existing, inserted: false, disabled: false, rateLimited: false };
   const since = new Date(Date.now() - WORKSPACE_ENQUEUE_WINDOW_MS).toISOString();
   const recent = await collection.countDocuments({ workspaceId: input.workspaceId, createdAt: { $gte: since } });
-  if (recent >= WORKSPACE_ENQUEUE_CAP) {
+  if (recent >= WORKSPACE_ENQUEUE_CAP || !(await jobFits())) {
     return { job: null, inserted: false, disabled: false, rateLimited: true };
   }
   const createdAt = nowIso();

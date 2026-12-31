@@ -91,7 +91,9 @@ const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
  * site. A token does not have this risk, because a page must know it.
  */
 async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
-  if (!path.startsWith("/api/") || READ_METHODS.includes(request.method) || bearerToken(request)) return true;
+  if (READ_METHODS.includes(request.method)) return true;
+  const operator = path.startsWith("/operator/");
+  if (!operator && (!path.startsWith("/api/") || bearerToken(request))) return true;
   const configured = process.env.DASH_PUBLIC_URL?.trim();
   const context = { request } as Parameters<typeof isCsrfRequestAllowed>[1];
   return isCsrfRequestAllowed(
@@ -101,7 +103,7 @@ async function acceptsOrigin(request: Request, path: string): Promise<boolean> {
         (configured !== undefined && URL.canParse(configured) && new URL(configured).origin === origin) ||
         (process.env.NODE_ENV !== "production" && URL.canParse(origin) && new URL(origin).host === hostOf(request)?.host),
       // A browser always names the origin of a write. A script with no cookie does not need one.
-      allowRequestsWithoutOriginCheck: sessionTokenOf(request) === undefined,
+      allowRequestsWithoutOriginCheck: !operator && sessionTokenOf(request) === undefined,
     },
     context,
   );
@@ -127,9 +129,9 @@ export async function withRequestTenant<T>(request: Request, next: () => T | Pro
       { status: 403, headers: { "cache-control": "no-store" } },
     );
   }
-  if (area !== "organization" && area !== "account") return next();
+  if (area === undefined || area === "system" || area === "public") return next();
   await tenancyReady();
-  if (area === "account") return next();
+  if (area !== "organization") return next();
   const resolved = await resolveOrganization(request, path.replace(/\/+$/, ""));
   return "organization" in resolved
     ? runInOrganization(resolved.organization, () => next())

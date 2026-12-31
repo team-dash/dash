@@ -1,4 +1,4 @@
-import { baseDatabase, claimOrganizationDatabases, getDb } from "../db.ts";
+import { baseDatabase, claimOrganizationDatabases, getDb, refreshExecutionControl } from "../db.ts";
 import { tenancyReady } from "./adoption.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { ensureDataKey } from "./data-key.ts";
@@ -16,6 +16,12 @@ export async function provisionOrganization(row: OrganizationDoc): Promise<Organ
   await runInOrganization(organization, async () => {
     await getDb();
     await ensureDataKey(false);
+    // Each organization has its own switch. `DASH_REFRESH_EXECUTION` can still turn all refreshes off.
+    await (await refreshExecutionControl()).updateOne(
+      { _id: "refresh_execution" },
+      { $setOnInsert: { enabled: true } },
+      { upsert: true },
+    );
   });
   await activateOrganization(organization.id);
   return organization;

@@ -72,7 +72,7 @@ export async function createAccount(input: { email: string; name: string; passwo
 }
 
 /** A hash that no password has. The check of an unknown email then takes as long as a check of a known one. */
-const NO_PASSWORD = `scrypt$16384$8$1$${"A".repeat(22)}$${"A".repeat(43)}`;
+export const NO_PASSWORD = `scrypt$16384$8$1$${"A".repeat(22)}$${"A".repeat(43)}`;
 
 export async function authenticateAccount(email: string, password: string): Promise<AccountDoc | undefined> {
   const account = await findAccountByEmail(email);
@@ -116,6 +116,11 @@ export async function rememberMembership(accountId: string, organizationId: stri
 
 export async function forgetMembership(accountId: string, organizationId: string): Promise<void> {
   await (await membershipHints()).deleteOne({ _id: `${accountId}:${organizationId}` });
+}
+
+/** Remove an organization from the lists of all accounts. */
+export async function forgetOrganization(organizationId: string): Promise<void> {
+  await (await membershipHints()).deleteMany({ organizationId });
 }
 
 /** Run a function in each organization of one account. A suspended organization is also in the list. */

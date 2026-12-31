@@ -4,11 +4,15 @@
  *   pnpm org create --name Acme --email you@example.com
  *   pnpm org list
  *   pnpm org verify --email you@example.com
+ *   pnpm org operator
+ *   pnpm org operator --remove --email you@example.com
  *   pnpm org single
  *
  * `create` makes an organization and sends an invitation to its first admin.
  * With no email settings, the invitation appears in the terminal. `verify`
- * marks the address of one account as confirmed. `single` returns the install
+ * marks the address of one account as confirmed. `operator` prints a one-time
+ * link for a new operator and the two variables that make it work on a server.
+ * `single` returns the install
  * in MONGODB_URI to one organization. Stop the server before `single`.
  * This script does not run on a production host.
  */
@@ -17,13 +21,32 @@ import { markEmailVerified } from "../src/server/account-email.ts";
 import { closeDb } from "../src/server/db.ts";
 import { multiTenancyEnabled } from "../src/server/env.ts";
 import { OPERATOR, invitePerson } from "../src/server/services/members.ts";
+import { newOperatorLink, removeOperator } from "../src/server/operator/operators.ts";
 import { returnToSingleOrganization, tenancyReady } from "../src/server/tenancy/adoption.ts";
 import { runInOrganization } from "../src/server/tenancy/context.ts";
 import { createOrganization } from "../src/server/tenancy/provisioning.ts";
 import { listActiveOrganizations } from "../src/server/tenancy/registry.ts";
 
-const USAGE =
-  "Use: pnpm org create --name <name> --email <email>, pnpm org list, pnpm org verify --email <email>, or pnpm org single";
+const USAGE = `Use one of these commands:
+  pnpm org create --name <name> --email <email>
+  pnpm org list
+  pnpm org verify --email <email>
+  pnpm org operator
+  pnpm org operator --remove --email <email>
+  pnpm org single`;
+
+/** This command changes no database. The server accepts the link after you set the two variables. */
+function printOperatorLink(): void {
+  const { url, hash, expiresAt } = newOperatorLink();
+  console.log(`Set these two variables on the server, and start it again:
+
+DASH_OPERATOR_INVITE_HASH=${hash}
+DASH_OPERATOR_INVITE_EXPIRES_AT=${expiresAt.toISOString()}
+
+Then open this link. It works one time, for 24 hours. Do not share it:
+
+${url}`);
+}
 
 async function create(name: string, email: string): Promise<void> {
   const organization = await createOrganization(name);
@@ -49,11 +72,17 @@ async function main(): Promise<void> {
   }
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, email: { type: "string" } },
+    options: { name: { type: "string" }, email: { type: "string" }, remove: { type: "boolean" } },
   });
   const email = values.email?.trim().toLowerCase();
   if (positionals[0] === "verify" && email) return verify(email);
   if (!multiTenancyEnabled()) throw new Error("DASH_MULTI_TENANCY is off. This server holds one organization.");
+  if (positionals[0] === "operator") {
+    if (!values.remove) return printOperatorLink();
+    if (!email || !(await removeOperator(email))) throw new Error("No operator has this email");
+    console.log(`Removed the operator ${email}`);
+    return;
+  }
   if (positionals[0] === "list") {
     await tenancyReady();
     for (const organization of await listActiveOrganizations()) {
