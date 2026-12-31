@@ -24,7 +24,7 @@ import {
 } from "@dash/core";
 import { assertUserExists, findUserById, getSecret, isActiveAccount, toPublicUser } from "../auth.ts";
 import { decryptJson, encryptJson, randomId } from "../crypto.ts";
-import { dataSources, getDb, nowIso, type DataSourceDoc } from "../db.ts";
+import { dataSources, nowIso, settingsCollection, type DataSourceDoc } from "../db.ts";
 import { getWorkspace, listWorkspaces, personalWorkspaceId } from "./workspaces.ts";
 
 /** The workspace a caller selected, and whether that caller may see a source with no owner. */
@@ -162,7 +162,7 @@ interface SampleSeedDoc {
 }
 
 async function sampleWorkspaceBySource(): Promise<Map<string, string>> {
-  const row = await (await getDb()).collection<SampleSeedDoc>("settings").findOne({ _id: "dev-seed" });
+  const row = await (await settingsCollection<SampleSeedDoc>("settings")).findOne({ _id: "dev-seed" });
   const workspaceId = nonEmpty(row?.workspaceId);
   const map = new Map<string, string>();
   if (!workspaceId || !row?.owned) return map;

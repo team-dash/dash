@@ -102,29 +102,29 @@ function requiredSecret(): string {
 }
 
 /** Database name from a MongoDB connection string, or an error when it is missing. */
-export function databaseNameFromUri(uri: string): string {
+export function databaseNameFromUri(uri: string, variable = "MONGODB_URI"): string {
   const value = uri.trim();
   if (!/^mongodb(?:\+srv)?:\/\/\S+$/i.test(value)) {
-    throw new Error("MONGODB_URI must use the mongodb:// or mongodb+srv:// scheme");
+    throw new Error(`${variable} must use the mongodb:// or mongodb+srv:// scheme`);
   }
   let parsed: ConnectionString;
   try {
     parsed = new ConnectionString(value);
   } catch {
-    throw new Error("MONGODB_URI is not a valid MongoDB connection string");
+    throw new Error(`${variable} is not a valid MongoDB connection string`);
   }
   if (mongoUriDisablesTlsVerification(value)) {
-    throw new Error("MONGODB_URI cannot disable TLS verification");
+    throw new Error(`${variable} cannot disable TLS verification`);
   }
-  assertProductionTransport(parsed);
+  assertProductionTransport(parsed, variable);
   const pathname = parsed.pathname.replace(/^\//, "");
   if (!pathname || pathname.includes("/")) {
-    throw new Error("MONGODB_URI must include a database name");
+    throw new Error(`${variable} must include a database name`);
   }
   try {
     return decodeURIComponent(pathname);
   } catch {
-    throw new Error("MONGODB_URI database name is invalid");
+    throw new Error(`${variable} database name is invalid`);
   }
 }
 
@@ -152,14 +152,14 @@ function tlsRequested(parsed: ConnectionString): boolean {
 }
 
 /** Production refuses a remote MongoDB connection that does not use TLS. */
-function assertProductionTransport(parsed: ConnectionString): void {
+function assertProductionTransport(parsed: ConnectionString, variable: string): void {
   if (process.env.NODE_ENV !== "production") {
     return;
   }
   if (parsed.isSRV || tlsRequested(parsed) || parsed.hosts.every(isLoopbackHost)) {
     return;
   }
-  throw new Error("MONGODB_URI must enable TLS in production");
+  throw new Error(`${variable} must enable TLS in production`);
 }
 
 /**
@@ -189,29 +189,74 @@ export function implicitAuthSource(uri: string): string | undefined {
   return "admin";
 }
 
-function requiredMongoUri(): { mongoUri: string; databaseName: string; authSource?: string } {
-  const mongoUri = process.env.MONGODB_URI?.trim();
-  if (!mongoUri) {
+export interface DatabaseTarget {
+  uri: string;
+  name: string;
+  authSource?: string;
+}
+
+function databaseTarget(uri: string, variable: string): DatabaseTarget {
+  return { uri, name: databaseNameFromUri(uri, variable), authSource: implicitAuthSource(uri) };
+}
+
+function sameDatabase(left: DatabaseTarget, right: DatabaseTarget): boolean {
+  const hosts = (target: DatabaseTarget) =>
+    new ConnectionString(target.uri).hosts.map((host) => host.toLowerCase()).sort().join(",");
+  return left.name === right.name && hosts(left) === hosts(right);
+}
+
+/**
+ * The MongoDB databases of this install. `data` is set only when
+ * `DASH_DATA_MONGODB_URI` names a different database than `MONGODB_URI`.
+ */
+function databaseTargets(): { settings: DatabaseTarget; data?: DatabaseTarget } {
+  const uri = process.env.MONGODB_URI?.trim();
+  if (!uri) {
     throw new Error("MONGODB_URI must be set");
   }
-  return {
-    mongoUri,
-    databaseName: databaseNameFromUri(mongoUri),
-    authSource: implicitAuthSource(mongoUri),
-  };
+  const settings = databaseTarget(uri, "MONGODB_URI");
+  const dataUri = process.env.DASH_DATA_MONGODB_URI?.trim();
+  if (!dataUri) return { settings };
+  const data = databaseTarget(dataUri, "DASH_DATA_MONGODB_URI");
+  return sameDatabase(settings, data) ? { settings } : { settings, data };
+}
+
+function demoEnvironmentOn(): boolean {
+  // One switch for the demo host and for a local demo. It enables sample data.
+  return (process.env.DEMO_ENVIRONMENT ?? "").trim().toLowerCase() === "true";
+}
+
+/**
+ * Multi-tenancy is on unless `DASH_MULTI_TENANCY` is `false`. An unknown value
+ * is an error, so that a typing mistake does not select a mode.
+ *
+ * A production server does not use that default yet. It needs an explicit
+ * `true`, and only the demo environment can use `true`. See ADR 0048.
+ */
+export function multiTenancyEnabled(): boolean {
+  const value = (process.env.DASH_MULTI_TENANCY ?? "").trim().toLowerCase();
+  if (value !== "" && value !== "true" && value !== "false") {
+    throw new Error("DASH_MULTI_TENANCY must be true or false");
+  }
+  if (value === "false") return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  if (value === "") return false;
+  if (!demoEnvironmentOn()) {
+    throw new Error("DASH_MULTI_TENANCY=true is not available in production yet. Set DASH_MULTI_TENANCY=false.");
+  }
+  return true;
 }
 
 export function getEnv() {
-  const { mongoUri, databaseName, authSource } = requiredMongoUri();
-  const isProduction = process.env.NODE_ENV === "production";
-  // One switch for the demo host and for a local demo. It enables sample data.
-  const demoEnvironment = (process.env.DEMO_ENVIRONMENT ?? "").trim().toLowerCase() === "true";
+  const { settings, data } = databaseTargets();
   return {
     secret: requiredSecret(),
-    mongoUri,
-    databaseName,
-    authSource,
-    demoEnvironment,
-    isProduction,
+    mongoUri: settings.uri,
+    databaseName: settings.name,
+    authSource: settings.authSource,
+    dataDatabase: data,
+    multiTenancy: multiTenancyEnabled(),
+    demoEnvironment: demoEnvironmentOn(),
+    isProduction: process.env.NODE_ENV === "production",
   };
 }

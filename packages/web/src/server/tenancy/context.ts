@@ -1,0 +1,51 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** One organization, as the registry records it. The server chooses each value. */
+export interface OrganizationRef {
+  id: string;
+  name: string;
+  settingsDatabase: string;
+  dataDatabase: string;
+}
+
+interface TenantStore {
+  organization?: OrganizationRef;
+}
+
+const STORE = Symbol.for("dash.tenancy.context");
+
+/**
+ * The context store is on `globalThis`. Nitro bundles its plugins apart from
+ * the routes, so a module variable exists two times in the built server. A
+ * scheduled job must see the same context as a request.
+ */
+function storage(): AsyncLocalStorage<TenantStore> {
+  const store = globalThis as typeof globalThis & { [STORE]?: AsyncLocalStorage<TenantStore> };
+  store[STORE] ??= new AsyncLocalStorage<TenantStore>();
+  return store[STORE];
+}
+
+/** The error for app state access with no organization. There is no default organization. */
+export class OrganizationContextError extends Error {
+  constructor() {
+    super("This operation has no organization context");
+    this.name = "OrganizationContextError";
+  }
+}
+
+/** Run a function for one organization. A request and a scheduled job use this same function. */
+export function runInOrganization<T>(organization: OrganizationRef, fn: () => T): T {
+  return storage().run({ organization }, fn);
+}
+
+export function currentOrganization(): OrganizationRef | undefined {
+  return storage().getStore()?.organization;
+}
+
+export function requireOrganization(): OrganizationRef {
+  const organization = currentOrganization();
+  if (!organization) {
+    throw new OrganizationContextError();
+  }
+  return organization;
+}

@@ -11,9 +11,9 @@ import { MongoServerError } from "mongodb";
 import {
   apiTokens,
   apiUsers,
-  getDb,
   nowIso,
   sessions,
+  settingsCollection,
   users,
   type ApiTokenDoc,
   type UserDoc,
@@ -131,7 +131,7 @@ export async function activateAccount(userId: string): Promise<PublicUser> {
 }
 
 async function bootstrapAdminId(): Promise<string | undefined> {
-  const settings = (await getDb()).collection<{ _id: string; adminUserId?: string }>("settings");
+  const settings = await settingsCollection<{ _id: string; adminUserId?: string }>("settings");
   const doc = await settings.findOne({ _id: "bootstrap" });
   return doc?.adminUserId;
 }
@@ -176,7 +176,7 @@ export async function findUserById(id: string): Promise<UserDoc | undefined> {
 }
 
 async function writeBootstrapAdminId(userId: string): Promise<boolean> {
-  const settings = (await getDb()).collection<{ _id: string; adminUserId?: string }>("settings");
+  const settings = await settingsCollection<{ _id: string; adminUserId?: string }>("settings");
   try {
     const doc = await settings.findOneAndUpdate(
       { _id: "bootstrap" },

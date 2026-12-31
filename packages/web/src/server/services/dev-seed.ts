@@ -3,7 +3,7 @@ import type { ConnectionConfig, MongoConnectionConfig, PublicUser } from "@dash/
 import { resolveMongoTarget } from "@dash/adapter-mongodb";
 import { ConnectionString } from "mongodb-connection-string-url";
 import type { PlanSource, SeedDomainKey, SeedPlan, SeedSize } from "@dash/seed";
-import { dashboards, getDb, workspaces } from "../db.ts";
+import { dashboards, settingsCollection, workspaces } from "../db.ts";
 import { getEnv } from "../env.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "../shutdown.ts";
 import { createDashboard, deleteDashboard } from "./dashboards.ts";
@@ -148,8 +148,8 @@ export function devSeedEnabled(): boolean {
   return getEnv().demoEnvironment;
 }
 
-async function stateCollection() {
-  return (await getDb()).collection<DevSeedDoc>("settings");
+function stateCollection() {
+  return settingsCollection<DevSeedDoc>("settings");
 }
 
 function emptyDoc(): DevSeedDoc {

@@ -20,6 +20,7 @@ export async function useFreshAppDatabase(): Promise<void> {
   delete process.env.DEMO_ENVIRONMENT;
   delete process.env.DASH_DATABASE_PATH;
   delete process.env.DASH_CLOUD_MANAGED;
+  delete process.env.DASH_DATA_MONGODB_URI;
   delete process.env.DASH_OWNER_INVITE_HASH;
   delete process.env.DASH_OWNER_INVITE_EXPIRES_AT;
   process.env.MONGODB_URI = uniqueAppMongoUri();

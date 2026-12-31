@@ -1,0 +1,114 @@
+# ADR 0048: Multi-tenancy
+
+## Status
+
+Accepted. The work has three pull requests. This ADR covers all of them.
+The first pull request does not change a deployed environment.
+
+## Context
+
+One Dash install holds one organization.
+We want one deployment to serve many organizations on one address.
+`demo.dash.io` is the development address, and `cloud.dash.io` is the production address.
+The primary goal is that one organization can never read the data of a different one.
+
+[ADR 0040](0040-cloud-control-plane.md) and [ADR 0043](0043-cloud-instance-provisioning.md) give each customer a separate instance with its own address.
+That product stays separate from this one.
+
+## Options
+
+1. Keep one database, and add an `organizationId` filter to each query.
+2. Give each organization its own databases, in one process.
+3. Run one process for each organization.
+
+With option 1, one missed filter shows the data of a different customer.
+About 180 calls must all stay correct.
+Option 3 has the strongest isolation and the highest cost for each customer.
+Dash Cloud instances already use it.
+
+## Decision
+
+Use option 2.
+
+### Databases
+
+The name in `MONGODB_URI` is the base name. For `/dash`, the databases are:
+
+| Database | Contents |
+| --- | --- |
+| `dash_control` | The organization registry |
+| `dash_accounts` | Accounts, sessions, and OAuth clients |
+| `dash_o_<id>` | The settings, members, credentials, and sources of one organization |
+| `dash_d_<id>` | The datasets, dashboards, and refresh records of one organization |
+
+The server chooses each name. A request cannot supply one.
+One unique index covers both names of all organizations.
+An organization id has 16 hexadecimal characters.
+
+`DASH_DATA_MONGODB_URI` can put the data databases on a different cluster.
+Dash records where the data is.
+If the variable does not agree with the record, Dash does not start.
+Without that check, a changed variable shows old data or no data.
+
+### Context
+
+Each request and each scheduled job runs in an `AsyncLocalStorage` context that holds one organization.
+`getDb()` and `getDataDb()` read that context.
+Without a context, both throw. There is no default organization.
+The context is on `globalThis`, because the built server has two copies of each server module.
+
+### The organization of a request
+
+A browser request names its organization in the `x-dash-organization-id` header.
+A token, an OAuth code, and an invitation link contain the organization id.
+The id is a hint and not a proof.
+Dash looks for the credential, the membership, and the role in the database of that organization on each request.
+A token with a changed organization id gets a 401.
+A session for an organization that the person is not a member of gets a 404.
+
+A token without an organization id belongs to the first organization, `main`.
+Old and new tokens have different lengths. Dash uses the length to tell them apart.
+
+### Accounts
+
+A person has one account for all organizations. The account proves the identity only.
+The database of each organization holds its members and their roles.
+A person cannot register an account with no invitation.
+
+### Outbound connections
+
+An organization admin chooses the host of a data source.
+Dash therefore examines the address of each outbound socket when it connects.
+In production, it refuses loopback, private, link-local, and metadata addresses, and its own MongoDB servers.
+Dash also separates the connection pools of Node by organization, so that no organization can use an open connection of a different one.
+The SAP HANA, Couchbase, and Db2 drivers are native code, and the check cannot see them.
+Those sources stay off in multi-tenant mode.
+
+### Encryption
+
+Each organization has its own random data key.
+A key that Dash derives from `DASH_SECRET` encrypts the data key.
+The organization id and the source id are authenticated data.
+A ciphertext in a different record or a different organization does not decrypt.
+
+### The switch
+
+`DASH_MULTI_TENANCY` is on by default. The value `false` selects one organization, as before.
+Until `cloud.dash.io` starts, a production server is multi-tenant only when both `DASH_MULTI_TENANCY` and `DEMO_ENVIRONMENT` are `true`.
+Multi-tenancy cannot run together with `DASH_CLOUD_MANAGED` or `DASH_CLOUD_GATEWAY`.
+
+## Consequences
+
+- A missed tenant filter cannot show the data of a different organization, because the query runs in one organization's database.
+- Each organization adds approximately 90 collections and indexes. An Atlas M10 cluster holds approximately 50 organizations.
+- One session can reach each organization of that person. A script flaw in the content of one organization can act in the others. A customer who needs browser separation needs a separate instance.
+- Code execution in the server process reaches each organization.
+- The settings and the data of an organization need backups from the same time.
+- A single-organization install keeps its one database and its behavior.
+
+## References
+
+- [ADR 0014](0014-mcp-oauth.md)
+- [ADR 0040](0040-cloud-control-plane.md)
+- [ADR 0043](0043-cloud-instance-provisioning.md)
+- [ADR 0047](0047-cloud-mcp-gateway.md)

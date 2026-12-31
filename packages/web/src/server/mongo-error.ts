@@ -1,11 +1,12 @@
 import { MongoNetworkError, MongoServerError, MongoServerSelectionError } from "mongodb";
+import { DataLocationError } from "./data-location.ts";
 
 function scrub(message: string): string {
-  const uri = process.env.MONGODB_URI?.trim();
-  if (!uri) {
-    return message;
+  let text = message;
+  for (const uri of [process.env.MONGODB_URI?.trim(), process.env.DASH_DATA_MONGODB_URI?.trim()]) {
+    if (uri) text = text.split(uri).join("[redacted]");
   }
-  return message.split(uri).join("[redacted]");
+  return text;
 }
 
 function serverError(error: unknown): MongoServerError | undefined {
@@ -17,6 +18,9 @@ function serverError(error: unknown): MongoServerError | undefined {
 
 /** Turn driver failures into an operator-facing message with no connection string. */
 export function explainDatabaseError(error: unknown, databaseName: string): Error {
+  if (error instanceof DataLocationError) {
+    return error;
+  }
   if (error instanceof Error && error.message.startsWith("MongoDB user cannot write")) {
     return error;
   }
