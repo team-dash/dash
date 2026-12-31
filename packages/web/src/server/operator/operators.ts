@@ -1,7 +1,9 @@
+import { createHmac } from "node:crypto";
 import { MongoServerError } from "mongodb";
-import { generateSessionToken, hashPassword, hashSecret, randomId, verifyPassword } from "../crypto.ts";
+import { generateSessionToken, hashPassword, hashSecret, randomId, safeEqualHex, verifyPassword } from "../crypto.ts";
 import { nowIso } from "../db.ts";
 import { emailLink } from "../email.ts";
+import { configuredSecret } from "../env.ts";
 import { parseCookies } from "../http.ts";
 import { confirmPassword, limitedPasswordCheck } from "../sign-in-limit.ts";
 import { NO_PASSWORD } from "../tenancy/accounts.ts";
@@ -10,7 +12,9 @@ import { operatorInvites, operatorSessions, operators, type OperatorDoc } from "
 
 /** The browser shares one address with the app, so an operator session is short. */
 const SESSION_MS = 30 * 60 * 1000;
-export const INVITE_MS = 24 * 60 * 60 * 1000;
+/** The usual time for a link that gives access. */
+export const LINK_HOURS = 24;
+export const MAX_LINK_HOURS = 7 * 24;
 export const OPERATOR_PATH = "/operator";
 export const MIN_PASSWORD = 12;
 
@@ -91,30 +95,37 @@ export async function authenticateOperator(
   return limitedPasswordCheck(request, `operator:${email}`, () => passwordOperator(email, password));
 }
 
-/** Create a one-time link that makes one operator. The hash can be public, but not the link. */
-export function newOperatorLink(): { url: string; hash: string; expiresAt: Date } {
-  const token = generateSessionToken();
-  return {
-    url: emailLink(OPERATOR_PATH, token),
-    hash: hashSecret(token),
-    expiresAt: new Date(Date.now() + INVITE_MS),
-  };
+/** The public example secret must not make an operator, so it gives no signature. */
+function linkSignature(payload: string): string | undefined {
+  const secret = configuredSecret();
+  return secret && createHmac("sha256", secret).update(`dash-operator-link:${payload}`).digest("base64url");
 }
 
-export async function storeOperatorInvite(hash: string, expiresAt: Date): Promise<void> {
+/**
+ * Create a one-time link that makes one operator. `DASH_SECRET` signs the
+ * token, so a server with the same secret accepts it with no other setting.
+ */
+export function newOperatorLink(hours = LINK_HOURS): { url: string; expiresAt: Date } {
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const payload = `${expiresAt.getTime()}.${generateSessionToken()}`;
+  const signature = linkSignature(payload);
+  if (!signature) throw new Error("Set DASH_SECRET to the same value as on the server.");
+  return { url: emailLink(OPERATOR_PATH, `${payload}.${signature}`), expiresAt };
+}
+
+/** The end of a signed token, or undefined when this server did not sign it. */
+function signedExpiry(token: string): Date | undefined {
+  const [time = "", nonce = "", signature = ""] = token.split(".");
+  const expected = linkSignature(`${time}.${nonce}`);
+  return expected && safeEqualHex(signature, expected) ? new Date(Number(time)) : undefined;
+}
+
+async function storeOperatorInvite(hash: string, expiresAt: Date): Promise<void> {
   await (await operatorInvites()).updateOne(
     { _id: hash },
     { $setOnInsert: { usedAt: null, expiresAt } },
     { upsert: true },
   );
-}
-
-/** The invite in the environment. A person who can change the environment can add an operator. */
-function environmentInvite(): { hash: string; expiresAt: Date } | undefined {
-  const hash = process.env.DASH_OPERATOR_INVITE_HASH?.trim().toLowerCase() ?? "";
-  const expiresAt = new Date(process.env.DASH_OPERATOR_INVITE_EXPIRES_AT?.trim() ?? "");
-  if (!/^[0-9a-f]{64}$/.test(hash) || !(expiresAt.getTime() > Date.now())) return undefined;
-  return { hash, expiresAt };
 }
 
 /** Create an operator with a one-time link. */
@@ -125,8 +136,9 @@ export async function claimOperatorInvite(input: {
   password: string;
 }): Promise<OperatorDoc> {
   const hash = hashSecret(input.token);
-  const environment = environmentInvite();
-  if (environment?.hash === hash) await storeOperatorInvite(hash, environment.expiresAt);
+  // The record makes the link work only one time.
+  const expiresAt = signedExpiry(input.token);
+  if (expiresAt) await storeOperatorInvite(hash, expiresAt);
   const invites = await operatorInvites();
   const claimed = await invites.updateOne(
     { _id: hash, usedAt: null, expiresAt: { $gt: new Date() } },
@@ -170,7 +182,9 @@ export async function removeOperator(email: string): Promise<boolean> {
 /** In development, print a link when the server has no operator. */
 export async function printFirstOperatorLink(): Promise<void> {
   if (production() || (await (await operators()).findOne({}))) return;
-  const { url, hash, expiresAt } = newOperatorLink();
-  await storeOperatorInvite(hash, expiresAt);
+  // This link is only in the database, so a development server needs no DASH_SECRET.
+  const token = generateSessionToken();
+  await storeOperatorInvite(hashSecret(token), new Date(Date.now() + LINK_HOURS * 60 * 60 * 1000));
+  const url = emailLink(OPERATOR_PATH, token);
   console.info(`\nThis server has no operator. Open this link to create the first one:\n${url}\n`);
 }

@@ -117,7 +117,7 @@ describe("many organizations", () => {
   it("does not count an email that the email service refused", async () => {
     await (await accounts()).updateOne({ _id: ann.account._id }, { $unset: { emailVerifiedAt: "" } });
     vi.stubEnv("RESEND_API_KEY", "re_test");
-    vi.stubEnv("AUTH_EMAIL_FROM", "dash@example.com");
+    vi.stubEnv("EMAIL_FROM", "dash@example.com");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ message: "no" }, { status: 403 }));
     for (let index = 0; index < 6; index += 1) {
@@ -173,7 +173,7 @@ describe("many organizations", () => {
 
   it("keeps the invitation open when the email service refuses the email", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");
-    vi.stubEnv("AUTH_EMAIL_FROM", "dash@example.com");
+    vi.stubEnv("EMAIL_FROM", "dash@example.com");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ name: "validation_error", message: "The domain is not verified" }, { status: 403 }),

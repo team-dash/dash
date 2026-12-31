@@ -149,7 +149,7 @@ Open [http://localhost:3001](http://localhost:3001). The marketing pages need no
 - Plan names, prices, and features are in `packages/site/src/content/plans.ts`. Change a price there, not in a component. [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md) gives the cost of a compute hour and the margin rule.
 - Dash Cloud runs in this website, not on a separate host. Public account creation is closed. A visitor joins the waitlist at `/waitlist/`. Sign-in is at `/login/`, and `/account/` shows the account. Search engines do not index these pages.
 - Passwords use scrypt. A session lasts 30 days in an `HttpOnly` cookie. After 10 failed sign-ins for one email, sign-in for that email stops for 15 minutes.
-- A sign-in link and a code stay off until `AUTH_PASSWORDLESS` is `true`. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `BETTER_AUTH_SECRET` in `.env.local`. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+- A sign-in link and a code stay off until `AUTH_PASSWORDLESS` is `true`. Set `RESEND_API_KEY`, `EMAIL_FROM`, and `BETTER_AUTH_SECRET` in `.env.local`. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 - Billing and the hosted Dash workspace are not built yet.
 - The prices and the `hello@dash.io` address are placeholders until launch.
 
@@ -170,7 +170,7 @@ One Dash server can hold many organizations. Each organization has its own datab
 In production, multi-tenant mode has more requirements:
 
 - `DASH_PUBLIC_URL` must be the `https` address of the server. Dash refuses requests for a different host.
-- `RESEND_API_KEY` and `AUTH_EMAIL_FROM` must be set. See [Email](#email).
+- `RESEND_API_KEY` and `EMAIL_FROM` must be set. See [Email](#email).
 - `DASH_TRUST_PROXY` must be `true` or `false`. Set `true` only when a proxy sends all requests, overwrites `X-Forwarded-Host`, and adds the client address to `X-Forwarded-For`.
 - `DASH_CLOUD_MANAGED`, `DASH_CLOUD_GATEWAY`, and `NODE_USE_ENV_PROXY` must be off.
 - `DASH_EMAIL_VERIFICATION` must not be `false`.
@@ -205,7 +205,17 @@ Each organization has these limits. An operator can change them.
 
 An operator creates organizations at `/operator`. An operator account is separate from all other accounts, and it cannot read the data of an organization.
 
-`pnpm org operator` prints a one-time link and two variables, `DASH_OPERATOR_INVITE_HASH` and `DASH_OPERATOR_INVITE_EXPIRES_AT`. Set the variables on the server, start the server again, and open the link. A development server prints a link at the first start.
+`pnpm org operator` prints a one-time link for a new operator. `DASH_SECRET` signs the link, so the server needs no other setting. Run the command with the `DASH_SECRET` and the `DASH_PUBLIC_URL` of the server:
+
+```bash
+read -rs DASH_SECRET && export DASH_SECRET
+```
+
+```bash
+DASH_PUBLIC_URL=https://dash.example.com pnpm org operator
+```
+
+The link works for 24 hours. Use `--hours` for a different time, up to 168 hours. A person with `DASH_SECRET` can make an operator, so keep it safe. A development server prints a link at the first start.
 
 A session lasts 30 minutes. Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/operator*`. That path contains the pages and the API.
 
@@ -236,7 +246,7 @@ To return to one organization, do these steps:
 
 ### Email
 
-Dash uses [Resend](https://resend.com) to send email. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `DASH_PUBLIC_URL`. With no key, a development server prints each email in the terminal.
+Dash uses [Resend](https://resend.com) to send email. Set `RESEND_API_KEY`, `EMAIL_FROM`, and `DASH_PUBLIC_URL`. With no key, a development server prints each email in the terminal.
 
 Multi-tenant mode always uses email for invitations, address confirmation, and password reset. An install with one organization does the same with `DASH_EMAIL_VERIFICATION=true`. Without that variable, it sends no email.
 
@@ -752,19 +762,12 @@ The workflow deploys the `dash-development` Worker without its secrets. After th
 pnpm exec wrangler secret put DASH_SECRET
 pnpm exec wrangler secret put MONGODB_URI
 pnpm exec wrangler secret put RESEND_API_KEY
-pnpm exec wrangler secret put AUTH_EMAIL_FROM
+pnpm exec wrangler secret put EMAIL_FROM
 ```
 
-The demo holds many organizations. For the first operator, also set the two values that `pnpm org operator` prints:
+The demo holds many organizations. Make a link for the first operator with `pnpm org operator`. See [Operators](#operators).
 
-```bash
-pnpm exec wrangler secret put DASH_OPERATOR_INVITE_HASH
-pnpm exec wrangler secret put DASH_OPERATOR_INVITE_EXPIRES_AT
-```
-
-Then start the container again. A new deploy also starts it again. See [Operators](#operators).
-
-Until each of the first four is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on the named database.
+Until each secret is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on each database that starts with that name. Dash creates two databases for each organization, so `readWriteAnyDatabase` on a separate cluster is the simplest choice.
 
 Cloudflare logging is on for the Worker and the container. The Worker sends Workers Logs: one invocation log per request (method, URL, status, and headers) and its own structured lines. Those are `request blocked` with the reason when a secret is missing, `container started`, and `container stopped` or `container crashed` with the exit code. The container sends whatever the Node server writes to stdout and stderr. In the Cloudflare dashboard, Worker logs are under Workers & Pages → `dash-development` → Logs. Container logs are under Containers → `dash-development-dashcontainer`. Stream the Worker's logs live with:
 
@@ -791,11 +794,11 @@ Password sign-in needs no other secret. The sign-in link stays off until you set
 ```bash
 printf '%s' 'true' | pnpm exec wrangler secret put AUTH_PASSWORDLESS --config wrangler.site.jsonc
 pnpm exec wrangler secret put RESEND_API_KEY --config wrangler.site.jsonc
-pnpm exec wrangler secret put AUTH_EMAIL_FROM --config wrangler.site.jsonc
+pnpm exec wrangler secret put EMAIL_FROM --config wrangler.site.jsonc
 pnpm exec wrangler secret put BETTER_AUTH_SECRET --config wrangler.site.jsonc
 ```
 
-`AUTH_EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY` and `AUTH_EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+`EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY` and `EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 
 Cloudflare logs are on for this Worker and its container also. Worker logs are under Workers & Pages → `dash-site-development` → Logs. Container logs are under Containers → `dash-site-development-sitecontainer`. Next.js exits with code 143 when Cloudflare stops the instance, and the Worker logs that exit as `container stopped`.
 

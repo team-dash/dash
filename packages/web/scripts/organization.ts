@@ -5,7 +5,7 @@
  *   pnpm org list
  *   pnpm org check
  *   pnpm org verify --email you@example.com
- *   pnpm org operator
+ *   pnpm org operator [--hours 24]
  *   pnpm org operator --remove --email you@example.com
  *   pnpm org single
  *
@@ -13,8 +13,8 @@
  * With no email settings, the invitation appears in the terminal. `verify`
  * marks the address of one account as confirmed. `check` lists the data sources
  * that stop in multi-tenant mode, and changes none of them. Run it before you
- * turn the mode on. `operator` prints a one-time
- * link for a new operator and the two variables that make it work on a server.
+ * turn the mode on. `operator` prints a one-time link for a new operator. It
+ * needs the DASH_SECRET and the DASH_PUBLIC_URL of the server, and no database.
  * `single` returns the install
  * in MONGODB_URI to one organization. Stop the server before `single`.
  * This script does not run on a production host.
@@ -25,7 +25,7 @@ import { closeDb } from "../src/server/db.ts";
 import { multiTenancyEnabled } from "../src/server/env.ts";
 import { OPERATOR, invitePerson } from "../src/server/services/members.ts";
 import { COMMAND_LINE, audited } from "../src/server/operator/audit.ts";
-import { newOperatorLink, removeOperator } from "../src/server/operator/operators.ts";
+import { LINK_HOURS, MAX_LINK_HOURS, newOperatorLink, removeOperator } from "../src/server/operator/operators.ts";
 import { returnToSingleOrganization, tenancyReady } from "../src/server/tenancy/adoption.ts";
 import { runInOrganization } from "../src/server/tenancy/context.ts";
 import { createOrganization } from "../src/server/tenancy/provisioning.ts";
@@ -37,19 +37,15 @@ const USAGE = `Use one of these commands:
   pnpm org list
   pnpm org check
   pnpm org verify --email <email>
-  pnpm org operator
+  pnpm org operator [--hours <1 to ${MAX_LINK_HOURS}>]
   pnpm org operator --remove --email <email>
   pnpm org single`;
 
-/** This command changes no database. The server accepts the link after you set the two variables. */
-function printOperatorLink(): void {
-  const { url, hash, expiresAt } = newOperatorLink();
-  console.log(`Set these two variables on the server, and start it again:
-
-DASH_OPERATOR_INVITE_HASH=${hash}
-DASH_OPERATOR_INVITE_EXPIRES_AT=${expiresAt.toISOString()}
-
-Then open this link. It works one time, for 24 hours. Do not share it:
+/** This command changes no database. A server with the same DASH_SECRET accepts the link. */
+function printOperatorLink(hours: number): void {
+  if (!Number.isInteger(hours) || hours < 1 || hours > MAX_LINK_HOURS) throw new Error(USAGE);
+  const { url, expiresAt } = newOperatorLink(hours);
+  console.log(`Open this link. It works one time, until ${expiresAt.toISOString()}. Do not share it:
 
 ${url}`);
 }
@@ -89,14 +85,14 @@ async function main(): Promise<void> {
   }
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, email: { type: "string" }, remove: { type: "boolean" } },
+    options: { name: { type: "string" }, email: { type: "string" }, remove: { type: "boolean" }, hours: { type: "string" } },
   });
   const email = values.email?.trim().toLowerCase();
   if (positionals[0] === "verify" && email) return verify(email);
   if (positionals[0] === "check") return check();
   if (!multiTenancyEnabled()) throw new Error("DASH_MULTI_TENANCY is off. This server holds one organization.");
   if (positionals[0] === "operator") {
-    if (!values.remove) return printOperatorLink();
+    if (!values.remove) return printOperatorLink(Number(values.hours ?? LINK_HOURS));
     if (!email || !(await removeOperator(email))) throw new Error("No operator has this email");
     console.log(`Removed the operator ${email}`);
     return;

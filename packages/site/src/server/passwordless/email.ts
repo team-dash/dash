@@ -10,11 +10,11 @@ export type SignInEmail = {
 /** Reads the Resend key and the From address. A missing value throws at send time. */
 export function readEmailConfig(): { apiKey: string; from: string } {
   const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
-  const from = process.env.AUTH_EMAIL_FROM?.trim() ?? "";
+  const from = process.env.EMAIL_FROM?.trim() ?? "";
   if (!apiKey) throw new PasswordlessConfigError("RESEND_API_KEY is not set.");
-  if (!from) throw new PasswordlessConfigError("AUTH_EMAIL_FROM is not set.");
+  if (!from) throw new PasswordlessConfigError("EMAIL_FROM is not set.");
   if (!from.includes("@") || /[\r\n]/.test(from)) {
-    throw new PasswordlessConfigError("AUTH_EMAIL_FROM must be an email address.");
+    throw new PasswordlessConfigError("EMAIL_FROM must be an email address.");
   }
   return { apiKey, from };
 }

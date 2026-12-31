@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { baseDatabase, closeDb, dashboards } from "../db.ts";
 import { hashSecret } from "../crypto.ts";
@@ -17,7 +18,7 @@ import {
   useFreshTenancy,
   type Caller,
 } from "../tenancy/test-tenancy.ts";
-import { newOperatorLink, storeOperatorInvite } from "./operators.ts";
+import { newOperatorLink } from "./operators.ts";
 import { removeDeletedOrganizations } from "./organizations.ts";
 import { operatorAudit, operatorSessions, operators } from "./store.ts";
 
@@ -38,10 +39,12 @@ function cookieOf(response: Response): string {
   return response.headers.get("set-cookie")!.split(";")[0]!;
 }
 
+function linkToken(hours?: number): string {
+  return newOperatorLink(hours).url.split("#")[1]!;
+}
+
 async function newOperator(): Promise<Caller> {
-  const { url, hash, expiresAt } = newOperatorLink();
-  await storeOperatorInvite(hash, expiresAt);
-  const response = await setup(url.split("#")[1]!);
+  const response = await setup(linkToken());
   expect(response.status).toBe(201);
   return { cookie: cookieOf(response) };
 }
@@ -51,17 +54,31 @@ async function change(operator: Caller, id: string, body: Record<string, unknown
 }
 
 describe("the first operator", () => {
-  it("accepts the link in the environment one time, and only before it expires", async () => {
-    const link = newOperatorLink();
-    const token = link.url.split("#")[1]!;
+  it("accepts a link with its own signature one time, and only before it expires", async () => {
+    const token = linkToken();
+    const [time, nonce, signature] = token.split(".");
+    expect(Number(time) - Date.now()).toBeGreaterThan(23.9 * 60 * 60 * 1000);
+    expect(Number(time) - Date.now()).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+    const later = `${Number(time) + 1}.${nonce}.${signature}`;
+    for (const wrong of [linkToken(-1), later, `${time}.${nonce}.`, `${time}.${nonce}`]) {
+      expect((await setup(wrong)).status, wrong).toBe(400);
+    }
+    vi.stubEnv("DASH_SECRET", "the secret of a different server");
     expect((await setup(token)).status).toBe(400);
-    vi.stubEnv("DASH_OPERATOR_INVITE_HASH", link.hash);
-    vi.stubEnv("DASH_OPERATOR_INVITE_EXPIRES_AT", new Date(Date.now() - 1000).toISOString());
-    expect((await setup(token)).status).toBe(400);
-    vi.stubEnv("DASH_OPERATOR_INVITE_EXPIRES_AT", link.expiresAt.toISOString());
+    vi.stubEnv("DASH_SECRET", "unit-test-secret");
     const answers = await Promise.all(["a@example.com", "b@example.com"].map((email) => setup(token, email)));
     expect(answers.map((answer) => answer.status).sort()).toEqual([201, 400]);
     expect(await (await operators()).countDocuments()).toBe(1);
+  });
+
+  it("makes and accepts no signed link with the public example secret", async () => {
+    vi.stubEnv("DASH_SECRET", "change-me-in-production");
+    expect(() => newOperatorLink()).toThrow("Set DASH_SECRET");
+    const payload = `${Date.now() + 60_000}.nonce`;
+    for (const secret of ["change-me-in-production", "dash-dev-secret", ""]) {
+      const signature = createHmac("sha256", secret).update(`dash-operator-link:${payload}`).digest("base64url");
+      expect((await setup(`${payload}.${signature}`)).status, secret).toBe(400);
+    }
   });
 
   it("does not have an operator area with one organization", async () => {

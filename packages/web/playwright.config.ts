@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
-import { OPERATOR_LINK_HASH } from "./tests/operator-link.ts";
 
 const PORT = 4173;
 // Playwright reads this file again in each worker. The first name stays.
@@ -10,6 +9,7 @@ const mongoPort = process.env.DASH_TEST_MONGODB_PORT ?? "27029";
 // The tests prepare organizations in this database with the functions of the server.
 process.env.MONGODB_URI = `mongodb://dash:dash@${host}:${mongoPort}/${process.env.DASH_BROWSER_TEST_DATABASE}?authSource=admin`;
 process.env.DASH_MULTI_TENANCY = "true";
+process.env.DASH_SECRET = "browser-test-secret";
 
 export default defineConfig({
   testDir: "./tests",
@@ -29,8 +29,7 @@ export default defineConfig({
     env: {
       DASH_MULTI_TENANCY: "true",
       MONGODB_URI: process.env.MONGODB_URI,
-      DASH_OPERATOR_INVITE_HASH: OPERATOR_LINK_HASH,
-      DASH_OPERATOR_INVITE_EXPIRES_AT: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      DASH_SECRET: process.env.DASH_SECRET,
     },
   },
 });

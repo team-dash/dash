@@ -90,15 +90,19 @@ function loadDotEnv(): void {
 
 loadDotEnv();
 
-function requiredSecret(): string {
+/** `DASH_SECRET`, or undefined when it has no value or the value from the example file. */
+export function configuredSecret(): string | undefined {
   const value = process.env.DASH_SECRET?.trim();
-  if (value && value !== PLACEHOLDER_SECRET) {
-    return value;
-  }
+  return value && value !== PLACEHOLDER_SECRET ? value : undefined;
+}
+
+function requiredSecret(): string {
+  const configured = configuredSecret();
+  if (configured) return configured;
   if (process.env.NODE_ENV === "production") {
     throw new Error("DASH_SECRET must be set to a strong value in production");
   }
-  return value || "dash-dev-secret";
+  return process.env.DASH_SECRET?.trim() || "dash-dev-secret";
 }
 
 /** Database name from a MongoDB connection string, or an error when it is missing. */

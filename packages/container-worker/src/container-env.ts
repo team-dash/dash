@@ -69,7 +69,7 @@ export function containerBlockedReason(env: {
   MONGODB_URI?: string;
   DASH_MULTI_TENANCY?: string;
   RESEND_API_KEY?: string;
-  AUTH_EMAIL_FROM?: string;
+  EMAIL_FROM?: string;
   DASH_CLOUD_GATEWAY?: string;
 }): string | undefined {
   if (!secretConfigured(env.DASH_SECRET)) {
@@ -84,7 +84,7 @@ export function containerBlockedReason(env: {
       return "DASH_CLOUD_GATEWAY needs DASH_MULTI_TENANCY=false";
     }
     if (!env.RESEND_API_KEY?.trim()) return "RESEND_API_KEY is not configured";
-    if (!env.AUTH_EMAIL_FROM?.trim()) return "AUTH_EMAIL_FROM is not configured";
+    if (!env.EMAIL_FROM?.trim()) return "EMAIL_FROM is not configured";
   }
   return undefined;
 }
@@ -97,9 +97,7 @@ const COPIED = [
   "DASH_DATA_MONGODB_URI",
   "DASH_EMAIL_VERIFICATION",
   "RESEND_API_KEY",
-  "AUTH_EMAIL_FROM",
-  "DASH_OPERATOR_INVITE_HASH",
-  "DASH_OPERATOR_INVITE_EXPIRES_AT",
+  "EMAIL_FROM",
   "DASH_SCHEDULER",
   "DASH_SCHEDULER_SECRET",
 ] as const;

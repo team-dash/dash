@@ -148,8 +148,8 @@ describe("containerBlockedReason", () => {
     expect(containerBlockedReason(ready)).toBe(undefined);
     const multi = { ...ready, DASH_MULTI_TENANCY: "true" };
     expect(containerBlockedReason(multi)).toBe("RESEND_API_KEY is not configured");
-    expect(containerBlockedReason({ ...multi, RESEND_API_KEY: "key" })).toBe("AUTH_EMAIL_FROM is not configured");
-    const email = { RESEND_API_KEY: "key", AUTH_EMAIL_FROM: "dash@example.com" };
+    expect(containerBlockedReason({ ...multi, RESEND_API_KEY: "key" })).toBe("EMAIL_FROM is not configured");
+    const email = { RESEND_API_KEY: "key", EMAIL_FROM: "dash@example.com" };
     expect(containerBlockedReason({ ...multi, ...email })).toBe(undefined);
     expect(containerBlockedReason({ ...multi, ...email, DASH_CLOUD_GATEWAY: "true" })).toContain("DASH_CLOUD_GATEWAY");
   });

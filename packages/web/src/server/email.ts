@@ -21,17 +21,17 @@ export class EmailNotSentError extends Error {
 
 function emailSettings(env: NodeJS.ProcessEnv = process.env): { apiKey: string; from: string } | undefined {
   const apiKey = env.RESEND_API_KEY?.trim();
-  const from = env.AUTH_EMAIL_FROM?.trim();
+  const from = env.EMAIL_FROM?.trim();
   return apiKey && from ? { apiKey, from } : undefined;
 }
 
 /** Return each problem with the email configuration. Development prints each email in the terminal. */
 export function emailProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   const problems: string[] = [];
-  const from = env.AUTH_EMAIL_FROM?.trim() ?? "";
-  if (from && (!from.includes("@") || /[\r\n]/.test(from))) problems.push("AUTH_EMAIL_FROM must be an email address.");
+  const from = env.EMAIL_FROM?.trim() ?? "";
+  if (from && (!from.includes("@") || /[\r\n]/.test(from))) problems.push("EMAIL_FROM must be an email address.");
   if (env.NODE_ENV !== "production") return problems;
-  if (!emailSettings(env)) problems.push("Set RESEND_API_KEY and AUTH_EMAIL_FROM. Dash sends sign-in links by email.");
+  if (!emailSettings(env)) problems.push("Set RESEND_API_KEY and EMAIL_FROM. Dash sends sign-in links by email.");
   const url = env.DASH_PUBLIC_URL?.trim() ?? "";
   if (!URL.canParse(url) || new URL(url).protocol !== "https:") {
     problems.push("Set DASH_PUBLIC_URL to the https address of this server.");

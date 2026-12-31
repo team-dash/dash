@@ -1,6 +1,6 @@
 export const INVITE_PATH = "/invite";
 
-const TOKEN = /^[A-Za-z0-9_-]{16,200}$/;
+const TOKEN = /^[A-Za-z0-9._-]{16,200}$/;
 
 /**
  * Invitation links carry the token in the URL fragment. Browsers do not send

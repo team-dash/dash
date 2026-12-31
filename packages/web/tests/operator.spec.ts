@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { OPERATOR_LINK_TOKEN } from "./operator-link.ts";
+import { newOperatorLink } from "../src/server/operator/operators.ts";
 
 const PASSWORD = "operator password";
 
@@ -12,7 +12,7 @@ async function change(page: Page, organization: string, title: string, button: s
 }
 
 test("an operator creates, suspends, resumes, and deletes an organization", async ({ page }) => {
-  await page.goto(`/operator#${OPERATOR_LINK_TOKEN}`);
+  await page.goto(`/operator${new URL(newOperatorLink().url).hash}`);
   await page.getByLabel("Name").fill("Op");
   await page.getByLabel("Email").fill("op@example.com");
   await page.getByLabel("Password").fill(PASSWORD);
