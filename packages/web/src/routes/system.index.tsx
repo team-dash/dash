@@ -328,7 +328,7 @@ function OrganizationRow({
             const change = changes.find((item) => item.title === title);
             if (change) onChange(change);
           }}
-          className="w-44"
+          className="ml-auto w-44"
         />
       </td>
     </tr>
