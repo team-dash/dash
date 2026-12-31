@@ -746,14 +746,25 @@ The container runs `node .output/server/index.mjs` from `@dash/web`. One instanc
 
 Cloudflare sends SIGTERM to the container when it sleeps and when a new image rolls out. The Node server then stops its listener and closes the MongoDB client and the cached data-source adapters, so the process exits. If a handle keeps the process alive for 10 seconds after the server closes, the server exits with code 1. A process that stays alive with no listener causes `Error proxying request to container` on each request.
 
-The workflow deploys the `dash-development` Worker without `DASH_SECRET` or `MONGODB_URI`. After that first deploy, set both on that Worker:
+The workflow deploys the `dash-development` Worker without its secrets. After that first deploy, set them on that Worker:
 
 ```bash
 pnpm exec wrangler secret put DASH_SECRET
 pnpm exec wrangler secret put MONGODB_URI
+pnpm exec wrangler secret put RESEND_API_KEY
+pnpm exec wrangler secret put AUTH_EMAIL_FROM
 ```
 
-Until either is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on the named database.
+The demo holds many organizations. For the first operator, also set the two values that `pnpm org operator` prints:
+
+```bash
+pnpm exec wrangler secret put DASH_OPERATOR_INVITE_HASH
+pnpm exec wrangler secret put DASH_OPERATOR_INVITE_EXPIRES_AT
+```
+
+Then start the container again. A new deploy also starts it again. See [Operators](#operators).
+
+Until each of the first four is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on the named database.
 
 Cloudflare logging is on for the Worker and the container. The Worker sends Workers Logs: one invocation log per request (method, URL, status, and headers) and its own structured lines. Those are `request blocked` with the reason when a secret is missing, `container started`, and `container stopped` or `container crashed` with the exit code. The container sends whatever the Node server writes to stdout and stderr. In the Cloudflare dashboard, Worker logs are under Workers & Pages → `dash-development` → Logs. Container logs are under Containers → `dash-development-dashcontainer`. Stream the Worker's logs live with:
 
@@ -784,7 +795,7 @@ pnpm exec wrangler secret put AUTH_EMAIL_FROM --config wrangler.site.jsonc
 pnpm exec wrangler secret put BETTER_AUTH_SECRET --config wrangler.site.jsonc
 ```
 
-`AUTH_EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` does not use these secrets. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+`AUTH_EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY` and `AUTH_EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 
 Cloudflare logs are on for this Worker and its container also. Worker logs are under Workers & Pages → `dash-site-development` → Logs. Container logs are under Containers → `dash-site-development-sitecontainer`. Next.js exits with code 143 when Cloudflare stops the instance, and the Worker logs that exit as `container stopped`.
 
