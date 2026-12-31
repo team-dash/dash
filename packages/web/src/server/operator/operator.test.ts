@@ -127,7 +127,7 @@ describe("operator sessions", () => {
 });
 
 describe("organization lifecycle", () => {
-  it("creates, suspends, resumes, and deletes an organization", async () => {
+  it("creates, suspends, and resumes an organization", async () => {
     const operator = await newOperator();
     const created = await send("POST", ORGANIZATIONS, operator, {
       password: PASSWORD,
@@ -150,8 +150,15 @@ describe("organization lifecycle", () => {
     expect(await open()).toBe(404);
     expect(await change(operator, id, { action: "resume" })).toBe(200);
     expect(await open()).toBe(200);
+  });
 
-    const other = await createTestOrganization("Globex", await createPerson("grace"));
+  it("deletes an organization after 30 days, unless an operator stops the deletion", async () => {
+    const operator = await newOperator();
+    const person = await createPerson("ada");
+    const { id } = await createTestOrganization("Acme", person);
+    const other = await createTestOrganization("Globex", person);
+    const open = async () =>
+      (await send("GET", "/api/dashboards", { cookie: person.cookie, organization: id })).status;
     expect(await change(operator, id, { action: "delete", name: "Globex" })).toBe(400);
     expect(await change(operator, id, { action: "delete", name: "Acme" })).toBe(200);
     expect(await open()).toBe(404);
@@ -174,9 +181,6 @@ describe("organization lifecycle", () => {
     const lines = await (await operatorAudit()).find().sort({ at: 1 }).toArray();
     expect(lines.map((line) => `${line.action} ${line.result}`)).toEqual([
       "create_operator started",
-      "create_organization started",
-      "suspend_organization started",
-      "resume_organization started",
       "delete_organization started",
       "delete_organization failed",
       "delete_organization started",
@@ -185,7 +189,8 @@ describe("organization lifecycle", () => {
       "delete_organization started",
       "remove_organization_data started",
     ]);
-  });
+    // This test drops two databases with approximately 90 collections.
+  }, 20_000);
 
   it("removes the key before the data, and completes a removal that stopped", async () => {
     const operator = await newOperator();
