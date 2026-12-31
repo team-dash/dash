@@ -79,7 +79,8 @@ A person cannot register an account with no invitation.
 
 An organization admin chooses the host of a data source.
 Dash therefore examines the address of each outbound socket when it connects.
-In production, it refuses loopback, private, link-local, and metadata addresses, and its own MongoDB servers.
+A development server accepts loopback, because the local sample sources use it.
+In production, Dash refuses loopback, private, link-local, and metadata addresses, and its own MongoDB servers.
 Dash also separates the connection pools of Node by organization, so that no organization can use an open connection of a different one.
 The SAP HANA, Couchbase, and Db2 drivers are native code, and the check cannot see them.
 Those sources stay off in multi-tenant mode.
@@ -90,6 +91,17 @@ Each organization has its own random data key.
 A key that Dash derives from `DASH_SECRET` encrypts the data key.
 The organization id and the source id are authenticated data.
 A ciphertext in a different record or a different organization does not decrypt.
+
+### The move of an existing install
+
+At the first start in multi-tenant mode, Dash registers the existing database as `main`.
+It copies the accounts and the OAuth clients. The originals stay.
+Only `main` can read connection settings in the old format, which names no organization.
+If a different account already has the email of a member, Dash does not join the two.
+
+The database records the mode. A start with `DASH_MULTI_TENANCY=false` then stops.
+Without that check, the first visitor of an empty single-organization database becomes its administrator.
+`pnpm org single` copies the sign-in details back and removes the record.
 
 ### The switch
 

@@ -28,6 +28,7 @@ import { explainDatabaseError } from "./mongo-error.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "./shutdown.ts";
 import { requireOrganization, type OrganizationRef } from "./tenancy/context.ts";
 import { appDatabaseLookup } from "./tenancy/egress.ts";
+import { assertSingleInstall } from "./tenancy/install-mode.ts";
 import { platformDatabaseName, type PlatformDatabase } from "./tenancy/names.ts";
 
 export interface UserDoc {
@@ -303,6 +304,7 @@ async function openSingle(): Promise<OpenDatabases> {
   const { databaseName, dataDatabase } = getEnv();
   const settings = (await clientFor("settings")).db(databaseName);
   const data = dataDatabase ? (await clientFor("data")).db(dataDatabase.name) : settings;
+  await assertSingleInstall(settings);
   await prepare(settings, data);
   return { settings, data };
 }
@@ -324,6 +326,15 @@ interface OrganizationIdentityDoc {
 
 function identities(db: Db): Collection<OrganizationIdentityDoc> {
   return db.collection<OrganizationIdentityDoc>(IDENTITY_COLLECTION);
+}
+
+/** The database in `MONGODB_URI`. In multi-tenant mode, only the move of an existing install uses it. */
+export async function baseDatabase(): Promise<Db> {
+  return (await clientFor("settings")).db(getEnv().databaseName);
+}
+
+export async function readOrganizationIdentity(db: Db): Promise<string | undefined> {
+  return (await identities(db).findOne({ _id: "organization" }))?.organizationId;
 }
 
 /** Write the organization id into both databases. A database of a different organization is an error. */

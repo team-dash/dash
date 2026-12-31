@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requireOrganization } from "./context.ts";
 import { organizationJob } from "./jobs.ts";
-import { createOrganization, setOrganizationSuspended } from "./registry.ts";
+import { createOrganization } from "./provisioning.ts";
+import { setOrganizationSuspended } from "./registry.ts";
 import { destroyTenancy, useFreshTenancy } from "./test-tenancy.ts";
 
 beforeEach(useFreshTenancy);

@@ -114,7 +114,13 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app starts with no users. Sign-in points at `/register`. The first account becomes the administrator.
+Open [http://localhost:3000](http://localhost:3000). The app starts with no organization. Create one, and sign in with the password that the command shows:
+
+```bash
+pnpm org create --name Acme --email you@example.com
+```
+
+To use one organization with no command, set `DASH_MULTI_TENANCY=false`. Sign-in then points at `/register`, and the first account becomes the administrator. See [Organizations](#organizations).
 
 Set `MONGODB_URI` in `.env` or the environment before starting the app. `pnpm dev` reads the repo `.env`; a variable already set in the environment wins. The path is the database name (`/dash`). Dash creates that database the first time it connects. A username without `authSource` authenticates against `admin`, where Atlas stores SCRAM users, and that user needs the `readWrite` role on the database. Change `DASH_SECRET` before exposing the app.
 
@@ -145,9 +151,53 @@ Open [http://localhost:3001](http://localhost:3001). The marketing pages need no
 
 See [ADR 0011](docs/adr/0011-public-website.md) and [ADR 0012](docs/adr/0012-dash-cloud-accounts.md).
 
+## Organizations
+
+One Dash server can hold many organizations. Each organization has its own databases, encryption key, and connection pools. See [ADR 0048](docs/adr/0048-multi-tenancy.md).
+
+`DASH_MULTI_TENANCY` selects the mode:
+
+| Value | Development | Production |
+| --- | --- | --- |
+| Empty | Many organizations | One organization |
+| `false` | One organization | One organization |
+| `true` | Many organizations | Only with `DEMO_ENVIRONMENT=true`. In other cases, Dash does not start |
+
+In production, multi-tenant mode has more requirements:
+
+- `DASH_PUBLIC_URL` must be the `https` address of the server. Dash refuses requests for a different host.
+- Set `DASH_TRUST_PROXY=true` only when a proxy sends all requests and overwrites `X-Forwarded-Host`.
+- `DASH_CLOUD_MANAGED`, `DASH_CLOUD_GATEWAY`, and `NODE_USE_ENV_PROXY` must be off.
+- The database name in `MONGODB_URI` must have 44 bytes or less. On an Atlas Free or Flex cluster, the limit is 19 bytes.
+- The MongoDB user needs `readWrite` on each database that starts with that name.
+
+A person has one account and can be a member of many organizations. The page address contains `organization=<id>`. Open the account menu to change to a different organization. An API client or an agent uses one token for each organization.
+
+An administrator adds people from **Members**. A person with an account signs in and then opens the invitation link. An administrator can also remove a member. The tokens and agents of that member stop, and the administrators receive the personal workspace.
+
+Some functions change in this mode:
+
+- Registration is closed. Each person needs an invitation.
+- An administrator cannot change the organization name.
+- SAP HANA, Couchbase, and Db2 sources are off. Their drivers open connections that Dash cannot check.
+- In production, a source cannot use a private or local address.
+
+An existing install moves by itself at the first start in multi-tenant mode. Its organization keeps its database, passwords, tokens, and sources. Each person signs in again.
+
+To return to one organization, do these steps:
+
+1. Stop the server.
+2. Run `pnpm org single`. The other organizations stay in their databases, and nobody can open them.
+3. Set `DASH_MULTI_TENANCY=false`.
+4. Start the server.
+
+### Separate data database
+
+`DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster. Set it before the first start. Dash records the location and does not start when the variable changes. Back up both databases at the same time.
+
 ## First account
 
-The app starts with no users. The login page does not show a demo account.
+This section is for an install with one organization. The app starts with no users. The login page does not show a demo account.
 
 There is no separate user-admin CLI. Accounts are created in the product:
 
@@ -408,6 +458,8 @@ The icons are from [lucide-react](https://lucide.dev), with a stroke width of 1.
 
 Most routes require a session cookie or `Authorization: Bearer dash_live_…`. Bootstrap, register, login, invitation preview and accept, healthz, and ping are public. The OAuth discovery, registration, and token endpoints are also public.
 
+In multi-tenant mode, a session request must name its organization in the `x-dash-organization-id` header. A token already contains the organization id.
+
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/healthz` | Public. Confirms the app MongoDB is connected |
@@ -419,9 +471,11 @@ Most routes require a session cookie or `Authorization: Bearer dash_live_…`. B
 | POST | `/api/auth/login` | Sets `dash_session` |
 | POST | `/api/auth/logout` | |
 | GET | `/api/auth/me` | |
+| GET | `/api/account/organizations` | Session only. The organizations of the signed-in person |
 | PATCH | `/api/users/me` | Profile / password |
 | GET | `/api/members` | Everyone in the organization |
 | PATCH | `/api/members/:id` | Change role. Admin session only. The last admin cannot be demoted |
+| DELETE | `/api/members/:id` | Remove a member. Admin session only. Multi-tenant mode only |
 | GET/POST | `/api/invitations` | Admin session only. POST returns the link token once |
 | DELETE | `/api/invitations/:id` | Revoke. Admin session only |
 | GET/PATCH | `/api/settings` | PATCH is admin-only. `allowedEmailDomains` lists the email domains that can create accounts. An empty list allows every domain. |
@@ -509,6 +563,7 @@ A widget link opens a view of the dashboard that shows only that widget. The wid
 | Command | |
 | --- | --- |
 | `pnpm dev` | Start `@dash/web` |
+| `pnpm org create\|list\|single` | Create or list organizations, or return to one organization |
 | `pnpm dev:site` | Start the public website (`@dash/site`) on port 3001 |
 | `pnpm lint` | Biome lint and format check (`@dash/site`) |
 | `pnpm test:services:start` | Start warehouse clusters (Docker Compose) |

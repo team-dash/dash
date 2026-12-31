@@ -6,7 +6,7 @@ import { SESSION_COOKIE } from "../http.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { addMember, createAccount, type AccountDoc } from "./accounts.ts";
 import type { OrganizationRef } from "./context.ts";
-import { createOrganization } from "./registry.ts";
+import { createOrganization } from "./provisioning.ts";
 import { ORGANIZATION_HEADER, withRequestTenant } from "./request.ts";
 
 type Handler = (context: { request: Request; params: Record<string, string> }) => Promise<Response>;

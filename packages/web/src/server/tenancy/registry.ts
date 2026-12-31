@@ -1,8 +1,7 @@
 import { MongoServerError, type Collection } from "mongodb";
-import { claimOrganizationDatabases, getDb, nowIso, platformCollection } from "../db.ts";
-import { ensureDataKey } from "./data-key.ts";
-import { runInOrganization, type OrganizationRef } from "./context.ts";
-import { isOrganizationId, newOrganizationId, organizationDatabaseNames } from "./names.ts";
+import { nowIso, platformCollection } from "../db.ts";
+import type { OrganizationRef } from "./context.ts";
+import { isOrganizationId } from "./names.ts";
 
 export type OrganizationStatus = "provisioning" | "active" | "suspended" | "deleting" | "deleted";
 
@@ -86,27 +85,12 @@ export async function insertOrganization(
   return row;
 }
 
-/**
- * Create both databases and then mark the organization active. A stopped
- * creation stays `provisioning`, and a second call with that row completes it.
- */
-export async function provisionOrganization(row: OrganizationDoc): Promise<OrganizationRef> {
-  const ref = organizationRef(row);
-  await claimOrganizationDatabases(ref);
-  await runInOrganization(ref, async () => {
-    await getDb();
-    await ensureDataKey(false);
-  });
+/** Complete a creation. An organization that an operator suspended does not become active here. */
+export async function activateOrganization(id: string): Promise<void> {
   await (await organizations()).updateOne(
-    { _id: row._id, status: "provisioning" },
+    { _id: id, status: "provisioning" },
     { $set: { status: "active", updatedAt: nowIso() } },
   );
-  return ref;
-}
-
-export async function createOrganization(name: string): Promise<OrganizationRef> {
-  const id = newOrganizationId();
-  return provisionOrganization(await insertOrganization({ _id: id, name, ...organizationDatabaseNames(id) }));
 }
 
 /** Suspend an active organization, or make a suspended organization active again. */

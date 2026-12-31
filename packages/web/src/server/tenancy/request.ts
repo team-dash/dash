@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { multiTenancyEnabled, trustsProxy } from "../env.ts";
 import { SESSION_COOKIE, bearerToken, parseCookies } from "../http.ts";
+import { tenancyReady } from "./adoption.ts";
 import { runInOrganization, runWithRefusal, type OrganizationRef, type OrganizationRefusal } from "./context.ts";
 import { organizationOfToken } from "./credentials.ts";
 import { findActiveOrganization } from "./registry.ts";
@@ -94,7 +95,9 @@ export async function withRequestTenant<T>(request: Request, next: () => T | Pro
       { status: 421, headers: { "cache-control": "no-store" } },
     );
   }
-  if (area !== "organization") return next();
+  if (area !== "organization" && area !== "account") return next();
+  await tenancyReady();
+  if (area === "account") return next();
   const resolved = await resolveOrganization(request, path.replace(/\/+$/, ""));
   return "organization" in resolved
     ? runInOrganization(resolved.organization, () => next())

@@ -6,6 +6,14 @@ All notable changes to Dash are documented here.
 
 ### Added
 
+- One Dash server can hold many organizations. ADR 0048 records the design.
+  Each organization has its own databases, encryption key, and connection pools.
+  `DASH_MULTI_TENANCY` selects the mode. Development uses it when the variable is empty.
+  Production stays on one organization until a later release.
+  `pnpm org create` creates an organization, and `pnpm org single` returns to one organization.
+  An administrator can remove a member in this mode.
+  See [ADR 0048](docs/adr/0048-multi-tenancy.md) and [Organizations](README.md#organizations).
+- `DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster.
 - ADR 0047 records the Cloud MCP gateway for Phase 3.
   The gateway MCP URL is `/api/cloud/gateway/mcp/` on the Cloud site.
   The gateway stays off unless `DASH_CLOUD_INSTANCES` and `DASH_CLOUD_GATEWAY` are both `true`.
@@ -34,6 +42,7 @@ All notable changes to Dash are documented here.
 
 ### Fixed
 
+- `pnpm dev` starts again. The development server no longer puts the native DuckDB file in its dependency bundle.
 - The schema route returns a stable error when a schema read fails for a readable source.
   The response has no host, credential, or connection string.
   The server log keeps a sanitized reason.

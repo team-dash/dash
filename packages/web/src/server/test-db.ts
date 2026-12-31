@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { closeDb, dropDb } from "./db.ts";
 import { resetSeedForTests } from "./seed.ts";
+import { resetAdoptionForTests } from "./tenancy/adoption.ts";
 
 /** Isolated database on the shared adapter-test MongoDB cluster. */
 export function uniqueAppMongoUri(): string {
@@ -16,6 +17,7 @@ export function uniqueAppMongoUri(): string {
 export async function useFreshAppDatabase(): Promise<void> {
   await closeDb();
   resetSeedForTests();
+  resetAdoptionForTests();
   process.env.DASH_SECRET = "unit-test-secret";
   delete process.env.DEMO_ENVIRONMENT;
   delete process.env.DASH_DATABASE_PATH;
@@ -30,4 +32,5 @@ export async function destroyAppDatabase(): Promise<void> {
   await dropDb();
   await closeDb();
   resetSeedForTests();
+  resetAdoptionForTests();
 }

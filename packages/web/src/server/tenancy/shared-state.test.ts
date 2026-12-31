@@ -17,6 +17,7 @@ const REVIEWED: Record<string, string> = {
   "services/dataset-export.ts EMPTY_PROGRESS": "Nothing writes to this list",
   "services/dev-seed.ts currentRuns": "The key is the organization",
   "services/dev-seed.ts seedModule": "This is a module and has no organization data",
+  "tenancy/adoption.ts ready": "The move of the existing install happens once in a process",
   "tenancy/egress.ts loopback": "These address ranges are the same for all organizations",
   "tenancy/egress.ts privateRanges": "These address ranges are the same for all organizations",
 };

@@ -1,4 +1,5 @@
 import { multiTenancyEnabled } from "../env.ts";
+import { tenancyReady } from "./adoption.ts";
 import { currentOrganization, runInOrganization } from "./context.ts";
 import { findActiveOrganization, listActiveOrganizations } from "./registry.ts";
 
@@ -46,6 +47,7 @@ export function organizationJob(name: string, work: OrganizationWork, parallel =
       await work();
       return;
     }
+    await tenancyReady();
     for (const { id } of await listActiveOrganizations()) {
       if (known.has(id)) continue;
       known.add(id);
