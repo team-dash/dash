@@ -35,10 +35,12 @@ import { Route as AuthedWorkspacesRouteImport } from './routes/_authed/workspace
 import { Route as ApiAgentCredentialsRouteImport } from './routes/api/agent-credentials'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev-seed'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
+import { Route as ApiSetupRouteImport } from './routes/api/setup'
+import { Route as ApiSystemAccessRouteImport } from './routes/api/system-access'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OauthRegisterRouteImport } from './routes/oauth.register'
 import { Route as OauthTokenRouteImport } from './routes/oauth.token'
-import { Route as OperatorIndexRouteImport } from './routes/operator.index'
+import { Route as SystemIndexRouteImport } from './routes/system.index'
 import { Route as DotwellKnownOauthProtectedResourceMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource.mcp'
 import { Route as AuthedDashboardsIndexRouteImport } from './routes/_authed/dashboards.index'
 import { Route as AuthedDashboardsDashboardIdRouteImport } from './routes/_authed/dashboards.$dashboardId'
@@ -52,7 +54,6 @@ import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth/me'
 import { Route as ApiAuthOwnerInviteRouteImport } from './routes/api/auth/owner-invite'
 import { Route as ApiAuthPasswordResetRouteImport } from './routes/api/auth/password-reset'
-import { Route as ApiAuthRegisterRouteImport } from './routes/api/auth/register'
 import { Route as ApiAuthVerifyEmailRouteImport } from './routes/api/auth/verify-email'
 import { Route as ApiDashboardsIndexRouteImport } from './routes/api/dashboards.index'
 import { Route as ApiDashboardsIdRouteImport } from './routes/api/dashboards.$id'
@@ -88,16 +89,17 @@ import { Route as ApiRefreshTickRouteImport } from './routes/api/refresh.tick'
 import { Route as ApiRefreshTriggerDatasetRouteImport } from './routes/api/refresh.trigger-dataset'
 import { Route as ApiRefreshTriggerSourceRouteImport } from './routes/api/refresh.trigger-source'
 import { Route as ApiRefreshValidateDependenciesRouteImport } from './routes/api/refresh.validate-dependencies'
+import { Route as ApiSetupTokenRouteImport } from './routes/api/setup.token'
 import { Route as ApiSystemTickRouteImport } from './routes/api/system.tick'
 import { Route as ApiTokensIndexRouteImport } from './routes/api/tokens.index'
 import { Route as ApiTokensIdRouteImport } from './routes/api/tokens.$id'
 import { Route as ApiUsersMeRouteImport } from './routes/api/users/me'
 import { Route as ApiWorkspacesIndexRouteImport } from './routes/api/workspaces.index'
 import { Route as ApiWorkspacesIdRouteImport } from './routes/api/workspaces.$id'
-import { Route as OperatorApiAccountsRouteImport } from './routes/operator.api.accounts'
-import { Route as OperatorApiAuditRouteImport } from './routes/operator.api.audit'
-import { Route as OperatorApiSessionRouteImport } from './routes/operator.api.session'
-import { Route as OperatorApiSetupRouteImport } from './routes/operator.api.setup'
+import { Route as SystemApiAccountsRouteImport } from './routes/system.api.accounts'
+import { Route as SystemApiAdminsRouteImport } from './routes/system.api.admins'
+import { Route as SystemApiAuditRouteImport } from './routes/system.api.audit'
+import { Route as SystemApiSessionRouteImport } from './routes/system.api.session'
 import { Route as ApiAuthInvitationAcceptRouteImport } from './routes/api/auth/invitation.accept'
 import { Route as ApiAuthPasswordResetRequestRouteImport } from './routes/api/auth/password-reset.request'
 import { Route as ApiDataSourcesIdConnectRouteImport } from './routes/api/data-sources.$id.connect'
@@ -107,8 +109,8 @@ import { Route as ApiDatasetsIdExportRouteImport } from './routes/api/datasets.$
 import { Route as ApiDatasetsIdRowsRouteImport } from './routes/api/datasets.$id.rows'
 import { Route as ApiWorkspacesIdExportPreferenceRouteImport } from './routes/api/workspaces.$id.export-preference'
 import { Route as ApiWorkspacesIdMembersRouteImport } from './routes/api/workspaces.$id.members'
-import { Route as OperatorApiOrganizationsIndexRouteImport } from './routes/operator.api.organizations.index'
-import { Route as OperatorApiOrganizationsIdRouteImport } from './routes/operator.api.organizations.$id'
+import { Route as SystemApiOrganizationsIndexRouteImport } from './routes/system.api.organizations.index'
+import { Route as SystemApiOrganizationsIdRouteImport } from './routes/system.api.organizations.$id'
 import { Route as ApiApiUsersIdTokensIndexRouteImport } from './routes/api/api-users.$id.tokens.index'
 import { Route as ApiApiUsersIdTokensTokenIdRouteImport } from './routes/api/api-users.$id.tokens.$tokenId'
 
@@ -243,6 +245,16 @@ const ApiSettingsRoute = ApiSettingsRouteImport.update({
   path: '/api/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSetupRoute = ApiSetupRouteImport.update({
+  id: '/api/setup',
+  path: '/api/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSystemAccessRoute = ApiSystemAccessRouteImport.update({
+  id: '/api/system-access',
+  path: '/api/system-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
@@ -258,9 +270,9 @@ const OauthTokenRoute = OauthTokenRouteImport.update({
   path: '/oauth/token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperatorIndexRoute = OperatorIndexRouteImport.update({
-  id: '/operator/',
-  path: '/operator/',
+const SystemIndexRoute = SystemIndexRouteImport.update({
+  id: '/system/',
+  path: '/system/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownOauthProtectedResourceMcpRoute =
@@ -328,11 +340,6 @@ const ApiAuthOwnerInviteRoute = ApiAuthOwnerInviteRouteImport.update({
 const ApiAuthPasswordResetRoute = ApiAuthPasswordResetRouteImport.update({
   id: '/api/auth/password-reset',
   path: '/api/auth/password-reset',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthRegisterRoute = ApiAuthRegisterRouteImport.update({
-  id: '/api/auth/register',
-  path: '/api/auth/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthVerifyEmailRoute = ApiAuthVerifyEmailRouteImport.update({
@@ -513,6 +520,11 @@ const ApiRefreshValidateDependenciesRoute =
     path: '/api/refresh/validate-dependencies',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiSetupTokenRoute = ApiSetupTokenRouteImport.update({
+  id: '/token',
+  path: '/token',
+  getParentRoute: () => ApiSetupRoute,
+} as any)
 const ApiSystemTickRoute = ApiSystemTickRouteImport.update({
   id: '/api/system/tick',
   path: '/api/system/tick',
@@ -543,24 +555,24 @@ const ApiWorkspacesIdRoute = ApiWorkspacesIdRouteImport.update({
   path: '/api/workspaces/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperatorApiAccountsRoute = OperatorApiAccountsRouteImport.update({
-  id: '/operator/api/accounts',
-  path: '/operator/api/accounts',
+const SystemApiAccountsRoute = SystemApiAccountsRouteImport.update({
+  id: '/system/api/accounts',
+  path: '/system/api/accounts',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperatorApiAuditRoute = OperatorApiAuditRouteImport.update({
-  id: '/operator/api/audit',
-  path: '/operator/api/audit',
+const SystemApiAdminsRoute = SystemApiAdminsRouteImport.update({
+  id: '/system/api/admins',
+  path: '/system/api/admins',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperatorApiSessionRoute = OperatorApiSessionRouteImport.update({
-  id: '/operator/api/session',
-  path: '/operator/api/session',
+const SystemApiAuditRoute = SystemApiAuditRouteImport.update({
+  id: '/system/api/audit',
+  path: '/system/api/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperatorApiSetupRoute = OperatorApiSetupRouteImport.update({
-  id: '/operator/api/setup',
-  path: '/operator/api/setup',
+const SystemApiSessionRoute = SystemApiSessionRouteImport.update({
+  id: '/system/api/session',
+  path: '/system/api/session',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthInvitationAcceptRoute = ApiAuthInvitationAcceptRouteImport.update({
@@ -610,16 +622,16 @@ const ApiWorkspacesIdMembersRoute = ApiWorkspacesIdMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => ApiWorkspacesIdRoute,
 } as any)
-const OperatorApiOrganizationsIndexRoute =
-  OperatorApiOrganizationsIndexRouteImport.update({
-    id: '/operator/api/organizations/',
-    path: '/operator/api/organizations/',
+const SystemApiOrganizationsIndexRoute =
+  SystemApiOrganizationsIndexRouteImport.update({
+    id: '/system/api/organizations/',
+    path: '/system/api/organizations/',
     getParentRoute: () => rootRouteImport,
   } as any)
-const OperatorApiOrganizationsIdRoute =
-  OperatorApiOrganizationsIdRouteImport.update({
-    id: '/operator/api/organizations/$id',
-    path: '/operator/api/organizations/$id',
+const SystemApiOrganizationsIdRoute =
+  SystemApiOrganizationsIdRouteImport.update({
+    id: '/system/api/organizations/$id',
+    path: '/system/api/organizations/$id',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiApiUsersIdTokensIndexRoute =
@@ -661,10 +673,12 @@ export interface FileRoutesByFullPath {
   '/api/agent-credentials': typeof ApiAgentCredentialsRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
   '/api/settings': typeof ApiSettingsRoute
+  '/api/setup': typeof ApiSetupRouteWithChildren
+  '/api/system-access': typeof ApiSystemAccessRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/token': typeof OauthTokenRoute
-  '/operator/': typeof OperatorIndexRoute
+  '/system/': typeof SystemIndexRoute
   '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
   '/dashboards/$dashboardId': typeof AuthedDashboardsDashboardIdRoute
   '/api/account/organizations': typeof ApiAccountOrganizationsRoute
@@ -676,7 +690,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
-  '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -707,14 +720,15 @@ export interface FileRoutesByFullPath {
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
+  '/api/setup/token': typeof ApiSetupTokenRoute
   '/api/system/tick': typeof ApiSystemTickRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
-  '/operator/api/accounts': typeof OperatorApiAccountsRoute
-  '/operator/api/audit': typeof OperatorApiAuditRoute
-  '/operator/api/session': typeof OperatorApiSessionRoute
-  '/operator/api/setup': typeof OperatorApiSetupRoute
+  '/system/api/accounts': typeof SystemApiAccountsRoute
+  '/system/api/admins': typeof SystemApiAdminsRoute
+  '/system/api/audit': typeof SystemApiAuditRoute
+  '/system/api/session': typeof SystemApiSessionRoute
   '/dashboards/': typeof AuthedDashboardsIndexRoute
   '/api/api-users/': typeof ApiApiUsersIndexRoute
   '/api/dashboards/': typeof ApiDashboardsIndexRoute
@@ -733,8 +747,8 @@ export interface FileRoutesByFullPath {
   '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
   '/api/workspaces/$id/export-preference': typeof ApiWorkspacesIdExportPreferenceRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
-  '/operator/api/organizations/$id': typeof OperatorApiOrganizationsIdRoute
-  '/operator/api/organizations/': typeof OperatorApiOrganizationsIndexRoute
+  '/system/api/organizations/$id': typeof SystemApiOrganizationsIdRoute
+  '/system/api/organizations/': typeof SystemApiOrganizationsIndexRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
   '/api/api-users/$id/tokens/': typeof ApiApiUsersIdTokensIndexRoute
 }
@@ -764,10 +778,12 @@ export interface FileRoutesByTo {
   '/api/agent-credentials': typeof ApiAgentCredentialsRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
   '/api/settings': typeof ApiSettingsRoute
+  '/api/setup': typeof ApiSetupRouteWithChildren
+  '/api/system-access': typeof ApiSystemAccessRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/token': typeof OauthTokenRoute
-  '/operator': typeof OperatorIndexRoute
+  '/system': typeof SystemIndexRoute
   '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
   '/dashboards/$dashboardId': typeof AuthedDashboardsDashboardIdRoute
   '/api/account/organizations': typeof ApiAccountOrganizationsRoute
@@ -779,7 +795,6 @@ export interface FileRoutesByTo {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
-  '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -810,14 +825,15 @@ export interface FileRoutesByTo {
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
+  '/api/setup/token': typeof ApiSetupTokenRoute
   '/api/system/tick': typeof ApiSystemTickRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
-  '/operator/api/accounts': typeof OperatorApiAccountsRoute
-  '/operator/api/audit': typeof OperatorApiAuditRoute
-  '/operator/api/session': typeof OperatorApiSessionRoute
-  '/operator/api/setup': typeof OperatorApiSetupRoute
+  '/system/api/accounts': typeof SystemApiAccountsRoute
+  '/system/api/admins': typeof SystemApiAdminsRoute
+  '/system/api/audit': typeof SystemApiAuditRoute
+  '/system/api/session': typeof SystemApiSessionRoute
   '/dashboards': typeof AuthedDashboardsIndexRoute
   '/api/api-users': typeof ApiApiUsersIndexRoute
   '/api/dashboards': typeof ApiDashboardsIndexRoute
@@ -836,8 +852,8 @@ export interface FileRoutesByTo {
   '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
   '/api/workspaces/$id/export-preference': typeof ApiWorkspacesIdExportPreferenceRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
-  '/operator/api/organizations/$id': typeof OperatorApiOrganizationsIdRoute
-  '/operator/api/organizations': typeof OperatorApiOrganizationsIndexRoute
+  '/system/api/organizations/$id': typeof SystemApiOrganizationsIdRoute
+  '/system/api/organizations': typeof SystemApiOrganizationsIndexRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
   '/api/api-users/$id/tokens': typeof ApiApiUsersIdTokensIndexRoute
 }
@@ -869,10 +885,12 @@ export interface FileRoutesById {
   '/api/agent-credentials': typeof ApiAgentCredentialsRoute
   '/api/dev-seed': typeof ApiDevSeedRoute
   '/api/settings': typeof ApiSettingsRoute
+  '/api/setup': typeof ApiSetupRouteWithChildren
+  '/api/system-access': typeof ApiSystemAccessRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/token': typeof OauthTokenRoute
-  '/operator/': typeof OperatorIndexRoute
+  '/system/': typeof SystemIndexRoute
   '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
   '/_authed/dashboards/$dashboardId': typeof AuthedDashboardsDashboardIdRoute
   '/api/account/organizations': typeof ApiAccountOrganizationsRoute
@@ -884,7 +902,6 @@ export interface FileRoutesById {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/owner-invite': typeof ApiAuthOwnerInviteRoute
   '/api/auth/password-reset': typeof ApiAuthPasswordResetRouteWithChildren
-  '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/verify-email': typeof ApiAuthVerifyEmailRoute
   '/api/dashboards/$id': typeof ApiDashboardsIdRoute
   '/api/data-sources/$id': typeof ApiDataSourcesIdRouteWithChildren
@@ -915,14 +932,15 @@ export interface FileRoutesById {
   '/api/refresh/trigger-dataset': typeof ApiRefreshTriggerDatasetRoute
   '/api/refresh/trigger-source': typeof ApiRefreshTriggerSourceRoute
   '/api/refresh/validate-dependencies': typeof ApiRefreshValidateDependenciesRoute
+  '/api/setup/token': typeof ApiSetupTokenRoute
   '/api/system/tick': typeof ApiSystemTickRoute
   '/api/tokens/$id': typeof ApiTokensIdRoute
   '/api/users/me': typeof ApiUsersMeRoute
   '/api/workspaces/$id': typeof ApiWorkspacesIdRouteWithChildren
-  '/operator/api/accounts': typeof OperatorApiAccountsRoute
-  '/operator/api/audit': typeof OperatorApiAuditRoute
-  '/operator/api/session': typeof OperatorApiSessionRoute
-  '/operator/api/setup': typeof OperatorApiSetupRoute
+  '/system/api/accounts': typeof SystemApiAccountsRoute
+  '/system/api/admins': typeof SystemApiAdminsRoute
+  '/system/api/audit': typeof SystemApiAuditRoute
+  '/system/api/session': typeof SystemApiSessionRoute
   '/_authed/dashboards/': typeof AuthedDashboardsIndexRoute
   '/api/api-users/': typeof ApiApiUsersIndexRoute
   '/api/dashboards/': typeof ApiDashboardsIndexRoute
@@ -941,8 +959,8 @@ export interface FileRoutesById {
   '/api/datasets/$id/rows': typeof ApiDatasetsIdRowsRoute
   '/api/workspaces/$id/export-preference': typeof ApiWorkspacesIdExportPreferenceRoute
   '/api/workspaces/$id/members': typeof ApiWorkspacesIdMembersRoute
-  '/operator/api/organizations/$id': typeof OperatorApiOrganizationsIdRoute
-  '/operator/api/organizations/': typeof OperatorApiOrganizationsIndexRoute
+  '/system/api/organizations/$id': typeof SystemApiOrganizationsIdRoute
+  '/system/api/organizations/': typeof SystemApiOrganizationsIndexRoute
   '/api/api-users/$id/tokens/$tokenId': typeof ApiApiUsersIdTokensTokenIdRoute
   '/api/api-users/$id/tokens/': typeof ApiApiUsersIdTokensIndexRoute
 }
@@ -974,10 +992,12 @@ export interface FileRouteTypes {
     | '/api/agent-credentials'
     | '/api/dev-seed'
     | '/api/settings'
+    | '/api/setup'
+    | '/api/system-access'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/token'
-    | '/operator/'
+    | '/system/'
     | '/.well-known/oauth-protected-resource/mcp'
     | '/dashboards/$dashboardId'
     | '/api/account/organizations'
@@ -989,7 +1009,6 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/owner-invite'
     | '/api/auth/password-reset'
-    | '/api/auth/register'
     | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1020,14 +1039,15 @@ export interface FileRouteTypes {
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
+    | '/api/setup/token'
     | '/api/system/tick'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
-    | '/operator/api/accounts'
-    | '/operator/api/audit'
-    | '/operator/api/session'
-    | '/operator/api/setup'
+    | '/system/api/accounts'
+    | '/system/api/admins'
+    | '/system/api/audit'
+    | '/system/api/session'
     | '/dashboards/'
     | '/api/api-users/'
     | '/api/dashboards/'
@@ -1046,8 +1066,8 @@ export interface FileRouteTypes {
     | '/api/datasets/$id/rows'
     | '/api/workspaces/$id/export-preference'
     | '/api/workspaces/$id/members'
-    | '/operator/api/organizations/$id'
-    | '/operator/api/organizations/'
+    | '/system/api/organizations/$id'
+    | '/system/api/organizations/'
     | '/api/api-users/$id/tokens/$tokenId'
     | '/api/api-users/$id/tokens/'
   fileRoutesByTo: FileRoutesByTo
@@ -1077,10 +1097,12 @@ export interface FileRouteTypes {
     | '/api/agent-credentials'
     | '/api/dev-seed'
     | '/api/settings'
+    | '/api/setup'
+    | '/api/system-access'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/token'
-    | '/operator'
+    | '/system'
     | '/.well-known/oauth-protected-resource/mcp'
     | '/dashboards/$dashboardId'
     | '/api/account/organizations'
@@ -1092,7 +1114,6 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/owner-invite'
     | '/api/auth/password-reset'
-    | '/api/auth/register'
     | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1123,14 +1144,15 @@ export interface FileRouteTypes {
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
+    | '/api/setup/token'
     | '/api/system/tick'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
-    | '/operator/api/accounts'
-    | '/operator/api/audit'
-    | '/operator/api/session'
-    | '/operator/api/setup'
+    | '/system/api/accounts'
+    | '/system/api/admins'
+    | '/system/api/audit'
+    | '/system/api/session'
     | '/dashboards'
     | '/api/api-users'
     | '/api/dashboards'
@@ -1149,8 +1171,8 @@ export interface FileRouteTypes {
     | '/api/datasets/$id/rows'
     | '/api/workspaces/$id/export-preference'
     | '/api/workspaces/$id/members'
-    | '/operator/api/organizations/$id'
-    | '/operator/api/organizations'
+    | '/system/api/organizations/$id'
+    | '/system/api/organizations'
     | '/api/api-users/$id/tokens/$tokenId'
     | '/api/api-users/$id/tokens'
   id:
@@ -1181,10 +1203,12 @@ export interface FileRouteTypes {
     | '/api/agent-credentials'
     | '/api/dev-seed'
     | '/api/settings'
+    | '/api/setup'
+    | '/api/system-access'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/token'
-    | '/operator/'
+    | '/system/'
     | '/.well-known/oauth-protected-resource/mcp'
     | '/_authed/dashboards/$dashboardId'
     | '/api/account/organizations'
@@ -1196,7 +1220,6 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/owner-invite'
     | '/api/auth/password-reset'
-    | '/api/auth/register'
     | '/api/auth/verify-email'
     | '/api/dashboards/$id'
     | '/api/data-sources/$id'
@@ -1227,14 +1250,15 @@ export interface FileRouteTypes {
     | '/api/refresh/trigger-dataset'
     | '/api/refresh/trigger-source'
     | '/api/refresh/validate-dependencies'
+    | '/api/setup/token'
     | '/api/system/tick'
     | '/api/tokens/$id'
     | '/api/users/me'
     | '/api/workspaces/$id'
-    | '/operator/api/accounts'
-    | '/operator/api/audit'
-    | '/operator/api/session'
-    | '/operator/api/setup'
+    | '/system/api/accounts'
+    | '/system/api/admins'
+    | '/system/api/audit'
+    | '/system/api/session'
     | '/_authed/dashboards/'
     | '/api/api-users/'
     | '/api/dashboards/'
@@ -1253,8 +1277,8 @@ export interface FileRouteTypes {
     | '/api/datasets/$id/rows'
     | '/api/workspaces/$id/export-preference'
     | '/api/workspaces/$id/members'
-    | '/operator/api/organizations/$id'
-    | '/operator/api/organizations/'
+    | '/system/api/organizations/$id'
+    | '/system/api/organizations/'
     | '/api/api-users/$id/tokens/$tokenId'
     | '/api/api-users/$id/tokens/'
   fileRoutesById: FileRoutesById
@@ -1275,10 +1299,12 @@ export interface RootRouteChildren {
   ApiAgentCredentialsRoute: typeof ApiAgentCredentialsRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiSettingsRoute: typeof ApiSettingsRoute
+  ApiSetupRoute: typeof ApiSetupRouteWithChildren
+  ApiSystemAccessRoute: typeof ApiSystemAccessRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
   OauthTokenRoute: typeof OauthTokenRoute
-  OperatorIndexRoute: typeof OperatorIndexRoute
+  SystemIndexRoute: typeof SystemIndexRoute
   ApiAccountOrganizationsRoute: typeof ApiAccountOrganizationsRoute
   ApiApiUsersIdRoute: typeof ApiApiUsersIdRouteWithChildren
   ApiAuthBootstrapRoute: typeof ApiAuthBootstrapRoute
@@ -1288,7 +1314,6 @@ export interface RootRouteChildren {
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthOwnerInviteRoute: typeof ApiAuthOwnerInviteRoute
   ApiAuthPasswordResetRoute: typeof ApiAuthPasswordResetRouteWithChildren
-  ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiAuthVerifyEmailRoute: typeof ApiAuthVerifyEmailRoute
   ApiDashboardsIdRoute: typeof ApiDashboardsIdRoute
   ApiDataSourcesIdRoute: typeof ApiDataSourcesIdRouteWithChildren
@@ -1323,10 +1348,10 @@ export interface RootRouteChildren {
   ApiTokensIdRoute: typeof ApiTokensIdRoute
   ApiUsersMeRoute: typeof ApiUsersMeRoute
   ApiWorkspacesIdRoute: typeof ApiWorkspacesIdRouteWithChildren
-  OperatorApiAccountsRoute: typeof OperatorApiAccountsRoute
-  OperatorApiAuditRoute: typeof OperatorApiAuditRoute
-  OperatorApiSessionRoute: typeof OperatorApiSessionRoute
-  OperatorApiSetupRoute: typeof OperatorApiSetupRoute
+  SystemApiAccountsRoute: typeof SystemApiAccountsRoute
+  SystemApiAdminsRoute: typeof SystemApiAdminsRoute
+  SystemApiAuditRoute: typeof SystemApiAuditRoute
+  SystemApiSessionRoute: typeof SystemApiSessionRoute
   ApiApiUsersIndexRoute: typeof ApiApiUsersIndexRoute
   ApiDashboardsIndexRoute: typeof ApiDashboardsIndexRoute
   ApiDataSourcesIndexRoute: typeof ApiDataSourcesIndexRoute
@@ -1335,8 +1360,8 @@ export interface RootRouteChildren {
   ApiMembersIndexRoute: typeof ApiMembersIndexRoute
   ApiTokensIndexRoute: typeof ApiTokensIndexRoute
   ApiWorkspacesIndexRoute: typeof ApiWorkspacesIndexRoute
-  OperatorApiOrganizationsIdRoute: typeof OperatorApiOrganizationsIdRoute
-  OperatorApiOrganizationsIndexRoute: typeof OperatorApiOrganizationsIndexRoute
+  SystemApiOrganizationsIdRoute: typeof SystemApiOrganizationsIdRoute
+  SystemApiOrganizationsIndexRoute: typeof SystemApiOrganizationsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1523,6 +1548,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/setup': {
+      id: '/api/setup'
+      path: '/api/setup'
+      fullPath: '/api/setup'
+      preLoaderRoute: typeof ApiSetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/system-access': {
+      id: '/api/system-access'
+      path: '/api/system-access'
+      fullPath: '/api/system-access'
+      preLoaderRoute: typeof ApiSystemAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/oauth/authorize': {
       id: '/oauth/authorize'
       path: '/oauth/authorize'
@@ -1544,11 +1583,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OauthTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operator/': {
-      id: '/operator/'
-      path: '/operator'
-      fullPath: '/operator/'
-      preLoaderRoute: typeof OperatorIndexRouteImport
+    '/system/': {
+      id: '/system/'
+      path: '/system'
+      fullPath: '/system/'
+      preLoaderRoute: typeof SystemIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/oauth-protected-resource/mcp': {
@@ -1640,13 +1679,6 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/password-reset'
       fullPath: '/api/auth/password-reset'
       preLoaderRoute: typeof ApiAuthPasswordResetRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/register': {
-      id: '/api/auth/register'
-      path: '/api/auth/register'
-      fullPath: '/api/auth/register'
-      preLoaderRoute: typeof ApiAuthRegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/verify-email': {
@@ -1894,6 +1926,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRefreshValidateDependenciesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/setup/token': {
+      id: '/api/setup/token'
+      path: '/token'
+      fullPath: '/api/setup/token'
+      preLoaderRoute: typeof ApiSetupTokenRouteImport
+      parentRoute: typeof ApiSetupRoute
+    }
     '/api/system/tick': {
       id: '/api/system/tick'
       path: '/api/system/tick'
@@ -1936,32 +1975,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspacesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operator/api/accounts': {
-      id: '/operator/api/accounts'
-      path: '/operator/api/accounts'
-      fullPath: '/operator/api/accounts'
-      preLoaderRoute: typeof OperatorApiAccountsRouteImport
+    '/system/api/accounts': {
+      id: '/system/api/accounts'
+      path: '/system/api/accounts'
+      fullPath: '/system/api/accounts'
+      preLoaderRoute: typeof SystemApiAccountsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operator/api/audit': {
-      id: '/operator/api/audit'
-      path: '/operator/api/audit'
-      fullPath: '/operator/api/audit'
-      preLoaderRoute: typeof OperatorApiAuditRouteImport
+    '/system/api/admins': {
+      id: '/system/api/admins'
+      path: '/system/api/admins'
+      fullPath: '/system/api/admins'
+      preLoaderRoute: typeof SystemApiAdminsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operator/api/session': {
-      id: '/operator/api/session'
-      path: '/operator/api/session'
-      fullPath: '/operator/api/session'
-      preLoaderRoute: typeof OperatorApiSessionRouteImport
+    '/system/api/audit': {
+      id: '/system/api/audit'
+      path: '/system/api/audit'
+      fullPath: '/system/api/audit'
+      preLoaderRoute: typeof SystemApiAuditRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operator/api/setup': {
-      id: '/operator/api/setup'
-      path: '/operator/api/setup'
-      fullPath: '/operator/api/setup'
-      preLoaderRoute: typeof OperatorApiSetupRouteImport
+    '/system/api/session': {
+      id: '/system/api/session'
+      path: '/system/api/session'
+      fullPath: '/system/api/session'
+      preLoaderRoute: typeof SystemApiSessionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/invitation/accept': {
@@ -2027,18 +2066,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspacesIdMembersRouteImport
       parentRoute: typeof ApiWorkspacesIdRoute
     }
-    '/operator/api/organizations/': {
-      id: '/operator/api/organizations/'
-      path: '/operator/api/organizations'
-      fullPath: '/operator/api/organizations/'
-      preLoaderRoute: typeof OperatorApiOrganizationsIndexRouteImport
+    '/system/api/organizations/': {
+      id: '/system/api/organizations/'
+      path: '/system/api/organizations'
+      fullPath: '/system/api/organizations/'
+      preLoaderRoute: typeof SystemApiOrganizationsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operator/api/organizations/$id': {
-      id: '/operator/api/organizations/$id'
-      path: '/operator/api/organizations/$id'
-      fullPath: '/operator/api/organizations/$id'
-      preLoaderRoute: typeof OperatorApiOrganizationsIdRouteImport
+    '/system/api/organizations/$id': {
+      id: '/system/api/organizations/$id'
+      path: '/system/api/organizations/$id'
+      fullPath: '/system/api/organizations/$id'
+      preLoaderRoute: typeof SystemApiOrganizationsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/api-users/$id/tokens/': {
@@ -2107,6 +2146,18 @@ const DotwellKnownOauthProtectedResourceRouteWithChildren =
   DotwellKnownOauthProtectedResourceRoute._addFileChildren(
     DotwellKnownOauthProtectedResourceRouteChildren,
   )
+
+interface ApiSetupRouteChildren {
+  ApiSetupTokenRoute: typeof ApiSetupTokenRoute
+}
+
+const ApiSetupRouteChildren: ApiSetupRouteChildren = {
+  ApiSetupTokenRoute: ApiSetupTokenRoute,
+}
+
+const ApiSetupRouteWithChildren = ApiSetupRoute._addFileChildren(
+  ApiSetupRouteChildren,
+)
 
 interface ApiApiUsersIdRouteChildren {
   ApiApiUsersIdTokensTokenIdRoute: typeof ApiApiUsersIdTokensTokenIdRoute
@@ -2205,10 +2256,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentCredentialsRoute: ApiAgentCredentialsRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiSettingsRoute: ApiSettingsRoute,
+  ApiSetupRoute: ApiSetupRouteWithChildren,
+  ApiSystemAccessRoute: ApiSystemAccessRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,
   OauthTokenRoute: OauthTokenRoute,
-  OperatorIndexRoute: OperatorIndexRoute,
+  SystemIndexRoute: SystemIndexRoute,
   ApiAccountOrganizationsRoute: ApiAccountOrganizationsRoute,
   ApiApiUsersIdRoute: ApiApiUsersIdRouteWithChildren,
   ApiAuthBootstrapRoute: ApiAuthBootstrapRoute,
@@ -2218,7 +2271,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthOwnerInviteRoute: ApiAuthOwnerInviteRoute,
   ApiAuthPasswordResetRoute: ApiAuthPasswordResetRouteWithChildren,
-  ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiAuthVerifyEmailRoute: ApiAuthVerifyEmailRoute,
   ApiDashboardsIdRoute: ApiDashboardsIdRoute,
   ApiDataSourcesIdRoute: ApiDataSourcesIdRouteWithChildren,
@@ -2253,10 +2305,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTokensIdRoute: ApiTokensIdRoute,
   ApiUsersMeRoute: ApiUsersMeRoute,
   ApiWorkspacesIdRoute: ApiWorkspacesIdRouteWithChildren,
-  OperatorApiAccountsRoute: OperatorApiAccountsRoute,
-  OperatorApiAuditRoute: OperatorApiAuditRoute,
-  OperatorApiSessionRoute: OperatorApiSessionRoute,
-  OperatorApiSetupRoute: OperatorApiSetupRoute,
+  SystemApiAccountsRoute: SystemApiAccountsRoute,
+  SystemApiAdminsRoute: SystemApiAdminsRoute,
+  SystemApiAuditRoute: SystemApiAuditRoute,
+  SystemApiSessionRoute: SystemApiSessionRoute,
   ApiApiUsersIndexRoute: ApiApiUsersIndexRoute,
   ApiDashboardsIndexRoute: ApiDashboardsIndexRoute,
   ApiDataSourcesIndexRoute: ApiDataSourcesIndexRoute,
@@ -2265,8 +2317,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMembersIndexRoute: ApiMembersIndexRoute,
   ApiTokensIndexRoute: ApiTokensIndexRoute,
   ApiWorkspacesIndexRoute: ApiWorkspacesIndexRoute,
-  OperatorApiOrganizationsIdRoute: OperatorApiOrganizationsIdRoute,
-  OperatorApiOrganizationsIndexRoute: OperatorApiOrganizationsIndexRoute,
+  SystemApiOrganizationsIdRoute: SystemApiOrganizationsIdRoute,
+  SystemApiOrganizationsIndexRoute: SystemApiOrganizationsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -13,6 +13,7 @@ import { POST as registerPost } from "~/app/api/cloud/gateway/oauth/register/rou
 import { POST as revokePost } from "~/app/api/cloud/gateway/oauth/revoke/route";
 import { POST as tokenPost } from "~/app/api/cloud/gateway/oauth/token/route";
 import { createAccount, findAccount } from "./accounts";
+import { MongoGatewayMembership } from "./cloud-gateway-membership";
 import { provisionForOrganization } from "./cloud-instances";
 import { createSession, SESSION_COOKIE } from "./sessions";
 import { dropTestDatabase, useTestDatabase } from "./test-db";
@@ -86,6 +87,8 @@ async function owner(email = ada.email, organization = ada.organization) {
   return { account, cookie: `${SESSION_COOKIE}=${session.token}` };
 }
 
+const INSTANCE_ORGANIZATION = "0123456789abcdef";
+
 async function seedWorkspace(
   databaseName: string,
   email: string,
@@ -97,41 +100,27 @@ async function seedWorkspace(
   const client = new MongoClient(uri);
   try {
     await client.connect();
-    const userId = `user_${workspaceId}`;
-    await client
-      .db(databaseName)
-      .collection<{
-        _id: string;
-        email: string;
-        name: string;
-        role: string;
-        accountState: string;
-      }>("users")
-      .insertOne({
-        _id: userId,
-        email,
-        name: "Owner",
-        role: "admin",
-        accountState: "active",
-      });
-    await client
-      .db(databaseName)
-      .collection<{
-        _id: string;
-        name: string;
-        kind: string;
-        ownerId: string;
-        members: [];
-        createdAt: string;
-      }>("workspaces")
-      .insertOne({
-        _id: workspaceId,
+    // Dash stores these documents. The prefix of each id is the organization.
+    const accountId = `user_${workspaceId}`;
+    const database = client.db(databaseName);
+    await database
+      .collection<{ _id: string; status: string }>("organizations")
+      .insertOne({ _id: INSTANCE_ORGANIZATION, status: "active" });
+    await database.collection<{ _id: string }>("users").insertOne({
+      _id: `${INSTANCE_ORGANIZATION}:${accountId}`,
+      ...{ organizationId: INSTANCE_ORGANIZATION, accountId, email, name: "Owner", role: "admin" },
+    });
+    await database.collection<{ _id: string }>("workspaces").insertOne({
+      _id: `${INSTANCE_ORGANIZATION}:${workspaceId}`,
+      ...{
+        organizationId: INSTANCE_ORGANIZATION,
         name,
         kind: "personal",
-        ownerId: userId,
+        ownerId: accountId,
         members: [],
         createdAt: "2026-12-28T00:00:00.000Z",
-      });
+      },
+    });
   } finally {
     await client.close();
   }
@@ -452,4 +441,31 @@ describe("cloud gateway phase 3", () => {
       devBody.result.structuredContent.profileId,
     );
   }, 20_000);
+
+  test("gives no workspace of an instance with two organizations, also while one is suspended", async () => {
+    const { account } = await owner();
+    const { instance } = await provisionForOrganization(
+      { organizationId: account.organization._id, displayName: "Prod", slug: "two-orgs" },
+      new MemoryComputeProvider(),
+    );
+    createdDatabases.push(instance.databaseName);
+    await seedWorkspace(instance.databaseName, ada.email, "ws_prod", "Production");
+    const membership = new MongoGatewayMembership();
+    expect(await membership.listWorkspaces(instance, ada.email)).toHaveLength(1);
+    const client = await new MongoClient(process.env.DASH_CLOUD_MONGODB_URI ?? "").connect();
+    try {
+      const organizations = client
+        .db(instance.databaseName)
+        .collection<{ _id: string; status: string }>("organizations");
+      await organizations.insertOne({ _id: "fedcba9876543210", status: "active" });
+      expect(await membership.listWorkspaces(instance, ada.email)).toEqual([]);
+      await organizations.updateOne(
+        { _id: INSTANCE_ORGANIZATION },
+        { $set: { status: "suspended" } },
+      );
+      expect(await membership.workspaceAccess(instance, ada.email, "ws_prod")).toBeUndefined();
+    } finally {
+      await client.close();
+    }
+  });
 });

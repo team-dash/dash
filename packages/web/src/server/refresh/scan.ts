@@ -1,4 +1,4 @@
-import { refreshSchedules } from "../db.ts";
+import { nowIso, refreshSchedules, scheduleTimes } from "../db.ts";
 import { enqueueRefreshJobInsert } from "./queue.ts";
 import { nextIntervalRun, nextScheduleRun } from "./schedule-math.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
@@ -92,7 +92,8 @@ let scanTimer: ReturnType<typeof setInterval> | undefined;
 /** In-process fallback while the container is awake. The tick endpoint runs the same scan. */
 export function startScheduleScan(): void {
   if (scanTimer) return;
-  const scan = organizationJob("refresh schedule scan", async () => {
+  const due = async () => (await scheduleTimes(nowIso())).keys();
+  const scan = organizationJob("refresh schedule scan", due, async () => {
     await scanDueSchedules();
     return false;
   });

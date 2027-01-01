@@ -94,12 +94,10 @@ export async function emailedToken(address: string, path: string): Promise<strin
 export async function useFreshTenancy(): Promise<void> {
   captureEmails();
   await useFreshAppDatabase();
-  process.env.DASH_MULTI_TENANCY = "true";
 }
 
 export async function destroyTenancy(): Promise<void> {
   await destroyAppDatabase();
-  process.env.DASH_MULTI_TENANCY = "false";
   vi.restoreAllMocks();
 }
 
@@ -111,7 +109,7 @@ export interface TestPerson {
 export const TEST_PASSWORD = "correct horse battery";
 
 export async function createPerson(name: string): Promise<TestPerson> {
-  const account = await createAccount({ email: `${name}@example.com`, name, password: TEST_PASSWORD });
+  const account = await createAccount({ email: `${name}@example.com`, name, password: TEST_PASSWORD, emailVerified: true });
   return { account, cookie: `${SESSION_COOKIE}=${await createSession(account._id)}` };
 }
 

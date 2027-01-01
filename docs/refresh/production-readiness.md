@@ -61,12 +61,8 @@ Watch these codes:
 See [ADR 0044](../adr/0044-demo-refresh-execution.md).
 `wrangler.jsonc` sets `DASH_REFRESH_EXECUTION` to `true` on Worker `dash-development`.
 `containerEnv` copies that var only when the value is `1` or `true`.
-At boot, the demo host writes the database control only when both gates allow it.
-`DEMO_ENVIRONMENT` must be true.
-The boot write upserts `settings` document `refresh_execution`.
-The boot write stores one audit row with actor `system`.
-The first refresh check writes that row when the demo gates hold.
-A workspace audit read includes that system row.
+Dash writes the `settings` document `refresh_execution` with `enabled` true when it creates an organization.
+Each organization has its own document.
 A local process and the image default keep the switch off.
 
 ## Rollback
@@ -97,7 +93,7 @@ Rollback does not delete a snapshot.
 
 - `groupId` is a label only. Group execution is not in this project.
 - There is no cancel tool.
-- Jobs, history, and audit rows have no TTL.
+- A finished job expires after 14 days, a history row after 90 days, and an audit row after 365 days.
 - The in-process scan stops when the container sleeps.
 - Scheduled refreshes pause after one idle hour on the free path.
 - This project adds no wake caller for that idle sleep.
@@ -109,7 +105,7 @@ Rollback does not delete a snapshot.
 - `list_data_sources` on MCP returns a raw array. The refresh REST list returns `{ok, sources}`.
 - `report_refresh_issue` stores the caller target id. The reply does not return foreign data.
 - A viewer can revoke a credential that the viewer owns. See the token revoke decision in the Definition of Done matrix.
-- ADR 0030 listed TTL values for jobs, history, and audit. The current code does not apply those TTL values.
+- The TTL values for jobs, history, and audit are the values of ADR 0030.
 - The OpenAPI document omits some success fields that the tools return.
 
 ## Leftover stored data

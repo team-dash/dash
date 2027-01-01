@@ -46,5 +46,5 @@ The call needs the Data Management role and write scope.
 A Data Analyst or a viewer gets `role_forbidden`.
 While the container is awake, an in-process scan runs the same check.
 Local and non-demo hosts keep refresh execution off.
-The demo host turns refresh execution on at boot.
+The demo host permits refresh execution, and each new organization has its own switch on.
 See [ADR 0044](../adr/0044-demo-refresh-execution.md).

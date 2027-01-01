@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiTokens, dashboards, datasets, getDb, oauthClients, users, workspaces } from "../db.ts";
+import { apiTokens, dashboards, datasets, oauthClients, users, workspaces } from "../db.ts";
 import { LastAdminError, listMembers, removeMember } from "../services/members.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { installEgressGuard } from "./egress.ts";
 import { setOrganizationSuspended } from "./registry.ts";
 import { withRequestTenant } from "./request.ts";
+import { routeClass } from "./routes.ts";
 import {
   TEST_PASSWORD,
   createPerson,
@@ -13,6 +14,7 @@ import {
   destroyTenancy,
   emailedToken,
   send,
+  serverRoutes,
   useFreshTenancy,
   type Caller,
   type TestPerson,
@@ -72,6 +74,30 @@ beforeEach(async () => {
 afterEach(destroyTenancy);
 
 describe("isolation between organizations", () => {
+  it("refuses a person who is not a member, on each route of an organization", async () => {
+    const callers: Caller[] = [
+      { cookie: "dash_session=unknown", organization: acme.organization.id },
+      { ...globex.session, organization: acme.organization.id },
+      { organization: acme.organization.id },
+    ];
+    const open: string[] = [];
+    let checked = 0;
+    for (const route of serverRoutes()) {
+      const path = route.path.replace(/\$\w+/g, "x");
+      for (const method of Object.keys(route.handlers)) {
+        if (routeClass(path, method) !== "organization") continue;
+        const body = ["GET", "HEAD", "DELETE"].includes(method) ? undefined : {};
+        for (const caller of callers) {
+          const { status } = await send(method, path, caller, body);
+          checked += 1;
+          if (status !== 401 && status !== 404) open.push(`${method} ${path}: ${status}`);
+        }
+      }
+    }
+    expect(open).toEqual([]);
+    expect(checked).toBeGreaterThan(200);
+  });
+
   it("hides the data of a different organization from a session and from a token", async () => {
     const id = await newDashboard(acme.session, "Acme revenue");
     const token = await newToken(globex.session);
@@ -126,11 +152,6 @@ describe("isolation between organizations", () => {
       expect(response.headers.get("www-authenticate")).toContain("resource_metadata=");
     }
   });
-
-  it("refuses a database that belongs to a different organization", async () => {
-    const wrong = { ...acme.organization, id: "0123456789abcdef" };
-    await expect(runInOrganization(wrong, () => getDb())).rejects.toThrow(/does not belong/);
-  });
 });
 
 it("refuses a data source that names a database of Dash", async () => {
@@ -171,8 +192,6 @@ describe("one person in two organizations", () => {
       await send("GET", "/api/auth/me", { cookie, organization: acme.organization.id }),
     );
     expect(me.user.role).toBe("member");
-    const row = await runInOrganization(acme.organization, async () => (await users()).findOne({ email: "new@example.com" }));
-    expect(row?.passwordHash).toBe("");
   });
 });
 
@@ -180,18 +199,16 @@ it("completes a join that stopped after its first write", async () => {
   const token = await invite(acme.session, "globex@example.com");
   const { _id, email, name } = globex.person.account;
   await runInOrganization(acme.organization, async () => {
-    await (await users()).insertOne({ _id, email, name, role: "member", passwordHash: "", createdAt: "2026-01-01T00:00:00.000Z" });
+    await (await users()).insertOne({ _id, accountId: _id, email, name, role: "member", createdAt: "2026-01-01T00:00:00.000Z" });
   });
   await read(await send("POST", "/api/auth/invitation/accept", globex.person, { token, join: true }), 201);
   const list = await (await send("GET", "/api/account/organizations", globex.person)).text();
   expect(list).toContain(acme.organization.id);
 });
 
-describe("registration", () => {
-  it.each(["/api/auth/register", "/api/auth/owner-invite"])("is closed at %s", async (path) => {
-    const body = { token: "x", email: "someone@example.com", name: "Someone", password: TEST_PASSWORD };
-    expect((await send("POST", path, {}, body)).status).toBe(403);
-  });
+it("does not accept an owner invite on a server that Dash Cloud does not manage", async () => {
+  const body = { token: "x", email: "someone@example.com", name: "Someone", password: TEST_PASSWORD };
+  expect((await send("POST", "/api/auth/owner-invite", {}, body)).status).toBe(403);
 });
 
 describe("member removal", () => {
@@ -231,7 +248,7 @@ describe("member removal", () => {
       [...ids, ...ids].map(async (id) => (await send("DELETE", `/api/members/${id}`, id === ids[0] ? acme.session : second)).status),
     );
     const admins = await runInOrganization(acme.organization, async () =>
-      (await users()).find({ role: "admin", accountState: { $ne: "pending" } }).map((row) => row._id).toArray(),
+      (await users()).find({ role: "admin", removing: { $exists: false } }).map((row) => row._id).toArray(),
     );
     expect(admins.length).toBeGreaterThanOrEqual(1);
     // A person whose removal succeeded is not a member.
@@ -241,7 +258,7 @@ describe("member removal", () => {
   it("continues a removal that stopped, but does not remove the last admin", async () => {
     const id = acme.person.account._id;
     await runInOrganization(acme.organization, async () => {
-      await (await users()).updateOne({ _id: id }, { $set: { accountState: "pending", removing: "started" } });
+      await (await users()).updateOne({ _id: id }, { $set: { removing: "started" } });
       expect((await listMembers()).map((member) => member.id)).toEqual([id]);
       await expect(removeMember(id, "other")).rejects.toBeInstanceOf(LastAdminError);
     });
@@ -337,7 +354,7 @@ describe("a write from a different site", () => {
     expect([response.status, await response.text()]).toEqual([403, expect.stringContaining("wrong_origin")]);
   });
 
-  it.each(["/API/auth/login", "/%61pi/auth/login", "/Operator/api/session", "/%2561pi/auth/login", "//api/auth/login"])(
+  it.each(["/API/auth/login", "/%61pi/auth/login", "/System/api/session", "/%2561pi/auth/login", "//api/auth/login"])(
     "is refused at %s, which the router reads as a protected path",
     async (path) => {
       const next = vi.fn();

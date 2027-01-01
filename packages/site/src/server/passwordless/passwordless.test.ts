@@ -62,7 +62,7 @@ beforeEach(() => {
   process.env.AUTH_PASSWORDLESS = "true";
   process.env.BETTER_AUTH_SECRET = secret;
   process.env.RESEND_API_KEY = "re_test_not_a_real_key";
-  process.env.AUTH_EMAIL_FROM = "Dash Cloud <login@example.com>";
+  process.env.EMAIL_FROM = "Dash Cloud <login@example.com>";
 });
 
 afterEach(async () => {
@@ -71,7 +71,7 @@ afterEach(async () => {
   delete process.env.AUTH_PASSWORDLESS;
   delete process.env.BETTER_AUTH_SECRET;
   delete process.env.RESEND_API_KEY;
-  delete process.env.AUTH_EMAIL_FROM;
+  delete process.env.EMAIL_FROM;
 });
 
 describe("passwordless sign-in", () => {

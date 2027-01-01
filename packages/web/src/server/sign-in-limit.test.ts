@@ -64,6 +64,7 @@ it("stops one client address that tries many emails, also with a false forwarded
   const statuses = await Promise.all(Array.from({ length: 102 }, (_, index) => attempt(index, "203.0.113.9")));
   expect(count(statuses)).toEqual({ 401: 100, 429: 2 });
   expect(await attempt(1, "203.0.113.10")).toBe(401);
+  // Each of the 101 checks calculates one slow password hash.
 });
 
 it("asks for the current password, and then stops the other sessions", async () => {

@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, createUser, issueApiToken } from "../auth.ts";
+import { createSession, issueApiToken } from "../auth.ts";
 import { issueAgentCredential, revokeAgentCredential } from "../agent-credentials.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { datasetViewer, importMergedDataset, setDatasetVisibility } from "../services/datasets.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { mcpHandler } from "../mcp.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { listRefreshDatasets, getRefreshStatus, triggerDatasetRefresh } from "./actions.ts";
@@ -33,6 +34,8 @@ import { Route as TriggerSource } from "../../routes/api/refresh.trigger-source.
 import { Route as Validate } from "../../routes/api/refresh.validate-dependencies.ts";
 import { Route as TokenId } from "../../routes/api/tokens.$id.ts";
 import { Route as AgentCredentials } from "../../routes/api/agent-credentials.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -145,7 +148,7 @@ function leaks(body: unknown, ids: string[]): boolean {
 
 describe("refresh isolation", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
   afterEach(async () => {
     await destroyAppDatabase();

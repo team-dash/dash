@@ -1,13 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, createUser } from "../auth.ts";
+import { createSession } from "../auth.ts";
 import { refreshExecutionControl, refreshJobsV2, refreshSchedules, schemaSnapshots } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { datasetViewer, getDataset, importMergedDataset, readDatasetRows } from "../services/datasets.ts";
 import { createDashboard } from "../services/dashboards.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { onSourceDataChange } from "./admit.ts";
 import { getRefreshHistory, listRefreshCharts, listRefreshDataSources, listRefreshDatasets, setRefreshSchedule } from "./actions.ts";
@@ -18,6 +19,8 @@ import { scanDueSchedules } from "./scan.ts";
 import { getSchemaHash } from "./tools.ts";
 import { Route as AgentCredentials } from "../../routes/api/agent-credentials.ts";
 import { Route as Datasets } from "../../routes/api/refresh.datasets.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -52,7 +55,7 @@ async function call(route: RouteHandlers, method: string, request: Request) {
 
 async function enableSwitch() {
   process.env.DASH_REFRESH_EXECUTION = "true";
-  await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+  await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
 }
 
 async function seed(userId: string, workspaceId: string, name: string) {
@@ -110,7 +113,7 @@ function refreshPathFiles(): string[] {
 
 describe("refresh definition of done", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {

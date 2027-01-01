@@ -3,10 +3,11 @@ import { Collection, MongoClient } from "mongodb";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicUser } from "@dash/core";
-import { createSession, createUser, issueApiToken } from "./auth.ts";
+import { createSession, issueApiToken } from "./auth.ts";
 import { closeAdapters } from "./adapters/registry.ts";
-import { getDb, workspaces } from "./db.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { organizationCollection, workspaces } from "./db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { listDashboards } from "./services/dashboards.ts";
 import { createDataSource, deleteDataSource, updateDataSource, type DataSourceAccess } from "./services/data-sources.ts";
 import { DEV_SEED_WORKSPACE, getDevSeedState, type DevSeedState } from "./services/dev-seed.ts";
@@ -15,12 +16,14 @@ import { ensurePersonalWorkspace } from "./services/workspaces.ts";
 import { Route as DevSeed } from "../routes/api/dev-seed.ts";
 import { Route as DataSourceItem } from "../routes/api/data-sources.$id.ts";
 
+inTestOrganization();
+
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
 
 async function call(method: string, auth: { session?: string; token?: string }, options: { body?: unknown; query?: string } = {}) {
   const headers = new Headers({ "content-type": "application/json" });
   if (auth.token) headers.set("authorization", `Bearer ${auth.token}`);
-  else if (auth.session) headers.set("cookie", `dash_session=${auth.session}`);
+  else if (auth.session) headers.set("cookie", `${process.env.NODE_ENV === "production" ? "__Host-" : ""}dash_session=${auth.session}`);
   const request = new Request(`http://localhost/api/dev-seed${options.query ?? ""}`, {
     method,
     headers,
@@ -87,7 +90,7 @@ describe("development seeding", () => {
   }
 
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     process.env.DEMO_ENVIRONMENT = "true";
     delete process.env.NODE_ENV;
     admin = await createUser({ email: "admin@example.com", name: "Admin", password: "password123", role: "admin" });
@@ -133,16 +136,10 @@ describe("development seeding", () => {
       config: { kind: "mongodb", ...mongoEndpoint, database: warehouse },
       createdBy: admin.id,
     });
-    const appDatabase = await createDataSource({
-      name: "App database",
-      description: "",
-      config: { kind: "mongodb", connectionString: process.env.MONGODB_URI! },
-      createdBy: admin.id,
-    });
 
     const planned = await (await call("GET", { session }, { query: "?size=small" })).json();
     const statuses = Object.fromEntries(planned.plan.sources.map((item: { id: string; status: string }) => [item.id, item.status]));
-    expect(statuses).toEqual({ [postgres.id]: "target", [support.id]: "target", [appDatabase.id]: "refused" });
+    expect(statuses).toEqual({ [postgres.id]: "target", [support.id]: "target" });
 
     expect((await call("POST", { session }, { body: { planId: "stale", size: "small" } })).status).toBe(409);
     const started = await call("POST", { session }, { body: { planId: planned.plan.planId, size: "small" } });
@@ -657,7 +654,7 @@ describe("development seeding", () => {
     await withPg(warehouse, "CREATE TABLE fernway_crm.team_notes (id int)");
     await withPg(warehouse, "INSERT INTO fernway_crm.team_notes VALUES (7)");
     await withPg(warehouse, "DROP TABLE fernway_crm.leads");
-    await (await getDb()).collection<{ _id: string }>("settings").updateOne(
+    await (await organizationCollection<{ _id: string }>("settings")).updateOne(
       { _id: "dev-seed" },
       {
         $set: {

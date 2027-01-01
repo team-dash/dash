@@ -5,11 +5,9 @@ import type { OrganizationLimits } from "@dash/core";
 export interface OrganizationRef {
   id: string;
   name: string;
-  settingsDatabase: string;
-  dataDatabase: string;
-  /** Private networks that an operator opened for the data sources of this organization, in CIDR notation. */
+  /** Private networks that a System Admin opened for the data sources of this organization, in CIDR notation. */
   privateRanges?: readonly string[];
-  /** Limits that an operator changed. */
+  /** Limits that a System Admin changed. */
   limits?: Partial<OrganizationLimits>;
 }
 
@@ -62,7 +60,7 @@ export function organizationRefusal(): OrganizationRefusal | undefined {
 
 /** A key for a map that all organizations share. An id such as a workspace id is unique only in one organization. */
 export function organizationKey(value = ""): string {
-  return `${currentOrganization()?.id ?? ""}\0${value}`;
+  return `${requireOrganization().id}\0${value}`;
 }
 
 export function currentOrganization(): OrganizationRef | undefined {

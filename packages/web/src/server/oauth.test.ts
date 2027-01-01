@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, createUser } from "./auth.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSession } from "./auth.ts";
 import { apiTokens } from "./db.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { Route as Mcp } from "../routes/mcp.ts";
 import { Route as ResourceMetadata } from "../routes/[.]well-known.oauth-protected-resource.mcp.ts";
 import { Route as ServerMetadata } from "../routes/[.]well-known.oauth-authorization-server.ts";
@@ -11,6 +12,11 @@ import { Route as Token } from "../routes/oauth.token.ts";
 import { Route as Authorize } from "../routes/api/oauth.authorize.ts";
 import { Route as Tokens } from "../routes/api/tokens.index.ts";
 import { Route as Dashboards } from "../routes/api/dashboards.index.ts";
+
+inTestOrganization();
+// These requests come through a proxy.
+beforeEach(() => void vi.stubEnv("DASH_TRUST_PROXY", "true"));
+afterEach(() => void vi.unstubAllEnvs());
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response> | Response;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -74,7 +80,7 @@ describe("MCP OAuth", () => {
   let session: string;
 
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     const user = await createUser({
       email: "owner@example.com",
       name: "Owner",

@@ -67,10 +67,9 @@ export function mongoUriConfigured(uri: string | undefined): boolean {
 export function containerBlockedReason(env: {
   DASH_SECRET?: string;
   MONGODB_URI?: string;
-  DASH_MULTI_TENANCY?: string;
   RESEND_API_KEY?: string;
-  AUTH_EMAIL_FROM?: string;
-  DASH_CLOUD_GATEWAY?: string;
+  EMAIL_FROM?: string;
+  SETUP_TOKEN?: string;
 }): string | undefined {
   if (!secretConfigured(env.DASH_SECRET)) {
     return "DASH_SECRET is not configured";
@@ -79,27 +78,20 @@ export function containerBlockedReason(env: {
     return "MONGODB_URI is not configured";
   }
   // Without these values the server stops at each start, and the log is the only place with the reason.
-  if (env.DASH_MULTI_TENANCY?.trim().toLowerCase() === "true") {
-    if (env.DASH_CLOUD_GATEWAY?.trim().toLowerCase() === "true") {
-      return "DASH_CLOUD_GATEWAY needs DASH_MULTI_TENANCY=false";
-    }
-    if (!env.RESEND_API_KEY?.trim()) return "RESEND_API_KEY is not configured";
-    if (!env.AUTH_EMAIL_FROM?.trim()) return "AUTH_EMAIL_FROM is not configured";
-  }
+  if (!env.RESEND_API_KEY?.trim()) return "RESEND_API_KEY is not configured";
+  if (!env.EMAIL_FROM?.trim()) return "EMAIL_FROM is not configured";
+  const setupToken = env.SETUP_TOKEN?.trim();
+  if (setupToken && setupToken.length < 32) return "SETUP_TOKEN must have 32 characters or more";
   return undefined;
 }
 
 /** The server checks these values itself. An empty one is the same as no value. */
 const COPIED = [
-  "DASH_MULTI_TENANCY",
   "DASH_PUBLIC_URL",
   "DASH_TRUST_PROXY",
-  "DASH_DATA_MONGODB_URI",
-  "DASH_EMAIL_VERIFICATION",
   "RESEND_API_KEY",
-  "AUTH_EMAIL_FROM",
-  "DASH_OPERATOR_INVITE_HASH",
-  "DASH_OPERATOR_INVITE_EXPIRES_AT",
+  "EMAIL_FROM",
+  "SETUP_TOKEN",
   "DASH_SCHEDULER",
   "DASH_SCHEDULER_SECRET",
 ] as const;

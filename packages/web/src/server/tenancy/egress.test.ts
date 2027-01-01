@@ -3,7 +3,7 @@ import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { MongoClient } from "mongodb";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { getDb } from "../db.ts";
+import { checkDatabase } from "../db.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
 import { appDatabaseLookup, egressAllowed, installEgressGuard } from "./egress.ts";
@@ -14,7 +14,7 @@ let port: number;
 let clientPorts: (number | undefined)[] = [];
 
 function organization(name: string): OrganizationRef {
-  return { id: name, name, settingsDatabase: name, dataDatabase: name };
+  return { id: name, name };
 }
 
 function connectResult(connect: () => net.Socket): Promise<string> {
@@ -67,7 +67,7 @@ describe("connection guard in production", () => {
     ]);
   });
 
-  it("opens a private range only for the organization that an operator gave it to", () => {
+  it("opens a private range only for the organization that a System Admin gave it to", () => {
     vi.stubEnv("NODE_ENV", "production");
     const acme = {
       ...organization("acme"),
@@ -109,7 +109,7 @@ describe("connection guard in production", () => {
     vi.stubEnv("NODE_ENV", "production");
     await useFreshAppDatabase();
     try {
-      expect((await (await getDb()).command({ ping: 1 })).ok).toBe(1);
+      expect(await checkDatabase()).toEqual({ ok: true });
       const other = new MongoClient(process.env.MONGODB_URI!, { serverSelectionTimeoutMS: 300 });
       await expect(other.connect()).rejects.toThrow(/does not connect/);
       await other.close();
@@ -138,7 +138,7 @@ it("refuses each address of the Dash database server, in each spelling", async (
   expect(spellings.filter((address) => egressAllowed(address, 27017))).toEqual([]);
   expect(egressAllowed("203.0.113.7", 5432)).toBe(true);
 
-  // An operator can open the network of that server, but not the server.
+  // A System Admin can open the network of that server, but not the server.
   const own = new net.Socket().on("error", () => undefined);
   own.connect({ host: "10.9.9.9", port: 27017, lookup: appDatabaseLookup() }).destroy();
   const acme = { ...organization("acme"), privateRanges: ["10.0.0.0/8"] };
@@ -161,7 +161,7 @@ describe("connection pools", () => {
     expect(third).not.toBe(first);
   });
 
-  it("does not use an open connection after an operator changes the private ranges", async () => {
+  it("does not use an open connection after a System Admin changes the private ranges", async () => {
     const request = async () => void (await (await fetch(`http://127.0.0.1:${port}/`)).text());
     for (const privateRanges of [["10.0.0.0/8"], []]) {
       await runInOrganization({ ...organization("one"), privateRanges }, request);

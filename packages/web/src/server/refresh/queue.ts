@@ -2,6 +2,7 @@ import { randomId } from "../crypto.ts";
 import {
   agentCredentials,
   apiTokens,
+  daysFromNow,
   nowIso,
   refreshJobsV2,
   type RefreshJobDoc,
@@ -21,6 +22,8 @@ export const JOB_BACKOFF_CAP_MS = 15 * 60_000;
 export const WORKSPACE_RUNNING_CAP = 1;
 export const WORKSPACE_ENQUEUE_CAP = 30;
 export const WORKSPACE_ENQUEUE_WINDOW_MS = 60_000;
+/** The refresh page shows failed jobs, so a finished job stays for this time. */
+export const FINISHED_JOB_DAYS = 14;
 
 const ACTIVE_STATUSES = ["queued", "leased"] as const;
 
@@ -329,6 +332,7 @@ export async function finishRefreshJob(
       errorDetail,
       updatedAt: now.toISOString(),
       finishedAt: now.toISOString(),
+      expireAt: daysFromNow(FINISHED_JOB_DAYS, now.getTime()),
     },
   });
   return result.matchedCount === 1;

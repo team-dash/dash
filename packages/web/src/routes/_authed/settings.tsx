@@ -9,9 +9,8 @@ import {
 import { api } from "~/lib/api";
 import { fetchMe } from "~/lib/session";
 import { PageBody, PageHeader } from "~/components/PageHeader";
-import { Button, Card, CheckRow, Field, Panel, TextArea, TextInput } from "~/components/ui";
+import { Button, Card, Field, Panel, TextArea, TextInput } from "~/components/ui";
 import { McpConnectionBanner } from "~/components/mcp-connection-banner";
-import { useAccountOrganizations } from "~/components/OrganizationChooser";
 import { DevSeedPanel } from "~/components/dev-seed-panel";
 import { ExportDestinationPanel } from "~/components/export-destination-panel";
 
@@ -29,9 +28,6 @@ function SettingsPage() {
       return payload.settings;
     },
   });
-  const multiTenant = useAccountOrganizations().data?.multiTenant ?? false;
-  const [name, setName] = useState<string>();
-  const [allowRegistration, setAllowRegistration] = useState<boolean>();
   const [domainsText, setDomainsText] = useState<string>();
   const save = useMutation({
     mutationFn: async () => {
@@ -43,20 +39,10 @@ function SettingsPage() {
       }
       return api("/api/settings", {
         method: "PATCH",
-        body: JSON.stringify({
-          ...(multiTenant
-            ? {}
-            : {
-                name: name ?? settings.data?.name,
-                allowRegistration: allowRegistration ?? settings.data?.allowRegistration,
-              }),
-          allowedEmailDomains: parsed.domains,
-        }),
+        body: JSON.stringify({ allowedEmailDomains: parsed.domains }),
       });
     },
     onSuccess: async () => {
-      setName(undefined);
-      setAllowRegistration(undefined);
       setDomainsText(undefined);
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
@@ -76,33 +62,17 @@ function SettingsPage() {
           title="Organization"
           note={
             isAdmin
-              ? "The name of the organization, and who can create an account."
+              ? "The email domains that can join. A person needs an invitation."
               : "Only administrators can change these settings."
           }
         >
           {current ? (
             <Card className="space-y-4 p-5">
               <Field label="Organization name">
-                <TextInput
-                  value={name ?? current.name}
-                  onChange={(event) => setName(event.target.value)}
-                  disabled={!isAdmin || multiTenant}
-                />
+                <TextInput value={current.name} disabled />
               </Field>
-              {multiTenant ? (
-                <p className="text-[13px] text-muted-foreground">
-                  Only an operator can change the name. A person needs an invitation to join.
-                </p>
-              ) : (
-                <CheckRow
-                  checked={allowRegistration ?? current.allowRegistration}
-                  onChange={(event) => setAllowRegistration(event.target.checked)}
-                  disabled={!isAdmin}
-                >
-                  Allow new account registration
-                </CheckRow>
-              )}
-              <Field label="Email domains that can create accounts">
+              <p className="text-[13px] text-muted-foreground">Only a System Admin can change the name.</p>
+              <Field label="Email domains that can join">
                 <TextArea
                   value={domainsText ?? current.allowedEmailDomains.join("\n")}
                   onChange={(event) => setDomainsText(event.target.value)}
@@ -116,7 +86,7 @@ function SettingsPage() {
               </Field>
               <p id="allowed-email-domains-hint" className="text-[13px] text-muted-foreground">
                 Use one domain on each line, such as example.com. A domain matches only that domain.
-                An empty list allows every domain. Invitations use this list too.
+                An empty list allows every domain.
               </p>
               {isAdmin ? (
                 <>

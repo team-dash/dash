@@ -65,9 +65,9 @@ function AcceptForm({ token, invitation }: { token: string; invitation: Invitati
     retry: false,
   });
   // The server also compares the email of the signed-in account with the invitation.
-  const signedIn = account.data?.multiTenant === true && account.data.account.email === invitation.email;
+  const signedIn = account.data?.account.email === invitation.email;
   // A person with an account signs in here. The token must not go to a different page address.
-  const join = signedIn || invitation.hasAccount === true;
+  const join = signedIn || invitation.hasAccount;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();

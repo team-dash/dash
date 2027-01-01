@@ -4,6 +4,7 @@ import { PostgresAdapter } from "@dash/adapter-postgres";
 import { closeAdapters, closeOrganizationAdapters, getAdapter, testAdapter } from "../adapters/registry.ts";
 import { datasetRows, datasets, refreshExecutionControl } from "../db.ts";
 import { enqueueRefreshJobInsert } from "../refresh/queue.ts";
+import { writeDatasetSnapshot } from "../refresh/snapshots-data.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { importMergedDataset } from "../services/datasets.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
@@ -62,6 +63,20 @@ it("refuses a source, a dataset, and a job after the limit of the organization",
     expect(await (await refreshExecutionControl()).findOne({ _id: "refresh_execution" })).toMatchObject({ enabled: true });
     expect(await job("a")).toMatchObject({ inserted: true });
     expect(await job("b")).toMatchObject({ inserted: false, rateLimited: true });
+  });
+});
+
+it("refreshes a dataset again and again below the row limit", async () => {
+  await runInOrganization(acme, async () => {
+    const rows = Array.from({ length: 200 }, (_, id) => ({ id }));
+    const payload = { name: "Rows", schema: [{ name: "id", type: "number", nullable: false }], rows, truncated: false };
+    const input = { workspaceId: "w", createdBy: ada.account._id, origin: "http://localhost:3000", payload };
+    const { id: datasetId } = await importMergedDataset(input);
+    const refresh = (count: number) =>
+      writeDatasetSnapshot({ workspaceId: "w", datasetId, rows: Array.from({ length: count }, (_, id) => ({ id })) });
+    // Dash keeps three snapshots, and only the current one counts.
+    for (let run = 0; run < 4; run += 1) await refresh(300);
+    await expect(refresh(301)).rejects.toThrow("limit for stored dataset rows");
   });
 });
 

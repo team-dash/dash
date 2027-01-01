@@ -61,7 +61,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
         {/* The server sends the full page, and it does not know the Appearance choice.
             This script runs before the first paint, so the page does not show the wrong
-            colors and then change. With many organizations, a page has a content security
+            colors and then change. A page has a content security
             policy, and the nonce lets the browser run this script.
             A media query alone is not sufficient here: it cannot read a Light or Dark
             choice that is different from the device. */}

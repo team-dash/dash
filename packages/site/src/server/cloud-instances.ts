@@ -166,30 +166,25 @@ export async function installOwnerInviteOnInstance(instance: CloudInstance): Pro
   const client = new MongoClient(cloudMongoUri(), { serverSelectionTimeoutMS: 5000 });
   try {
     await client.connect();
-    await client
+    const records = client
       .db(instance.databaseName)
-      .collection<{ _id: string; tokenHash: string; expiresAt: string; usedAt: string | null }>(
-        "owner_invites",
-      )
-      .updateOne(
-        { _id: "current" },
-        {
-          $set: {
-            tokenHash: instance.ownerInviteHash,
-            expiresAt: instance.ownerInviteExpiresAt,
-            usedAt: null,
-          },
+      .collection<{ _id: "owner_invite" | "instance" }>("cloud_instance");
+    await records.updateOne(
+      { _id: "owner_invite" },
+      {
+        $set: {
+          tokenHash: instance.ownerInviteHash,
+          expiresAt: instance.ownerInviteExpiresAt,
+          usedAt: null,
         },
-        { upsert: true },
-      );
-    await client
-      .db(instance.databaseName)
-      .collection<{ _id: string; instanceId: string }>("settings")
-      .updateOne(
-        { _id: "cloud_instance" },
-        { $set: { instanceId: instance.instanceId } },
-        { upsert: true },
-      );
+      },
+      { upsert: true },
+    );
+    await records.updateOne(
+      { _id: "instance" },
+      { $set: { instanceId: instance.instanceId } },
+      { upsert: true },
+    );
   } finally {
     await client.close();
   }

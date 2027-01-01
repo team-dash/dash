@@ -174,25 +174,19 @@ export async function setWorkspaceMember(
   if (workspace.ownerId === userId || (workspace.kind === "shared" && person.role === "admin")) {
     throw new WorkspaceError(400, "You cannot change the workspace manager's access");
   }
-  // One atomic update prevents duplicate grants and lost concurrent changes.
-  await (
-    await workspaces()
-  ).updateOne({ _id: id }, [
-    {
-      $set: {
-        members: {
-          $concatArrays: [
-            {
-              $filter: {
-                input: "$members",
-                as: "member",
-                cond: { $ne: ["$$member.userId", { $literal: userId }] },
-              },
-            },
-            { $literal: role === null ? [] : [{ userId, role }] },
-          ],
-        },
-      },
-    },
-  ]);
+  const collection = await workspaces();
+  if (role === null) {
+    await collection.updateOne({ _id: id }, { $pull: { members: { userId } } });
+    return;
+  }
+  // Each update checks the list and changes it in one step, so two requests cannot add one person two times.
+  const change = () =>
+    collection.updateOne({ _id: id, "members.userId": userId }, { $set: { "members.$.role": role } });
+  if ((await change()).matchedCount > 0) return;
+  const added = await collection.updateOne(
+    { _id: id, "members.userId": { $ne: userId } },
+    { $push: { members: { userId, role } } },
+  );
+  // A different request added the person after the first update.
+  if (added.matchedCount === 0) await change();
 }

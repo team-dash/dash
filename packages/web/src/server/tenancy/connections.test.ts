@@ -4,7 +4,7 @@ import { assertConnectionAllowed } from "./connections.ts";
 import { installEgressGuard } from "./egress.ts";
 
 beforeAll(() => {
-  vi.stubEnv("DASH_MULTI_TENANCY", "true");
+  vi.stubEnv("DASH_SECRET", "unit-test-secret");
   vi.stubEnv("MONGODB_URI", "mongodb://127.0.0.1/dash");
   installEgressGuard();
 });
@@ -16,7 +16,9 @@ describe("the connection rules for an organization", () => {
   const search = { kind: "opensearch", node: "https://search.example.com", region: "us-east-1" };
 
   it.each([
-    ["a native driver", /not available on a server/, { kind: "db2", host: "db.example.com", port: 50000, database: "d", username: "u", password: "p" }],
+    ["the native Db2 driver", /Db2 is not available/, { kind: "db2" }],
+    ["the native SAP HANA driver", /SAP HANA is not available/, { kind: "hana" }],
+    ["the native Couchbase driver", /Couchbase is not available/, { kind: "couchbase" }],
     ["a token file of the server", /authentication is not/, mongo("authMechanism=MONGODB-OIDC")],
     ["AWS credentials of the server", /authentication is not/, mongo("AUTHMECHANISM=MONGODB-AWS")],
     ["a MongoDB certificate file", /tlscertificatekeyfile is not/, mongo("tls=true&tlsCertificateKeyFile=/etc/key.pem")],
@@ -29,7 +31,7 @@ describe("the connection rules for an organization", () => {
   });
 
   it.each(["mongodb", "documentdb"])("refuses a database of Dash in a %s source", (kind) => {
-    const config = { kind, connectionString: "mongodb://u:p@db.example.com/dash_accounts?tls=true" };
+    const config = { kind, connectionString: "mongodb://u:p@db.example.com/dash?tls=true" };
     expect(() => assertConnectionAllowed(config as ConnectionConfig)).toThrow(/belongs to Dash/);
   });
 

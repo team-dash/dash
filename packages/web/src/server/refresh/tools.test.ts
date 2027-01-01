@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createUser } from "../auth.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { createDashboard } from "../services/dashboards.ts";
 import { datasetViewer, importMergedDataset } from "../services/datasets.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { mcpHandler } from "../mcp.ts";
 import { listDependencyEdges, rebuildDependencyEdges } from "./edges.ts";
 import { getDependencyMap, getSchemaHash, inspectSchema, validateDependencies } from "./tools.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
+
+inTestOrganization();
 
 function authFor(user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string }, workspaceId: string): WorkspaceAuthContext {
   return {
@@ -43,7 +45,7 @@ async function callTool(userId: string, workspaceId: string, name: string, args:
 
 describe("refresh read tools", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {
@@ -153,7 +155,7 @@ describe("refresh read tools", () => {
     expect(map.ok).toBe(true);
     const valid = await validateDependencies(auth);
     expect(valid.valid).toBe(true);
-  }, 20_000);
+  });
 
   it("publishes the four read tools with structured errors", async () => {
     const admin = await createUser({ email: "tools@example.com", name: "Admin", password: "password123", role: "admin" });

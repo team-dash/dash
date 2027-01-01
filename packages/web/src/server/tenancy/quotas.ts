@@ -1,45 +1,47 @@
 import type { OrganizationLimits } from "@dash/core";
-import { datasetRows, dataSources, refreshJobsV2 } from "../db.ts";
-import { currentOrganization } from "./context.ts";
+import { dataSources, datasets, refreshJobsV2 } from "../db.ts";
+import { requireOrganization } from "./context.ts";
 
 export const DEFAULT_LIMITS: OrganizationLimits = { queries: 16, jobs: 500, sources: 100, rows: 5_000_000 };
 
-/** Rows in one stored group. `DATASET_CHUNK_ROWS` in `services/datasets.ts` has the same value. */
-const GROUP_ROWS = 200;
 const WAITING_QUERIES = 200;
 /** A server that never answers must not keep a slot. */
 const QUERY_LIMIT_MS = 5 * 60_000;
 
 export class OrganizationLimitError extends Error {
   constructor(what: string) {
-    super(`This organization reached its limit for ${what}. Ask the operator of this server for more.`);
+    super(`This organization reached its limit for ${what}. Ask a System Admin for more.`);
     this.name = "OrganizationLimitError";
   }
 }
 
-/** The limit of the current organization. An install with one organization has none. */
+/** The limit of the current organization. */
 function limitOf(name: keyof OrganizationLimits): number {
-  const organization = currentOrganization();
-  return organization ? (organization.limits?.[name] ?? DEFAULT_LIMITS[name]) : Number.POSITIVE_INFINITY;
+  return requireOrganization().limits?.[name] ?? DEFAULT_LIMITS[name];
 }
 
 export async function assertSourceFits(): Promise<void> {
-  const limit = limitOf("sources");
-  if (Number.isFinite(limit) && (await (await dataSources()).countDocuments()) >= limit) {
+  if ((await (await dataSources()).countDocuments()) >= limitOf("sources")) {
     throw new OrganizationLimitError("data sources");
   }
 }
 
 export async function jobFits(): Promise<boolean> {
-  const limit = limitOf("jobs");
-  if (!Number.isFinite(limit)) return true;
-  return (await (await refreshJobsV2()).countDocuments({ status: { $in: ["queued", "leased"] } })) < limit;
+  return (await (await refreshJobsV2()).countDocuments({ status: { $in: ["queued", "leased"] } })) < limitOf("jobs");
 }
 
-/** Count groups and not rows. The count of a collection does not read its documents. */
-export async function assertRowsFit(rows: number): Promise<void> {
-  const limit = limitOf("rows");
-  if (Number.isFinite(limit) && (await (await datasetRows()).estimatedDocumentCount()) * GROUP_ROWS + rows > limit) {
+/**
+ * Check the rows of all datasets together with `rows` for one dataset. The
+ * earlier snapshots do not count, because Dash keeps only a small number of them.
+ */
+export async function assertRowsFit(rows: number, datasetId?: string): Promise<void> {
+  const [others] = await (await datasets())
+    .aggregate<{ rows: number }>([
+      { $match: datasetId === undefined ? {} : { _id: { $ne: datasetId } } },
+      { $group: { _id: null, rows: { $sum: "$rowCount" } } },
+    ])
+    .toArray();
+  if ((others?.rows ?? 0) + rows > limitOf("rows")) {
     throw new OrganizationLimitError("stored dataset rows");
   }
 }
@@ -69,8 +71,7 @@ async function withTimeLimit<T>(run: () => Promise<T>): Promise<T> {
 
 /** Run one query of the current organization. It waits while the organization uses all its slots. */
 export async function withQuerySlot<T>(run: () => Promise<T>): Promise<T> {
-  const id = currentOrganization()?.id;
-  if (!id) return run();
+  const { id } = requireOrganization();
   const all = slots();
   const mine = all.get(id) ?? { active: 0, waiting: [] };
   all.set(id, mine);

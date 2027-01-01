@@ -23,7 +23,7 @@ A move of every account and every session onto Better Auth is a large change. Pa
 - A person with an account can ask for one email. The email has a link and a code. Each one expires in 5 minutes.
 - A person with no account sees the same message. Dash sends no mail.
 - A valid link or a valid code creates a Dash Cloud session. Dash then deletes the Better Auth session.
-- Read `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `BETTER_AUTH_SECRET` at send time. A missing value does not stop process start.
+- Read `RESEND_API_KEY`, `EMAIL_FROM`, and `BETTER_AUTH_SECRET` at send time. A missing value does not stop process start.
 - The link plugin allows 5 requests in 60 seconds. The code plugin allows 3 requests in 60 seconds. A code allows 3 tries.
 - Dash also allows 5 emails to one address in 15 minutes. That count is in `passwordless_send`.
 - The database stores a hash of the link token and a hash of the code.

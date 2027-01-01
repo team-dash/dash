@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted. The work has three pull requests. This ADR covers all of them.
-The first pull request does not change a deployed environment.
-The second pull request turns the mode on for `demo.dash.io`.
+Accepted. [ADR 0049](0049-one-database.md) replaces these parts: the option, the databases, `main`, the move of an existing install, and the switch.
+[ADR 0050](0050-system-admins.md) replaces the operators.
+The parts about accounts, outbound connections, limits, the scheduler, and encryption stay correct.
 
 ## Context
 
@@ -95,7 +95,7 @@ An install with one organization can use the same email functions with `DASH_EMA
 An operator creates, suspends, and deletes organizations at `/operator`.
 Operator accounts, sessions, and records are in `dash_control`, and not in the account database.
 No customer account can become an operator, and an operator account opens no organization.
-The first operator uses a link. The server configuration contains the hash of that link.
+The first operator uses a one-time link. [ADR 0050](0050-system-admins.md) replaces it with a setup token.
 
 A session lasts 30 minutes. Each change needs the password again.
 Dash writes the audit line before the change. If that write fails, the change does not start.

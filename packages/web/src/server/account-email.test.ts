@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiTokens, emailTokens, invitations, sessions } from "./db.ts";
+import { apiTokens, emailTokens, sessions } from "./db.ts";
 import { passwordHashOf } from "./account-email.ts";
-import { authenticatePassword } from "./auth.ts";
 import { signInResponse } from "./sign-in.ts";
 import { currentOrganization, runInOrganization, type OrganizationRef } from "./tenancy/context.ts";
 import { installEgressGuard } from "./tenancy/egress.ts";
@@ -9,7 +8,6 @@ import { accounts, inEachOrganization } from "./tenancy/accounts.ts";
 import { setOrganizationSuspended } from "./tenancy/registry.ts";
 import {
   TEST_PASSWORD,
-  captureEmails,
   createPerson,
   createTestOrganization,
   destroyTenancy,
@@ -19,7 +17,6 @@ import {
   useFreshTenancy,
   type TestPerson,
 } from "./tenancy/test-tenancy.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
 
 const NEW_PASSWORD = "a new long password";
 
@@ -31,7 +28,7 @@ async function code(response: Response): Promise<[number, string]> {
   return [response.status, ((await response.json()) as { error: { code: string } }).error.code];
 }
 
-describe("many organizations", () => {
+describe("account email", () => {
   let ann: TestPerson;
   let acme: OrganizationRef;
 
@@ -88,7 +85,7 @@ describe("many organizations", () => {
     expect((await login("ann@example.com", NEW_PASSWORD)).status).toBe(200);
     expect((await send("GET", "/api/dashboards", session)).status).toBe(401);
     expect((await send("GET", "/api/dashboards", { token: tokens[0] })).status).toBe(401);
-    // The old token must also stay closed after an operator opens the organization again.
+    // The old token must also stay closed after a System Admin opens the organization again.
     await runInOrganization(closed, async () => {
       expect(await (await apiTokens()).countDocuments({ revokedAt: null })).toBe(0);
     });
@@ -117,7 +114,7 @@ describe("many organizations", () => {
   it("does not count an email that the email service refused", async () => {
     await (await accounts()).updateOne({ _id: ann.account._id }, { $unset: { emailVerifiedAt: "" } });
     vi.stubEnv("RESEND_API_KEY", "re_test");
-    vi.stubEnv("AUTH_EMAIL_FROM", "dash@example.com");
+    vi.stubEnv("EMAIL_FROM", "dash@example.com");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ message: "no" }, { status: 403 }));
     for (let index = 0; index < 6; index += 1) {
@@ -161,19 +158,9 @@ describe("many organizations", () => {
     expect(emailsTo("new@example.com")).toHaveLength(5);
   });
 
-  it("refuses an invitation whose link an administrator saw", async () => {
-    const session = { cookie: ann.cookie, organization: acme.id };
-    await send("POST", "/api/invitations", session, { email: "new@example.com", role: "member" });
-    const token = await emailedToken("new@example.com", "/invite");
-    // An invitation from single-organization mode has no such record.
-    await runInOrganization(acme, async () => (await invitations()).updateMany({}, { $unset: { emailed: "" } }));
-    const body = { token, name: "New", password: TEST_PASSWORD };
-    expect((await send("POST", "/api/auth/invitation/accept", {}, body)).status).toBe(404);
-  });
-
   it("keeps the invitation open when the email service refuses the email", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");
-    vi.stubEnv("AUTH_EMAIL_FROM", "dash@example.com");
+    vi.stubEnv("EMAIL_FROM", "dash@example.com");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ name: "validation_error", message: "The domain is not verified" }, { status: 403 }),
@@ -184,37 +171,5 @@ describe("many organizations", () => {
     expect(await code(response)).toEqual([502, "email_not_sent"]);
     const list = await send("GET", "/api/invitations", session);
     expect(await list.text()).toContain("new@example.com");
-  });
-});
-
-describe("one organization", () => {
-  beforeEach(async () => {
-    captureEmails();
-    await useFreshAppDatabase();
-  });
-  afterEach(async () => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-    await destroyAppDatabase();
-  });
-  const person = { email: "ada@example.com", name: "Ada", password: TEST_PASSWORD };
-
-  it("signs a new person in with no email when verification is off", async () => {
-    const response = await send("POST", "/api/auth/register", {}, person);
-    expect([response.status, response.headers.get("set-cookie")]).toEqual([201, expect.stringContaining("dash_session=")]);
-    const reset = await send("POST", "/api/auth/password-reset/request", {}, { email: person.email });
-    expect(reset.status).toBe(404);
-    expect(emailsTo(person.email)).toEqual([]);
-  });
-
-  it("does not let a person take an address that they do not own when verification is on", async () => {
-    vi.stubEnv("DASH_EMAIL_VERIFICATION", "true");
-    expect(await code(await send("POST", "/api/auth/register", {}, person))).toEqual([403, "email_unverified"]);
-    // The owner of the address sets a password. The password of the other person then stops.
-    await send("POST", "/api/auth/password-reset/request", {}, { email: person.email });
-    const token = await emailedToken(person.email, "/reset-password");
-    await send("POST", "/api/auth/password-reset", {}, { token, password: NEW_PASSWORD });
-    expect(await authenticatePassword(person.email, TEST_PASSWORD)).toBeUndefined();
-    expect((await login(person.email, NEW_PASSWORD)).status).toBe(200);
   });
 });

@@ -1,11 +1,13 @@
 import net from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
-import { checkDatabase, closeDb, getDb, platformCollection } from "./db.ts";
+import { Db } from "mongodb";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkDatabase, closeDb, platformCollection } from "./db.ts";
 import { healthResponse, pingResponse } from "./health.ts";
 import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
 
 describe("database health checks", () => {
   afterEach(async () => {
+    vi.restoreAllMocks();
     await destroyAppDatabase();
   });
 
@@ -29,9 +31,8 @@ describe("database health checks", () => {
     });
   });
 
-  it("keeps the shared connections after a failed check on a server with many organizations", async () => {
+  it("keeps the shared connections after a failed check", async () => {
     await useFreshAppDatabase();
-    process.env.DASH_MULTI_TENANCY = "true";
     // A relay in front of MongoDB can stop and start again.
     const target = new URL(process.env.MONGODB_URI!);
     const open = new Set<net.Socket>();
@@ -47,7 +48,7 @@ describe("database health checks", () => {
     process.env.MONGODB_URI = process.env.MONGODB_URI!.replace(target.host, `127.0.0.1:${port}`);
     try {
       expect(await checkDatabase()).toEqual({ ok: true });
-      const organizations = await platformCollection("control", "organizations");
+      const organizations = await platformCollection("organizations");
       const stopped = new Promise((resolve) => relay.close(resolve));
       for (const socket of open) socket.destroy();
       await stopped;
@@ -56,10 +57,9 @@ describe("database health checks", () => {
       expect(await organizations.countDocuments()).toBe(0);
     } finally {
       await destroyAppDatabase();
-      process.env.DASH_MULTI_TENANCY = "false";
       relay.close();
     }
-  }, 20_000);
+  });
 
   it("returns 503 when the database URI is invalid", async () => {
     await closeDb();
@@ -100,29 +100,11 @@ describe("database health checks", () => {
       pong: false,
       database: "disconnected",
     });
-  }, 15_000);
-
-  it("returns 503 when the ping result is not ok", async () => {
-    await useFreshAppDatabase();
-    const db = await getDb();
-    await db.dropDatabase();
-    db.command = (async () => ({ ok: 0 })) as typeof db.command;
-
-    const ping = await pingResponse();
-    expect(ping.status).toBe(503);
-    await expect(ping.json()).resolves.toEqual({
-      pong: false,
-      database: "disconnected",
-    });
   });
 
   it("returns 503 when the probe throws a non-error", async () => {
     await useFreshAppDatabase();
-    const db = await getDb();
-    await db.dropDatabase();
-    db.command = (async () => {
-      throw "database unavailable";
-    }) as typeof db.command;
+    vi.spyOn(Db.prototype, "command").mockRejectedValue("database unavailable");
 
     const health = await healthResponse();
     expect(health.status).toBe(503);

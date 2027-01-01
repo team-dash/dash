@@ -2,13 +2,14 @@ import { MAX_MERGED_DATASET_ROWS, type DataSourceRecord, type DatasetImportSumma
 import { defaultParseSearch } from "@tanstack/react-router";
 import { Collection } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSession, createUser, issueApiToken } from "../auth.ts";
+import { createSession, issueApiToken } from "../auth.ts";
 import { datasetRows, datasets } from "../db.ts";
 import { Route as DatasetItem } from "../../routes/api/datasets.$id.ts";
 import { Route as DatasetRows } from "../../routes/api/datasets.$id.rows.ts";
 import { Route as DatasetImport } from "../../routes/api/datasets.import.ts";
 import { Route as DatasetIndex } from "../../routes/api/datasets.index.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { createDataSource } from "./data-sources.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "./workspaces.ts";
 import {
@@ -21,6 +22,8 @@ import {
   setDatasetVisibility,
   type DatasetViewer,
 } from "./datasets.ts";
+
+inTestOrganization();
 
 function viewerIn(userId: string, workspaceId: string, patch: Partial<DatasetViewer> = {}): DatasetViewer {
   return { userId, workspaceId, canEdit: true, canManage: false, ...patch };
@@ -92,7 +95,7 @@ describe("merged dataset import", () => {
   let me: DatasetViewer;
 
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     admin = await createUser({
       email: "ada@example.com",
       name: "Ada",

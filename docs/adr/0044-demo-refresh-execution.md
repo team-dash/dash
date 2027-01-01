@@ -4,6 +4,10 @@
 
 Accepted. This change turns refresh execution on for the demo host only.
 
+[ADR 0049](0049-one-database.md) replaces the boot write.
+Dash now writes the `refresh_execution` document when it creates an organization.
+`DASH_REFRESH_EXECUTION` still controls the server, and it stays off by default.
+
 ## Context
 
 Refresh execution needs two controls.

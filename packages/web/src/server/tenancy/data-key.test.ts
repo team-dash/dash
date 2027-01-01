@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConnectionConfig } from "@dash/core";
-import { encryptJson } from "../crypto.ts";
 import { dataSources } from "../db.ts";
-import { getEnv } from "../env.ts";
 import { createDataSource, getDataSourceConfig } from "../services/data-sources.ts";
 import { runInOrganization, type OrganizationRef } from "./context.ts";
+import { changeSecretOfDataKey } from "./data-key.ts";
 import { installEgressGuard } from "./egress.ts";
 import { createPerson, createTestOrganization, destroyTenancy, useFreshTenancy } from "./test-tenancy.ts";
 
@@ -23,7 +22,10 @@ beforeEach(async () => {
   one = await createTestOrganization("One", person);
   two = await createTestOrganization("Two", person);
 });
-afterEach(destroyTenancy);
+afterEach(() => {
+  vi.unstubAllEnvs();
+  return destroyTenancy();
+});
 
 const add = () => createDataSource({ name: "Sales", description: "", config, createdBy: userId, workspaceId: "shared" });
 
@@ -42,11 +44,15 @@ it("opens connection settings only in their own organization and data source", a
   });
 });
 
-it("does not read the old format, which names no organization", async () => {
+it("opens the connection settings with a new secret after the change, and not before", async () => {
   await runInOrganization(one, async () => {
     const { id } = await add();
-    const old = encryptJson(config, getEnv().secret);
-    await (await dataSources()).updateOne({ _id: id }, { $set: { configEncrypted: old } });
+    vi.stubEnv("DASH_SECRET", "a different secret");
     await expect(getDataSourceConfig(access, id)).rejects.toThrow();
+    await expect(changeSecretOfDataKey("not the old secret")).rejects.toThrow();
+    expect(await changeSecretOfDataKey("unit-test-secret")).toBe(true);
+    expect(await getDataSourceConfig(access, id)).toEqual(config);
+    // A second run after a stop changes nothing.
+    expect(await changeSecretOfDataKey("unit-test-secret")).toBe(false);
   });
 });

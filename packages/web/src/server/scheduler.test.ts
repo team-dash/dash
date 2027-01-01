@@ -83,6 +83,15 @@ it("runs the due work of each active organization, and tells the caller only num
   expect([await claims(acme), await claims(globex), await claims(stopped)]).toEqual([2, 1, 0]);
 });
 
+it("opens no organization that has no work", async () => {
+  await createOrganization("Idle");
+  const later = await createOrganization("Later");
+  await addSchedule(later, "one", "2999-01-01T00:00:00.000Z");
+  vi.mocked(drainRefreshJobs).mockClear();
+  expect(await runDueWork(Date.now() + 20_000)).toMatchObject({ due: 0, jobs: 0, nextDueAt: "2999-01-01T00:00:00.000Z" });
+  expect(drainRefreshJobs).not.toHaveBeenCalled();
+});
+
 it("runs each job once when two servers get a wake-up at the same time", async () => {
   const acme = await createOrganization("Acme");
   for (let index = 0; index < 6; index += 1) await addSchedule(acme, `dataset-${index}`);
@@ -108,6 +117,7 @@ it("does the work of the other organizations while a job of one organization doe
       ? new Promise((resolve) => (release = () => resolve(0)))
       : drain(...args),
   );
+  await addSchedule(acme, "zero");
   expect(await runDueWork(Date.now() + 500)).toMatchObject({ jobs: 0 });
   await addSchedule(globex, "one");
   // The second call does not wait for the job of Acme.
@@ -131,7 +141,6 @@ it("refuses a wrong secret, and a server that does not use an external scheduler
 });
 
 it("does not start with a wrong scheduler configuration", () => {
-  vi.stubEnv("DASH_MULTI_TENANCY", "false");
   vi.stubEnv("DASH_SCHEDULER_SECRET", "short");
   expect(startTenancy).toThrow("32 characters");
   vi.stubEnv("DASH_SCHEDULER", "cron");

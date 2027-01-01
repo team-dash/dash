@@ -1,10 +1,15 @@
 import { mintGatewayCredential } from "@dash/cloud";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Route as Mcp } from "../routes/mcp.ts";
-import { createUser } from "./auth.ts";
-import { getDb } from "./db.ts";
+import { platformCollection } from "./db.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { addMember, findAccountByEmail } from "./tenancy/accounts.ts";
+import { runInOrganization } from "./tenancy/context.ts";
+import { createOrganization } from "./tenancy/provisioning.ts";
+import { setOrganizationSuspended } from "./tenancy/registry.ts";
+import { withRequestTenant } from "./tenancy/request.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { TEST_ORGANIZATION, createUser, useFreshOrganization } from "./test-organization.ts";
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response> | Response;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -14,7 +19,7 @@ const INSTANCE = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 function call(route: RouteHandlers, request: Request): Promise<Response> {
   const handlers = route.options.server!.handlers as Record<string, Handler>;
-  return Promise.resolve(handlers.POST!({ request, params: {} }));
+  return withRequestTenant(request, async () => handlers.POST!({ request, params: {} }));
 }
 
 function mcpInitialize(token?: string): Request {
@@ -34,9 +39,17 @@ function mcpInitialize(token?: string): Request {
   });
 }
 
+/** Add one admin to the organization, and return the personal workspace. */
+function adaWorkspace(): Promise<string> {
+  return runInOrganization(TEST_ORGANIZATION, async () => {
+    const user = await createUser({ email: "ada@example.com", name: "Ada", password: "password123", role: "admin" });
+    return ensurePersonalWorkspace(user.id);
+  });
+}
+
 describe("gateway credential on the instance MCP endpoint", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     process.env.DASH_CLOUD_GATEWAY = "true";
     process.env.DASH_CLOUD_GATEWAY_SECRET = SECRET;
     process.env.DASH_CLOUD_INSTANCE_ID = INSTANCE;
@@ -50,18 +63,13 @@ describe("gateway credential on the instance MCP endpoint", () => {
   });
 
   it("accepts a short-lived gateway credential and refuses a Cloud access token", async () => {
-    const user = await createUser({
-      email: "ada@example.com",
-      name: "Ada",
-      password: "password123",
-      role: "admin",
+    // The control plane writes this record. The gateway then works with no variable for the id.
+    delete process.env.DASH_CLOUD_INSTANCE_ID;
+    const workspaceId = await adaWorkspace();
+    await (await platformCollection<{ _id: string; instanceId: string }>("cloud_instance")).insertOne({
+      _id: "instance",
+      instanceId: INSTANCE,
     });
-    const workspaceId = await ensurePersonalWorkspace(user.id);
-    await (await getDb()).collection<{ _id: string; instanceId: string }>("settings").updateOne(
-      { _id: "cloud_instance" },
-      { $set: { instanceId: INSTANCE } },
-      { upsert: true },
-    );
     const credential = await mintGatewayCredential({
       secret: SECRET,
       instanceId: INSTANCE,
@@ -95,13 +103,7 @@ describe("gateway credential on the instance MCP endpoint", () => {
   });
 
   it("refuses a credential for a different instance and an expired credential", async () => {
-    const user = await createUser({
-      email: "ada@example.com",
-      name: "Ada",
-      password: "password123",
-      role: "admin",
-    });
-    const workspaceId = await ensurePersonalWorkspace(user.id);
+    const workspaceId = await adaWorkspace();
     const other = await mintGatewayCredential({
       secret: SECRET,
       instanceId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -125,5 +127,28 @@ describe("gateway credential on the instance MCP endpoint", () => {
       ttlMs: 1,
     });
     expect((await call(Mcp, mcpInitialize(expired))).status).toBe(401);
+  });
+
+  it("refuses a credential when the server has two organizations, because it names none", async () => {
+    const workspaceId = await adaWorkspace();
+    const credential = await mintGatewayCredential({
+      secret: SECRET,
+      instanceId: INSTANCE,
+      organizationId: "org_a",
+      workspaceId,
+      accountId: "acct_a",
+      email: "ada@example.com",
+      scopes: ["dashboard:read"],
+    });
+    expect((await call(Mcp, mcpInitialize(credential))).status).toBe(200);
+    // Ada is also a member of the second one, where her personal workspace has the same id.
+    const second = await createOrganization("Second");
+    const ada = (await findAccountByEmail("ada@example.com"))!;
+    await addMember(second, ada, "admin");
+    await runInOrganization(second, () => ensurePersonalWorkspace(ada._id));
+    expect((await call(Mcp, mcpInitialize(credential))).status).toBe(401);
+    // The credential does not move to the second one while the first one is suspended.
+    await setOrganizationSuspended(TEST_ORGANIZATION.id, true);
+    expect((await call(Mcp, mcpInitialize(credential))).status).toBe(401);
   });
 });

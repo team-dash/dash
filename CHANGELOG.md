@@ -6,21 +6,18 @@ All notable changes to Dash are documented here.
 
 ### Added
 
-- One Dash server can hold many organizations. ADR 0048 records the design.
-  Each organization has its own databases, encryption key, and connection pools.
-  `DASH_MULTI_TENANCY` selects the mode. Development uses it when the variable is empty.
-  Production stays on one organization until a later release.
-  `pnpm org create` creates an organization, and `pnpm org single` returns to one organization.
-  An administrator can remove a member in this mode.
-  See [ADR 0048](docs/adr/0048-multi-tenancy.md) and [Organizations](README.md#organizations).
-- An operator creates, suspends, and deletes organizations at `/operator`. Each organization has limits.
-  See [Operators](README.md#operators).
-- Dash can send invitations, address confirmations, and password reset links by email.
-  Many organizations always use email. One organization uses it with `DASH_EMAIL_VERIFICATION=true`.
-  See [Email](README.md#email).
+- One Dash server can hold many organizations, in one database. There is no switch for one organization.
+  Each organization has its own encryption key and connection pools.
+  `pnpm org create` creates an organization. An administrator can remove a member.
+  See [ADR 0048](docs/adr/0048-multi-tenancy.md), [ADR 0049](docs/adr/0049-one-database.md), and [Organizations](README.md#organizations).
+- A System Admin creates, suspends, and deletes organizations at `/system`. Each organization has limits.
+  A System Admin must join an organization to see its data, and its admins see that.
+  `SETUP_TOKEN` opens the page that creates the first System Admin, and `POST /api/setup` does the same for a script.
+  See [System Admins](README.md#system-admins).
+- The sidebar shows the name of the organization.
+- `pnpm org change-secret` protects the saved connections with a new `DASH_SECRET`. See [A new DASH_SECRET](README.md#a-new-dash_secret).
+- Dash sends invitations, address confirmations, and password reset links by email. See [Email](README.md#email).
 - `DASH_SCHEDULER` lets an external scheduler start the refresh work. See [Scheduler](README.md#scheduler).
-- `pnpm org check` lists the data sources that stop in multi-tenant mode.
-- `DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster.
 - ADR 0047 records the Cloud MCP gateway for Phase 3.
   The gateway MCP URL is `/api/cloud/gateway/mcp/` on the Cloud site.
   The gateway stays off unless `DASH_CLOUD_INSTANCES` and `DASH_CLOUD_GATEWAY` are both `true`.
@@ -42,7 +39,15 @@ All notable changes to Dash are documented here.
 
 ### Changed
 
-- `demo.dash.io` holds many organizations. The existing data moves to its first organization. Each person signs in again and confirms the email address.
+- A finished refresh job expires after 14 days, a history record after 90 days, and an audit record after 365 days.
+- The timers for refresh work open only the organizations that have work.
+- `EMAIL_FROM` replaces `AUTH_EMAIL_FROM` in the app and on the website. The website Worker still accepts the old name.
+- Dash does not start on a database of an earlier version, and does not change it. Use an empty database. There is no automatic upgrade.
+- A production server needs `DASH_PUBLIC_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, and `DASH_TRUST_PROXY`.
+- A person needs an invitation to get an account. The `/register` page is only for the owner of a managed instance.
+- In production, a data source cannot use a private or local address. A System Admin can open a private network for one organization.
+- The app does not offer SAP HANA, Couchbase, and Db2 sources. Their native drivers open connections that Dash cannot check.
+- `demo.dash.io` holds many organizations. It starts with an empty database.
 - Dash Cloud lists 5 compute hours on Free, 40 hours on Pro, and 300 hours on Business. The prices and the plan names stay the same. The Free, Pro, and Business buttons open the waitlist. The Enterprise button stays Contact us. See [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md).
 - The website closes public account creation. A visitor joins a waitlist. The waitlist stores the email and the optional name, company, and note in MongoDB. Existing accounts can still sign in. The website Worker pins the Cloudflare client address for the waitlist limit.
 - The privacy policy describes the stored refresh records, the agent credentials, and the Data Analyst and Data Management roles.

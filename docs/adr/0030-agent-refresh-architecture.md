@@ -11,7 +11,6 @@ The final tool guide is [refresh tools for agents](../agents/refresh-tools.md).
 
 These design parts are superseded by the final code:
 
-- Jobs, history, and audit rows have no TTL. Schema snapshots still expire after 90 days.
 - The source detection cap of 6 calls each minute is not a separate code limit.
 - The design cap of one leased job in the deployment is not a unique index.
 - The code caps one leased job for one workspace, one dataset, and one source.

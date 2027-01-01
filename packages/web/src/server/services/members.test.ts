@@ -1,20 +1,15 @@
 import { ensurePersonalWorkspace } from "./workspaces.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  EmailTakenError,
-  authenticatePassword,
-  createSession,
-  createUser,
-  findUserByEmail,
-  issueApiToken,
-} from "../auth.ts";
+import { EmailTakenError, authenticatePassword, createSession, findUserByEmail, issueApiToken } from "../auth.ts";
 import { invitations } from "../db.ts";
 import { isResponse, requireAdminSession } from "../guard.ts";
 import { SESSION_COOKIE } from "../http.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { EmailDomainNotAllowedError } from "./account-policy.ts";
 import { updateSettings } from "./settings.ts";
 import {
+  AccountSignInRequiredError,
   INVITATION_TTL_MS,
   LastAdminError,
   acceptInvitation,
@@ -26,6 +21,8 @@ import {
   setMemberRole,
 } from "./members.ts";
 
+inTestOrganization();
+
 function admin(email = "ada@example.com", name = "Ada") {
   return createUser({ email, name, password: "password123", role: "admin" });
 }
@@ -36,7 +33,7 @@ function member(email = "grace@example.com", name = "Grace") {
 
 describe("members", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {
@@ -95,7 +92,6 @@ describe("members", () => {
   describe("invitations", () => {
     it("invites, previews, and accepts once with the invited role", async () => {
       const ada = await admin();
-      await updateSettings({ name: "Acme", allowRegistration: false });
       const { token, invitation } = await createInvitation({
         email: "  Linus@Example.com ",
         role: "admin",
@@ -119,9 +115,10 @@ describe("members", () => {
       expect(await previewInvitation(token)).toEqual({
         email: "linus@example.com",
         role: "admin",
-        organizationName: "Acme",
+        organizationName: "Test",
         invitedByName: "Ada",
         expiresAt: invitation.expiresAt,
+        hasAccount: false,
       });
 
       const user = await acceptInvitation({ token, name: " Linus ", password: "password123" });
@@ -180,7 +177,7 @@ describe("members", () => {
       expect(await listInvitations()).toHaveLength(1);
       const usable = await Promise.all(issued.map((row) => previewInvitation(row.token)));
       expect(usable.filter(Boolean)).toHaveLength(1);
-    }, 20_000);
+    });
 
     it("creates an account only for a domain on the list", async () => {
       const ada = await admin();
@@ -276,19 +273,19 @@ describe("members", () => {
       await member("linus@example.com", "Linus");
       await expect(
         acceptInvitation({ token, name: "Linus", password: "password123" }),
-      ).rejects.toBeInstanceOf(EmailTakenError);
+      ).rejects.toBeInstanceOf(AccountSignInRequiredError);
       expect((await findUserByEmail("linus@example.com"))?.role).toBe("member");
       expect(await listInvitations()).toHaveLength(1);
     });
 
-    it("shows a removed inviter as unknown", async () => {
+    it("closes the link when the inviter is not an admin, and shows the inviter as unknown", async () => {
       const { token, invitation } = await createInvitation({
         email: "linus@example.com",
         role: "member",
         invitedBy: "gone",
       });
       expect(invitation.invitedBy).toBeNull();
-      expect((await previewInvitation(token))?.invitedByName).toBeNull();
+      expect(await previewInvitation(token)).toBeUndefined();
     });
   });
 

@@ -14,7 +14,6 @@ import { listDataSources } from "../services/data-sources.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
 import { onSourceDataChange, requestDatasetRefresh } from "./admit.ts";
 import { writeRefreshAudit } from "./audit.ts";
-import { DEMO_REFRESH_AUDIT_ACTION, DEMO_REFRESH_AUDIT_WORKSPACE } from "./demo-execution.ts";
 import { refreshExecutionAllowed } from "./switch.ts";
 import { listDependencyEdges } from "./edges.ts";
 import { autoRefreshOf, getRefreshPolicies } from "./policies.ts";
@@ -43,25 +42,6 @@ function publicAuditRow(row: {
   detail?: string | null;
   createdAt: string;
 }) {
-  if (
-    row._id === DEMO_REFRESH_AUDIT_ACTION &&
-    row.workspaceId === DEMO_REFRESH_AUDIT_WORKSPACE &&
-    row.actorUserId === "system" &&
-    row.action === DEMO_REFRESH_AUDIT_ACTION
-  ) {
-    return {
-      id: DEMO_REFRESH_AUDIT_ACTION,
-      actorUserId: "system",
-      credentialId: null,
-      action: DEMO_REFRESH_AUDIT_ACTION,
-      targetKind: "settings",
-      targetId: "refresh_execution",
-      result: "ok",
-      code: null,
-      detail: null,
-      createdAt: row.createdAt,
-    };
-  }
   return {
     id: row._id,
     actorUserId: row.actorUserId,
@@ -195,21 +175,7 @@ export async function getRefreshAudit(
       const dataset = await getDataset(datasetViewer(auth), datasetId);
       if (!dataset || dataset.workspaceId !== auth.workspace.id) return NOT_FOUND;
     }
-    const filter: Record<string, unknown> = datasetId
-      ? { workspaceId: auth.workspace.id, targetId: datasetId }
-      : {
-          $or: [
-            { workspaceId: auth.workspace.id },
-            {
-              _id: DEMO_REFRESH_AUDIT_ACTION,
-              workspaceId: DEMO_REFRESH_AUDIT_WORKSPACE,
-              actorUserId: "system",
-              action: DEMO_REFRESH_AUDIT_ACTION,
-              targetKind: "settings",
-              targetId: "refresh_execution",
-            },
-          ],
-        };
+    const filter = { workspaceId: auth.workspace.id, ...(datasetId ? { targetId: datasetId } : {}) };
     const paginate = input.page !== undefined || input.pageSize !== undefined;
     const pageSize = paginate ? Math.min(100, Math.max(1, Math.floor(input.pageSize ?? 20))) : 100;
     const page = paginate ? Math.max(1, Math.floor(input.page ?? 1)) : 1;

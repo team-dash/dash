@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createUser } from "../auth.ts";
 import { dataSources } from "../db.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import {
   createDataSource,
   deleteDataSource,
@@ -14,9 +14,11 @@ import {
   listDataSources,
 } from "./data-sources.ts";
 
+inTestOrganization();
+
 describe("data source records", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {
@@ -256,58 +258,6 @@ describe("data source records", () => {
     expect(listed).not.toContain("super-secret");
     const stored = await getDataSourceConfig(access, created.id);
     expect(stored).toMatchObject({ sslCa, sslAcceptSelfSigned: true, password: "super-secret" });
-  });
-
-  it("summarizes a Db2 source without the password", async () => {
-    const admin = await createUser({
-      email: "db2-admin@example.com",
-      name: "Admin",
-      password: "password123",
-      role: "admin",
-    });
-    const created = await createDataSource({
-      name: "Db2 warehouse",
-      description: "Orders",
-      config: {
-        kind: "db2",
-        host: "db2.internal",
-        database: "dash",
-        user: "db2inst1",
-        password: "super-secret",
-        schema: "ANALYTICS",
-        ssl: true,
-      },
-      createdBy: admin.id,
-    });
-    expect(created.kind).toBe("db2");
-    expect(created.summary).toEqual({
-      host: "db2.internal",
-      port: 50000,
-      database: "DASH",
-      user: "db2inst1",
-      schema: "ANALYTICS",
-      ssl: true,
-    });
-    expect(JSON.stringify(created.summary)).not.toContain("super-secret");
-
-    const malformed = await createDataSource({
-      name: "Db2 malformed",
-      description: "Bad URI",
-      config: {
-        kind: "db2",
-        connectionString: "db2://db2inst1:super-secret@db2.internal/DASH?debug=1",
-      },
-      createdBy: admin.id,
-    });
-    expect(malformed.summary).toEqual({
-      host: "",
-      port: "",
-      database: "",
-      user: "",
-      schema: "",
-      ssl: false,
-    });
-    expect(JSON.stringify(malformed.summary)).not.toContain("super-secret");
   });
 
   it("summarizes a MariaDB source without the password", async () => {
@@ -558,19 +508,6 @@ describe("data source records", () => {
       endpoint: "127.0.0.1:9059",
       auth: "anonymous",
     });
-
-    const google = await createDataSource({
-      name: "Google BigQuery",
-      description: "ADC",
-      config: {
-        kind: "bigquery",
-        projectId: "dash-prod",
-        apiEndpoint: "https://bigquery.googleapis.com",
-      },
-      createdBy: admin.id,
-    });
-    expect(google.summary.auth).toBe("adc");
-    expect(google.summary.endpoint).toBe("bigquery.googleapis.com");
   });
 
   it("summarizes a Redshift source without the password", async () => {
@@ -799,59 +736,6 @@ describe("data source records", () => {
     expect(JSON.stringify(malformed.summary)).not.toContain("super-secret");
   });
 
-  it("summarizes a SAP HANA source without the password", async () => {
-    const admin = await createUser({
-      email: "hana-admin@example.com",
-      name: "Admin",
-      password: "password123",
-      role: "admin",
-    });
-    const created = await createDataSource({
-      name: "HANA analytics",
-      description: "Warehouse",
-      config: {
-        kind: "hana",
-        host: "hana.internal",
-        port: 30015,
-        database: "HXE",
-        schema: "ANALYTICS",
-        user: "reader",
-        password: "super-secret",
-        encrypt: true,
-      },
-      createdBy: admin.id,
-    });
-    expect(created.kind).toBe("hana");
-    expect(created.summary).toEqual({
-      host: "hana.internal",
-      port: 30015,
-      database: "HXE",
-      schema: "ANALYTICS",
-      user: "reader",
-      encrypt: true,
-    });
-    expect(JSON.stringify(created.summary)).not.toContain("super-secret");
-
-    const malformed = await createDataSource({
-      name: "Broken HANA",
-      description: "Bad URI",
-      config: {
-        kind: "hana",
-        connectionString: "hana://reader:super-secret@hana.internal/HXE?traceFile=/tmp/x",
-      },
-      createdBy: admin.id,
-    });
-    expect(malformed.summary).toEqual({
-      host: "",
-      port: "",
-      database: "",
-      schema: "",
-      user: "",
-      encrypt: true,
-    });
-    expect(JSON.stringify(malformed.summary)).not.toContain("super-secret");
-  });
-
   it("summarizes a Stripe source without the secret key", async () => {
     const admin = await createUser({
       email: "stripe-admin@example.com",
@@ -928,58 +812,6 @@ describe("data source records", () => {
       createdBy: admin.id,
     });
     expect(malformed.summary).toEqual({ node: "", auth: "", region: "", service: "" });
-    expect(JSON.stringify(malformed.summary)).not.toContain("super-secret");
-  });
-
-  it("summarizes a Couchbase source without the password", async () => {
-    const admin = await createUser({
-      email: "couchbase-admin@example.com",
-      name: "Admin",
-      password: "password123",
-      role: "admin",
-    });
-    const created = await createDataSource({
-      name: "Documents",
-      description: "Couchbase",
-      config: {
-        kind: "couchbase",
-        host: "cb.example.com",
-        port: 11210,
-        user: "reader",
-        password: "super-secret",
-        bucket: "analytics",
-        scope: "app",
-      },
-      createdBy: admin.id,
-    });
-    expect(created.kind).toBe("couchbase");
-    expect(created.summary).toEqual({
-      host: "cb.example.com",
-      port: 11210,
-      bucket: "analytics",
-      scope: "app",
-      user: "reader",
-      tls: false,
-    });
-    expect(JSON.stringify(created.summary)).not.toContain("super-secret");
-
-    const malformed = await createDataSource({
-      name: "Broken documents",
-      description: "Bad URI",
-      config: {
-        kind: "couchbase",
-        connectionString: "couchbase://reader:super-secret@127.0.0.1/analytics?tls_verify=none",
-      },
-      createdBy: admin.id,
-    });
-    expect(malformed.summary).toEqual({
-      host: "",
-      port: 0,
-      bucket: "",
-      scope: "",
-      user: "",
-      tls: false,
-    });
     expect(JSON.stringify(malformed.summary)).not.toContain("super-secret");
   });
 

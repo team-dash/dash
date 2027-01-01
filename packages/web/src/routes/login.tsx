@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AuthBootstrap } from "~/lib/bootstrap";
@@ -15,6 +15,7 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
+  const { redirect } = Route.useSearch();
   const bootstrap = useQuery({
     queryKey: ["auth-bootstrap"],
     queryFn: () => api<AuthBootstrap>("/api/auth/bootstrap"),
@@ -31,51 +32,30 @@ function LoginPage() {
       </FullPageMessage>
     );
   }
-  if (bootstrap.data.needsSetup) {
-    return <SetupPrompt />;
-  }
-  if (bootstrap.data.organizationNeeded) {
+  // A full page load, because a proxy can ask for a sign-in of its own at `/system`.
+  if (bootstrap.data.setupNeeded) return <Navigate to="/system" reloadDocument replace />;
+  // A System Admin signs in before the first organization exists.
+  if (bootstrap.data.organizationNeeded && !redirect?.startsWith("/system")) {
     return <OrganizationNeeded />;
   }
-  return (
-    <LoginForm
-      allowRegistration={bootstrap.data.allowRegistration}
-      passwordReset={bootstrap.data.emailVerification === true}
-    />
-  );
-}
-
-function SetupPrompt() {
-  return (
-    <AuthCard
-      title="Create the first account"
-      subtitle="This organization has no users yet. The first account is the administrator. Additional people register after that, until an admin turns registration off in Settings."
-    >
-      <Link
-        to="/register"
-        className={cn(buttonClass("primary"), "w-full")}
-      >
-        Create administrator
-      </Link>
-    </AuthCard>
-  );
+  return <LoginForm ownerInvite={bootstrap.data.ownerInviteRequired} />;
 }
 
 function OrganizationNeeded() {
   return (
     <AuthCard title="Create an organization" subtitle="This server has no organization yet.">
       <p className="text-muted-foreground">
-        An operator creates organizations. In local development, the terminal shows a link that creates the first
-        operator. Emails also appear there.
+        A System Admin creates organizations. If this server has no System Admin, set SETUP_TOKEN on the server and
+        open this page again.
       </p>
-      <Link to="/operator" className={cn(buttonClass("primary"), "w-full")}>
-        Go to operator sign-in
+      <Link to="/login" search={{ redirect: "/system" }} className={cn(buttonClass("primary"), "w-full")}>
+        Sign in as a System Admin
       </Link>
     </AuthCard>
   );
 }
 
-function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: boolean; passwordReset: boolean }) {
+function LoginForm({ ownerInvite }: { ownerInvite: boolean }) {
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
   const queryClient = useQueryClient();
@@ -117,11 +97,11 @@ function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: bo
       }
       onSubmit={(event) => void onSubmit(event)}
       footer={
-        allowRegistration ? (
+        ownerInvite ? (
           <>
             New here?{" "}
             <Link to="/register" className="link">
-              Create an account
+              Use your owner invite
             </Link>
           </>
         ) : (
@@ -151,13 +131,11 @@ function LoginForm({ allowRegistration, passwordReset }: { allowRegistration: bo
       <Button variant="primary" type="submit" disabled={pending} className="w-full">
         {pending ? "Signing in…" : "Log in"}
       </Button>
-      {passwordReset ? (
-        <p>
-          <Link to="/reset-password" className="link">
-            Forgot your password?
-          </Link>
-        </p>
-      ) : null}
+      <p>
+        <Link to="/reset-password" className="link">
+          Forgot your password?
+        </Link>
+      </p>
     </AuthCard>
   );
 }

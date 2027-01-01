@@ -9,10 +9,11 @@
 // Usage: pnpm --filter @dash/web build && pnpm test:services:start && pnpm test:shutdown
 
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
+import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -29,8 +30,12 @@ const mongoUser = process.env.DASH_TEST_MONGODB_USER ?? "dash";
 const mongoPassword = process.env.DASH_TEST_MONGODB_PASSWORD ?? "dash";
 const authSource = process.env.DASH_TEST_MONGODB_AUTH_SOURCE ?? "admin";
 const database = `dash_shutdown_${randomBytes(4).toString("hex")}`;
+// Dash refuses its own database as a data source.
+const sourceDatabase = `${database}_source`;
 const credentials = `${encodeURIComponent(mongoUser)}:${encodeURIComponent(mongoPassword)}`;
-const mongoUri = `mongodb://${credentials}@${mongoHost}:${mongoPort}/${database}?authSource=${encodeURIComponent(authSource)}`;
+const uriOf = (name, host) => `mongodb://${credentials}@${host}/${name}?authSource=${encodeURIComponent(authSource)}`;
+const mongoUri = uriOf(database, `${mongoHost}:${mongoPort}`);
+const inviteToken = randomBytes(32).toString("base64url");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -56,17 +61,51 @@ function canConnect(port) {
   });
 }
 
+/** Start a server on a free port, and return the port and a function that stops it. */
+async function listen(server, host) {
+  const open = new Set();
+  server.on("connection", (socket) => open.add(socket.on("close", () => open.delete(socket))));
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, host, resolve));
+  return {
+    port: server.address().port,
+    stop: () => {
+      server.close();
+      for (const socket of open) socket.destroy();
+    },
+  };
+}
+
+/** In production, a data source cannot use a loopback address. This relay gives MongoDB a private one. */
+function mongoRelay() {
+  return net.createServer((client) => {
+    const server = net.connect(Number(mongoPort), mongoHost);
+    client.on("error", () => server.destroy()).pipe(server);
+    server.on("error", () => client.destroy()).pipe(client);
+  });
+}
+
+/** Confirm the email of the owner, and open a private range. A System Admin can do both. */
+async function prepareOwner(range) {
+  const client = await new MongoClient(mongoUri).connect();
+  try {
+    await client.db(database).collection("accounts").updateOne({}, { $set: { emailVerifiedAt: new Date().toISOString() } });
+    await client.db(database).collection("organizations").updateOne({}, { $set: { privateRanges: [range] } });
+  } finally {
+    await client.close();
+  }
+}
+
 async function expectStatus(response, status, step) {
   if (response.status !== status) {
     throw new Error(`${step}: expected HTTP ${status}, received ${response.status}: ${await response.text()}`);
   }
 }
 
-async function dropDatabase() {
+async function dropDatabases() {
   const client = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 5_000 });
   try {
     await client.connect();
-    await client.db(database).dropDatabase();
+    for (const name of [database, sourceDatabase]) await client.db(name).dropDatabase();
   } finally {
     await client.close();
   }
@@ -79,6 +118,11 @@ async function main() {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const output = [];
+  const address = Object.values(networkInterfaces())
+    .flat()
+    .find((item) => item.family === "IPv4" && /^(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(item.address))?.address;
+  if (!address) throw new Error("This computer has no private IPv4 address.");
+  const relay = await listen(mongoRelay(), address);
   const server = spawn(process.execPath, [entry], {
     env: {
       PATH: process.env.PATH ?? "",
@@ -88,7 +132,16 @@ async function main() {
       NITRO_HOST: "127.0.0.1",
       NITRO_PORT: String(port),
       DASH_SECRET: `shutdown-smoke-${randomBytes(16).toString("hex")}`,
-      DASH_SEED_DEMO: "false",
+      DASH_PUBLIC_URL: "https://dash.test",
+      DASH_TRUST_PROXY: "true",
+      EMAIL_FROM: "dash@dash.test",
+      RESEND_API_KEY: "smoke",
+      // The connection guard refuses this address, so the check sends no email.
+      RESEND_BASE_URL: "http://127.0.0.1:9",
+      // The owner invite makes the first organization and its admin.
+      DASH_CLOUD_MANAGED: "true",
+      DASH_OWNER_INVITE_HASH: createHash("sha256").update(inviteToken).digest("hex"),
+      DASH_OWNER_INVITE_EXPIRES_AT: new Date(Date.now() + 10 * 60_000).toISOString(),
       MONGODB_URI: mongoUri,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -108,30 +161,35 @@ async function main() {
       await sleep(200);
     }
 
-    const register = await fetch(`${base}/api/auth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "smoke@example.com", password: "shutdown-smoke", name: "Smoke" }),
-    });
-    await expectStatus(register, 201, "register the first user");
-    const cookie = register.headers.get("set-cookie")?.split(";")[0];
-    if (!cookie) {
-      throw new Error("register the first user: no session cookie");
-    }
+    const proxied = { "x-forwarded-host": "dash.test", "x-forwarded-proto": "https" };
+    const get = (path, headers) => fetch(`${base}${path}`, { headers: { ...proxied, ...headers } });
+    const post = (path, body, headers = {}) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://dash.test", ...proxied, ...headers },
+        body: JSON.stringify(body),
+      });
+    const password = "shutdown-smoke";
+    const owner = await post("/api/auth/owner-invite", { token: inviteToken, email: "smoke@example.com", password, name: "Smoke" });
+    // The server made the account and the organization, and then it could not send the email.
+    await expectStatus(owner, 502, "claim the owner invite");
+    await prepareOwner(`${address}/32`);
+    const login = await post("/api/auth/login", { email: "smoke@example.com", password });
+    await expectStatus(login, 200, "sign in");
+    const cookie = login.headers.get("set-cookie")?.split(";")[0];
+    if (!cookie) throw new Error("sign in: no session cookie");
+    const list = await get("/api/account/organizations", { cookie });
+    await expectStatus(list, 200, "list the organizations");
+    const { organizations } = await list.json();
+    const headers = { cookie, "x-dash-organization-id": organizations[0].id };
 
-    const create = await fetch(`${base}/api/data-sources`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({
-        name: "Shutdown smoke",
-        config: { kind: "mongodb", connectionString: mongoUri },
-      }),
-    });
+    const config = { kind: "mongodb", connectionString: uriOf(sourceDatabase, `${address}:${relay.port}`) };
+    const create = await post("/api/data-sources", { name: "Shutdown smoke", config }, headers);
     await expectStatus(create, 201, "create a MongoDB data source");
     const { dataSource } = await create.json();
 
     // The schema request opens an adapter that the registry keeps in its cache.
-    const schema = await fetch(`${base}/api/data-sources/${dataSource.id}/schema`, { headers: { cookie } });
+    const schema = await get(`/api/data-sources/${dataSource.id}/schema`, headers);
     await expectStatus(schema, 200, "read the data source schema");
 
     const signalledAt = Date.now();
@@ -152,7 +210,8 @@ async function main() {
       server.kill("SIGKILL");
       await exited;
     }
-    await dropDatabase();
+    relay.stop();
+    await dropDatabases();
   }
 }
 

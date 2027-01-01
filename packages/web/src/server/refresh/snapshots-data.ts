@@ -39,7 +39,7 @@ export async function writeDatasetSnapshot(input: {
   const collection = await datasets();
   const row = await collection.findOne({ _id: input.datasetId, workspaceId: input.workspaceId });
   if (!row) throw new Error("Dataset not found");
-  await assertRowsFit(input.rows.length);
+  await assertRowsFit(input.rows.length, input.datasetId);
   const previousSnapshotId = await backfillLegacySnapshot(row);
   const snapshotId = randomId();
   const chunks = await datasetRows();

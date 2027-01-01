@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type {
   DashboardWidget,
   DatasetSourceRef,
@@ -13,48 +12,42 @@ import type {
   WorkspaceMemberRole,
 } from "@dash/core";
 import { MongoClient, MongoServerError, type Collection, type Db, type Document } from "mongodb";
-import { assertDataLocation, confirmDataLocation, markDataRemoved } from "./data-location.ts";
 import {
-  IDENTITY_COLLECTION,
-  ensureAccountsIndexes,
-  ensureControlIndexes,
-  ensureDataIndexes,
-  ensureSettingsIndexes,
-  type DataCollection,
-  type SettingsCollection,
+  LAYOUT_COLLECTION,
+  PLATFORM_COLLECTIONS,
+  TENANT_COLLECTIONS,
+  ensureIndexes,
+  type PlatformCollectionName,
+  type TenantCollectionName,
 } from "./db-collections.ts";
-import { getEnv, multiTenancyEnabled, type DatabaseTarget } from "./env.ts";
+import { getEnv } from "./env.ts";
 import { explainDatabaseError } from "./mongo-error.ts";
 import { ServerClosingError, isServerClosing, onServerClose } from "./shutdown.ts";
-import { requireOrganization, type OrganizationRef } from "./tenancy/context.ts";
+import { requireOrganization } from "./tenancy/context.ts";
 import { appDatabaseLookup } from "./tenancy/egress.ts";
-import { assertSingleInstall } from "./tenancy/install-mode.ts";
-import { platformDatabaseName, type PlatformDatabase } from "./tenancy/names.ts";
+import { isOrganizationId } from "./tenancy/organization-id.ts";
+import { tenantCollection, type TenantCollection } from "./tenancy/tenant-collection.ts";
 
+/** A member of one organization. The account holds the password and proves the identity. */
 export interface UserDoc {
+  /** The id of the account. */
   _id: string;
+  /** The same id. Only the list of the organizations of one account reads this copy. */
+  accountId: string;
   email: string;
   name: string;
   role: PublicUser["role"];
-  passwordHash: string;
   createdAt: string;
-  /** Set when the person opened a link that Dash sent to this email. */
-  emailVerifiedAt?: string | null;
-  /** Set for a person whose account an operator disabled before the return to one organization. */
-  disabledAt?: string | null;
-  /** Absent on older documents. Those accounts are active. */
-  accountState?: "active" | "pending";
-  /** Set while an admin removes this member. A started removal can still stop for the last admin. */
+  /** Set while an admin removes this member, who then has no access. A started removal can still stop for the last admin. */
   removing?: "started" | "confirmed";
-  /** True after this account starts the first-admin claim. */
-  bootstrapClaim?: boolean;
 }
 
 export interface SessionDoc {
   _id: string;
   userId: string;
   tokenHash: string;
-  expiresAt: string;
+  /** A Date, so that the TTL index can delete old sessions. */
+  expiresAt: Date;
   createdAt: string;
 }
 
@@ -156,8 +149,6 @@ export interface InvitationDoc {
   role: UserRole;
   /** SHA-256 of the link token. The token itself is never stored. */
   tokenHash: string;
-  /** True when only the email contained the link. The link then proves the address. */
-  emailed?: boolean;
   status: "pending" | "accepted" | "revoked";
   invitedBy: string;
   createdAt: string;
@@ -169,10 +160,7 @@ export interface InvitationDoc {
 
 export interface SettingsDoc {
   _id: "organization";
-  name: string;
-  allowRegistration: boolean;
-  /** Older documents have no domain list. */
-  allowedEmailDomains?: string[];
+  allowedEmailDomains: string[];
 }
 
 export interface DataSourceDoc {
@@ -245,272 +233,218 @@ export interface DashboardDoc {
   version?: number;
 }
 
-type ClientRole = "settings" | "data";
-
-interface OpenDatabases {
-  settings: Db;
-  data: Db;
-}
-
 interface ConnectionState {
   generation: number;
-  clients: Partial<Record<ClientRole, Promise<MongoClient>>>;
-  connected: Set<MongoClient>;
-  /** One entry for each organization, or one entry for a single-organization install. */
-  databases: Map<string, Promise<OpenDatabases>>;
-  /** The registry database and the accounts database. */
-  platform: Map<PlatformDatabase, Promise<Db>>;
+  client?: MongoClient;
+  database?: Promise<Db>;
 }
 
 const STATE = Symbol.for("dash.server.connections");
-const SINGLE = "single";
 
 /** The state is on `globalThis`, so the plugin bundle and the route bundle share one client. */
 function state(): ConnectionState {
   const store = globalThis as typeof globalThis & { [STATE]?: ConnectionState };
-  store[STATE] ??= { generation: 0, clients: {}, connected: new Set(), databases: new Map(), platform: new Map() };
+  store[STATE] ??= { generation: 0 };
   return store[STATE];
 }
 
-/** The first collection creates the database. A write probe rejects roles such as dbAdmin that cannot insert. */
-async function assertWritable(db: Db): Promise<void> {
-  await db.createCollection(IDENTITY_COLLECTION).catch((error: unknown) => {
+/** The layout of the database. A server that needs a different layout must not start on it. */
+const LAYOUT = 1;
+
+interface LayoutDoc {
+  _id: "layout";
+  version: number;
+  startedAt: string;
+}
+
+export class DatabaseLayoutError extends Error {
+  constructor(databaseName: string) {
+    super(
+      `The "${databaseName}" database has data from a different version of Dash. This version does not change it. ` +
+        "Use an empty database in MONGODB_URI.",
+    );
+    this.name = "DatabaseLayoutError";
+  }
+}
+
+/**
+ * Refuse a database with a different layout, and leave it unchanged. The write
+ * of the record also rejects a role such as dbAdmin, which cannot insert.
+ */
+async function confirmLayout(db: Db): Promise<void> {
+  await db.createCollection(LAYOUT_COLLECTION).catch((error: unknown) => {
     // The collection stays after the first start.
     if (!(error instanceof MongoServerError) || error.codeName !== "NamespaceExists") throw error;
   });
-  const probes = db.collection<{ _id: string }>(IDENTITY_COLLECTION);
-  const _id = `dash-probe-${randomBytes(8).toString("hex")}`;
-  await probes.insertOne({ _id });
-  await probes.deleteOne({ _id }).catch(() => undefined);
+  // The list comes first. A server that starts at the same time writes the record before its collections.
+  const names = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name));
+  const layouts = db.collection<LayoutDoc>(LAYOUT_COLLECTION);
+  const current = await layouts.findOne({ _id: "layout" });
+  // The control plane of Dash Cloud writes `cloud_instance` before the first start.
+  const used = [...TENANT_COLLECTIONS, ...PLATFORM_COLLECTIONS].some((name) => name !== "cloud_instance" && names.has(name));
+  if (current ? current.version !== LAYOUT : used) throw new DatabaseLayoutError(db.databaseName);
+  const record = { version: LAYOUT, startedAt: nowIso() };
+  await layouts.updateOne({ _id: "layout" }, { $set: record }, { upsert: true }).catch((error: unknown) => {
+    // Two servers can make the record at the same time.
+    if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+  });
 }
 
-async function connect(role: ClientRole, generation: number): Promise<MongoClient> {
-  const { mongoUri, databaseName, authSource, dataDatabase } = getEnv();
-  const target: DatabaseTarget =
-    role === "data" && dataDatabase ? dataDatabase : { uri: mongoUri, name: databaseName, authSource };
-  const client = new MongoClient(target.uri, {
+async function connect(generation: number): Promise<Db> {
+  const { mongoUri, databaseName, authSource } = getEnv();
+  const client = new MongoClient(mongoUri, {
     serverSelectionTimeoutMS: 5_000,
     appName: "dash",
     // The connection guard recognizes the client of Dash by this function.
     lookup: appDatabaseLookup(),
-    ...(target.authSource ? { authSource: target.authSource } : {}),
+    ...(authSource ? { authSource } : {}),
   });
   try {
     await client.connect();
+    const db = client.db(databaseName);
+    await confirmLayout(db);
+    await ensureIndexes(db);
     if (state().generation !== generation) throw new Error("Database connection closed");
-    state().connected.add(client);
-    return client;
+    state().client = client;
+    return db;
   } catch (error) {
     await client.close().catch(() => undefined);
-    throw explainDatabaseError(error, target.name);
+    if (error instanceof DatabaseLayoutError) throw error;
+    throw explainDatabaseError(error, databaseName);
   }
 }
 
-function clientFor(role: ClientRole): Promise<MongoClient> {
+/**
+ * The database of all organizations. This function stays private to this file.
+ * A service gets only the documents of its organization from `organizationCollection`.
+ */
+async function database(): Promise<Db> {
+  if (isServerClosing()) throw new ServerClosingError();
   const current = state();
-  const generation = current.generation;
-  current.clients[role] ??= connect(role, generation).catch((error: unknown) => {
-    if (current.generation === generation) delete current.clients[role];
+  const { generation } = current;
+  current.database ??= connect(generation).catch((error: unknown) => {
+    if (current.generation === generation) delete current.database;
     throw error;
   });
-  return current.clients[role];
+  return current.database;
 }
 
-async function prepare(settings: Db, data: Db): Promise<void> {
-  const separate = settings !== data;
-  await Promise.all([assertWritable(settings), ...(separate ? [assertWritable(data)] : [])]);
-  // Both checks come before the indexes. A wrong database must stay unchanged.
-  if (!getEnv().multiTenancy) await assertSingleInstall(settings);
-  await confirmDataLocation(settings, data, separate);
-  await Promise.all([ensureSettingsIndexes(settings), ensureDataIndexes(data)]);
+/** The documents of the current organization in one collection. With no organization, this is an error. */
+export async function organizationCollection<T extends Document>(
+  name: TenantCollectionName,
+): Promise<TenantCollection<T>> {
+  const { id } = requireOrganization();
+  return tenantCollection<T>((await database()).collection(name), id);
 }
 
-async function openSingle(): Promise<OpenDatabases> {
-  const { databaseName, dataDatabase } = getEnv();
-  const settings = (await clientFor("settings")).db(databaseName);
-  const data = dataDatabase ? (await clientFor("data")).db(dataDatabase.name) : settings;
-  await prepare(settings, data);
-  return { settings, data };
+/** A collection that belongs to the server, and not to one organization. */
+export async function platformCollection<T extends Document>(name: PlatformCollectionName): Promise<Collection<T>> {
+  return (await database()).collection<T>(name);
 }
 
-async function organizationHandles(organization: OrganizationRef): Promise<OpenDatabases> {
-  const settings = (await clientFor("settings")).db(organization.settingsDatabase);
-  const ownCluster = getEnv().dataDatabase !== undefined;
-  const separate = ownCluster || organization.dataDatabase !== organization.settingsDatabase;
-  const data = separate
-    ? (await clientFor(ownCluster ? "data" : "settings")).db(organization.dataDatabase)
-    : settings;
-  return { settings, data };
+/** The organizations that have this account as a member. */
+export async function membershipsOfAccount(
+  accountId: string,
+): Promise<{ organizationId: string; role: UserRole; active: boolean }[]> {
+  const rows = await (await database())
+    .collection<UserDoc & { organizationId: string }>("users")
+    .find({ accountId })
+    .toArray();
+  return rows.map(({ organizationId, role, removing }) => ({ organizationId, role, active: removing === undefined }));
 }
 
-interface OrganizationIdentityDoc {
-  _id: "organization";
-  organizationId: string;
+/** The admins of each organization, or of one organization. */
+export async function adminsByOrganization(organizationId?: string): Promise<Map<string, string[]>> {
+  if (organizationId !== undefined && !isOrganizationId(organizationId)) throw new Error("The organization id is not valid");
+  const rows = await (await database())
+    .collection<UserDoc & { organizationId: string }>("users")
+    .find({ role: "admin", removing: { $exists: false }, ...(organizationId ? { organizationId } : {}) })
+    .project<{ organizationId: string; accountId: string }>({ organizationId: 1, accountId: 1 })
+    .toArray();
+  const admins = new Map<string, string[]>();
+  for (const { organizationId: id, accountId } of rows) admins.set(id, [...(admins.get(id) ?? []), accountId]);
+  return admins;
 }
 
-function identities(db: Db): Collection<OrganizationIdentityDoc> {
-  return db.collection<OrganizationIdentityDoc>(IDENTITY_COLLECTION);
+/** The earliest value of a time field for each organization. The indexes hold all these fields. */
+async function earliest(
+  collection: TenantCollectionName,
+  filter: Document,
+  field: string,
+  until?: string,
+): Promise<[organizationId: string, time: string][]> {
+  const rows = await (await database())
+    .collection(collection)
+    .aggregate<{ _id: string; time: string }>([
+      { $match: { ...filter, [field]: { $gt: "", ...(until ? { $lte: until } : {}) } } },
+      { $group: { _id: "$organizationId", time: { $min: `$${field}` } } },
+    ])
+    .toArray();
+  return rows.map(({ _id, time }) => [_id, time]);
 }
 
-/** The database in `MONGODB_URI`. In multi-tenant mode, only the move of an existing install uses it. */
-export async function baseDatabase(): Promise<Db> {
-  return (await clientFor("settings")).db(getEnv().databaseName);
+/**
+ * The organizations with a schedule, and the time of the next one. With
+ * `until`, only the organizations with a schedule that is due by then. The
+ * timers use this, so an organization with no work costs nothing.
+ */
+export async function scheduleTimes(until?: string): Promise<Map<string, string>> {
+  return new Map(await earliest("refresh_schedules", { enabled: true, kind: { $ne: "manual" } }, "nextRunAt", until));
 }
 
-export async function readOrganizationIdentity(db: Db): Promise<string | undefined> {
-  return (await identities(db).findOne({ _id: "organization" }))?.organizationId;
+/** The same for jobs. A job of a server that stopped runs again after its lease ends. */
+export async function jobTimes(until?: string): Promise<Map<string, string>> {
+  const [queued, leased] = await Promise.all([
+    earliest("refresh_jobs_v2", { status: "queued" }, "nextAttemptAt", until),
+    earliest("refresh_jobs_v2", { status: "leased" }, "leaseUntil", until),
+  ]);
+  const times = new Map(queued);
+  for (const [id, time] of leased) if (time < (times.get(id) ?? "~")) times.set(id, time);
+  return times;
 }
 
-/** Write the organization id into both databases. A database of a different organization is an error. */
-export async function claimOrganizationDatabases(organization: OrganizationRef): Promise<void> {
-  const { settings, data } = await organizationHandles(organization);
-  for (const db of settings === data ? [settings] : [settings, data]) {
-    await identities(db)
-      .updateOne({ _id: "organization" }, { $setOnInsert: { organizationId: organization.id } }, { upsert: true })
-      .catch((error: unknown) => {
-        if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
-      });
-  }
-  await confirmIdentity(organization, settings, data);
-}
-
-/** A bad restore or a wrong registry row can point at a database of a different organization. */
-async function confirmIdentity(organization: OrganizationRef, settings: Db, data: Db): Promise<void> {
-  const rows = await Promise.all([settings, data].map((db) => identities(db).findOne({ _id: "organization" })));
-  if (rows.some((row) => row?.organizationId !== organization.id)) {
-    throw new Error("A database does not belong to this organization");
-  }
+/**
+ * Remove the accounts of the people who are only in this organization. Without
+ * an organization, an account has no use. A System Admin stays.
+ */
+async function removeAccountsOnlyIn(db: Db, organizationId: string): Promise<void> {
+  const users = db.collection<UserDoc & { organizationId: string }>("users");
+  const members = await users.distinct("accountId", { organizationId });
+  const elsewhere = await users.distinct("accountId", { accountId: { $in: members }, organizationId: { $ne: organizationId } });
+  const ids = await db
+    .collection<{ _id: string }>("accounts")
+    .distinct("_id", { _id: { $in: members, $nin: elsewhere }, systemAdmin: { $exists: false } });
+  await db.collection("sessions").deleteMany({ userId: { $in: ids } });
+  await db.collection("email_tokens").deleteMany({ accountId: { $in: ids } });
+  await db.collection<{ _id: string }>("accounts").deleteMany({ _id: { $in: ids } });
 }
 
 /**
  * Remove all data of one organization. The key goes first, so that the saved
- * connections cannot open again, also when a later step fails. The identity
- * record goes last, so that a second call can continue.
+ * connections cannot open again, also when a later step fails. A second call continues.
  */
-export async function dropOrganizationData(organization: OrganizationRef): Promise<void> {
-  const { settings, data } = await organizationHandles(organization);
-  // The settings go last, because they hold the location of the data.
-  const dbs = settings === data ? [settings] : [data, settings];
-  await assertDataLocation(settings, data);
-  for (const db of dbs) {
-    const owner = await readOrganizationIdentity(db);
-    const empty = (await db.listCollections({}, { nameOnly: true }).toArray()).length === 0;
-    if (owner !== organization.id && !empty) throw new Error("A database does not belong to this organization");
-  }
-  await settings.collection<{ _id: string }>("settings").deleteOne({ _id: "data_key" });
-  for (const db of dbs) {
-    // Dash needs only the `readWrite` role for these commands. A view or a system collection is not from Dash.
-    const names = (await db.listCollections({ type: "collection" }, { nameOnly: true }).toArray())
-      .map(({ name }) => name)
-      .filter((name) => name !== IDENTITY_COLLECTION && !name.startsWith("system."));
-    for (const name of names) await db.dropCollection(name);
-    if (db !== settings) await markDataRemoved(settings);
-    await db.dropCollection(IDENTITY_COLLECTION);
-  }
-  state().databases.delete(organization.id);
+export async function removeOrganizationData(organizationId: string): Promise<void> {
+  if (!isOrganizationId(organizationId)) throw new Error("The organization id is not valid");
+  const db = await database();
+  await tenantCollection<{ _id: string }>(db.collection("settings"), organizationId).deleteOne({ _id: "data_key" });
+  // This step reads the members, so it comes before their removal.
+  await removeAccountsOnlyIn(db, organizationId);
+  for (const name of TENANT_COLLECTIONS) await db.collection(name).deleteMany({ organizationId });
 }
 
-async function openOrganization(organization: OrganizationRef): Promise<OpenDatabases> {
-  const { settings, data } = await organizationHandles(organization);
-  await confirmIdentity(organization, settings, data);
-  await prepare(settings, data);
-  return { settings, data };
-}
-
-/**
- * The registry or the accounts database. Only the tenancy modules and the two
- * accessors for sessions and OAuth clients use this function.
- */
-export async function platformCollection<T extends Document>(
-  kind: PlatformDatabase,
-  name: string,
-): Promise<Collection<T>> {
-  if (isServerClosing()) throw new ServerClosingError();
-  const { platform } = state();
-  let open = platform.get(kind);
-  if (!open) {
-    open = (async () => {
-      const db = (await clientFor("settings")).db(platformDatabaseName(kind));
-      await (kind === "control" ? ensureControlIndexes(db) : ensureAccountsIndexes(db));
-      return db;
-    })().catch((error: unknown) => {
-      platform.delete(kind);
-      throw explainDatabaseError(error, platformDatabaseName(kind));
-    });
-    platform.set(kind, open);
-  }
-  return (await open).collection<T>(name);
-}
-
-function openDatabases(): Promise<OpenDatabases> {
-  if (isServerClosing()) {
-    return Promise.reject(new ServerClosingError());
-  }
-  let organization: OrganizationRef | undefined;
-  try {
-    // With more than one organization there is no default. A missing context is an error.
-    organization = getEnv().multiTenancy ? requireOrganization() : undefined;
-  } catch (error) {
-    return Promise.reject(error);
-  }
-  const { databases, generation } = state();
-  const key = organization?.id ?? SINGLE;
-  const existing = databases.get(key);
-  if (existing) return existing;
-  const open = (organization ? openOrganization(organization) : openSingle()).then(
-    (opened) => {
-      if (state().generation !== generation) throw new Error("Database connection closed");
-      return opened;
-    },
-    (error: unknown) => {
-      if (databases.get(key) === open) databases.delete(key);
-      throw explainDatabaseError(error, organization?.settingsDatabase ?? getEnv().databaseName);
-    },
-  );
-  databases.set(key, open);
-  return open;
-}
-
-/** The settings database of the current organization. */
-export async function getDb(): Promise<Db> {
-  return (await openDatabases()).settings;
-}
-
-/** The data database of the current organization. It can be on a different cluster. */
-export async function getDataDb(): Promise<Db> {
-  return (await openDatabases()).data;
-}
-
-export async function settingsCollection<T extends Document>(name: SettingsCollection): Promise<Collection<T>> {
-  return (await getDb()).collection<T>(name);
-}
-
-export async function dataCollection<T extends Document>(name: DataCollection): Promise<Collection<T>> {
-  return (await getDataDb()).collection<T>(name);
-}
-
-/** Drop the open databases. Tests use this, so one cluster can host isolated app databases. */
+/** Drop the open database. Tests use this, so one cluster can host isolated app databases. */
 export async function dropDb(): Promise<void> {
-  const opened = await Promise.allSettled(state().databases.values());
-  for (const result of opened) {
-    if (result.status !== "fulfilled") continue;
-    await result.value.settings.dropDatabase();
-    if (result.value.data !== result.value.settings) await result.value.data.dropDatabase();
-  }
-  for (const result of await Promise.allSettled(state().platform.values())) {
-    if (result.status === "fulfilled") await result.value.dropDatabase();
-  }
+  const db = await state().database?.catch(() => undefined);
+  await db?.dropDatabase();
 }
 
 export async function closeDb(): Promise<void> {
   const current = state();
+  const { client } = current;
   current.generation += 1;
-  const clients = [...current.connected];
-  current.clients = {};
-  current.connected = new Set();
-  current.databases = new Map();
-  current.platform = new Map();
-  await Promise.all(clients.map((client) => client.close()));
+  delete current.client;
+  delete current.database;
+  await client?.close();
 }
 
 onServerClose(closeDb);
@@ -519,120 +453,81 @@ export type DatabaseCheck =
   | { ok: true }
   | { ok: false; message: string };
 
-/** Confirm the cached app database accepts commands. Drops a failed client so the next check reconnects. */
-/**
- * Check the registry, the accounts, and the data cluster. A failed check keeps
- * the clients open, because each organization uses them. The driver connects again.
- */
-async function checkPlatform(): Promise<DatabaseCheck> {
+/** Confirm that the database accepts commands. A failed check keeps the client open, and the driver connects again. */
+export async function checkDatabase(): Promise<DatabaseCheck> {
   try {
-    const [control, accounts] = await Promise.all([
-      platformCollection("control", "organizations"),
-      platformCollection("accounts", "accounts"),
-    ]);
-    const data = getEnv().dataDatabase ? [(await clientFor("data")).db("admin")] : [];
-    await Promise.all([
-      control.findOne({}, { projection: { _id: 1 } }),
-      accounts.findOne({}, { projection: { _id: 1 } }),
-      ...data.map((db) => db.command({ ping: 1 })),
-    ]);
+    await (await database()).command({ ping: 1 });
     return { ok: true };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "Database unavailable" };
   }
 }
 
-export async function checkDatabase(): Promise<DatabaseCheck> {
-  if (multiTenancyEnabled()) return checkPlatform();
-  try {
-    const { settings, data } = await openDatabases();
-    const results = await Promise.all(
-      (settings === data ? [settings] : [settings, data]).map((db) => db.command({ ping: 1 })),
-    );
-    if (results.some((result) => result.ok !== 1)) {
-      await closeDb();
-      return {
-        ok: false,
-        message: "Database probe returned an unexpected result",
-      };
-    }
-    return { ok: true };
-  } catch (error) {
-    await closeDb().catch(() => undefined);
-    const message =
-      error instanceof Error ? error.message : "Database unavailable";
-    return { ok: false, message };
-  }
+/** The time to delete a record that Dash keeps for a number of days. */
+export function daysFromNow(days: number, now = Date.now()): Date {
+  return new Date(now + days * 24 * 60 * 60 * 1000);
 }
 
 export function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function users(): Promise<Collection<UserDoc>> {
-  return settingsCollection<UserDoc>("users");
+export function users(): Promise<TenantCollection<UserDoc>> {
+  return organizationCollection<UserDoc>("users");
 }
 
-/** In multi-tenant mode, one session belongs to the account and not to one organization. */
+/** A session belongs to an account, and not to one organization. */
 export function sessions(): Promise<Collection<SessionDoc>> {
-  return multiTenancyEnabled()
-    ? platformCollection<SessionDoc>("accounts", "sessions")
-    : settingsCollection<SessionDoc>("sessions");
+  return platformCollection<SessionDoc>("sessions");
 }
 
 export function emailTokens(): Promise<Collection<EmailTokenDoc>> {
-  return multiTenancyEnabled()
-    ? platformCollection<EmailTokenDoc>("accounts", "email_tokens")
-    : settingsCollection<EmailTokenDoc>("email_tokens");
+  return platformCollection<EmailTokenDoc>("email_tokens");
 }
 
 export function rateLimits(): Promise<Collection<RateLimitDoc>> {
-  return multiTenancyEnabled()
-    ? platformCollection<RateLimitDoc>("accounts", "rate_limits")
-    : settingsCollection<RateLimitDoc>("rate_limits");
+  return platformCollection<RateLimitDoc>("rate_limits");
 }
 
-export function apiTokens(): Promise<Collection<ApiTokenDoc>> {
-  return settingsCollection<ApiTokenDoc>("api_tokens");
+export function apiTokens(): Promise<TenantCollection<ApiTokenDoc>> {
+  return organizationCollection<ApiTokenDoc>("api_tokens");
 }
 
-export function apiUsers(): Promise<Collection<ApiUserDoc>> {
-  return settingsCollection<ApiUserDoc>("api_users");
+export function apiUsers(): Promise<TenantCollection<ApiUserDoc>> {
+  return organizationCollection<ApiUserDoc>("api_users");
 }
 
-/** In multi-tenant mode, a client registers before the person selects an organization. */
+/** A client registers before the person selects an organization. */
 export function oauthClients(): Promise<Collection<OAuthClientDoc>> {
-  return multiTenancyEnabled()
-    ? platformCollection<OAuthClientDoc>("accounts", "oauth_clients")
-    : settingsCollection<OAuthClientDoc>("oauth_clients");
+  return platformCollection<OAuthClientDoc>("oauth_clients");
 }
 
-export function oauthCodes(): Promise<Collection<OAuthCodeDoc>> {
-  return settingsCollection<OAuthCodeDoc>("oauth_codes");
+export function oauthCodes(): Promise<TenantCollection<OAuthCodeDoc>> {
+  return organizationCollection<OAuthCodeDoc>("oauth_codes");
 }
 
-export function invitations(): Promise<Collection<InvitationDoc>> {
-  return settingsCollection<InvitationDoc>("invitations");
+export function invitations(): Promise<TenantCollection<InvitationDoc>> {
+  return organizationCollection<InvitationDoc>("invitations");
 }
 
-export function organizationSettings(): Promise<Collection<SettingsDoc>> {
-  return settingsCollection<SettingsDoc>("settings");
+export function organizationSettings(): Promise<TenantCollection<SettingsDoc>> {
+  return organizationCollection<SettingsDoc>("settings");
 }
 
-export function dataSources(): Promise<Collection<DataSourceDoc>> {
-  return settingsCollection<DataSourceDoc>("data_sources");
+export function dataSources(): Promise<TenantCollection<DataSourceDoc>> {
+  return organizationCollection<DataSourceDoc>("data_sources");
 }
 
-export function dashboards(): Promise<Collection<DashboardDoc>> {
-  return dataCollection<DashboardDoc>("dashboards");
+export function dashboards(): Promise<TenantCollection<DashboardDoc>> {
+  return organizationCollection<DashboardDoc>("dashboards");
 }
 
-export function datasets(): Promise<Collection<DatasetDoc>> {
-  return dataCollection<DatasetDoc>("datasets");
+export function datasets(): Promise<TenantCollection<DatasetDoc>> {
+  return organizationCollection<DatasetDoc>("datasets");
 }
 
-export function datasetRows(): Promise<Collection<DatasetRowChunkDoc>> {
-  return dataCollection<DatasetRowChunkDoc>("dataset_rows");
+export function datasetRows(): Promise<TenantCollection<DatasetRowChunkDoc>> {
+  return organizationCollection<DatasetRowChunkDoc>("dataset_rows");
 }
 
 export interface SchemaSnapshotDoc {
@@ -660,12 +555,12 @@ export interface DependencyEdgeDoc {
   updatedAt: string;
 }
 
-export function schemaSnapshots(): Promise<Collection<SchemaSnapshotDoc>> {
-  return dataCollection<SchemaSnapshotDoc>("schema_snapshots");
+export function schemaSnapshots(): Promise<TenantCollection<SchemaSnapshotDoc>> {
+  return organizationCollection<SchemaSnapshotDoc>("schema_snapshots");
 }
 
-export function dependencyEdges(): Promise<Collection<DependencyEdgeDoc>> {
-  return dataCollection<DependencyEdgeDoc>("dependency_edges");
+export function dependencyEdges(): Promise<TenantCollection<DependencyEdgeDoc>> {
+  return organizationCollection<DependencyEdgeDoc>("dependency_edges");
 }
 
 export interface RefreshPolicyDoc {
@@ -707,6 +602,8 @@ export interface RefreshJobDoc {
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
+  /** Set when the job ends. A TTL index then deletes it. */
+  expireAt?: Date;
   errorCode?: string | null;
   /** Failure stage. An older document has no value. */
   errorStage?: string | null;
@@ -730,20 +627,20 @@ export interface WidgetSnapshotDoc {
   createdAt: string;
 }
 
-export function refreshPolicies(): Promise<Collection<RefreshPolicyDoc>> {
-  return dataCollection<RefreshPolicyDoc>("refresh_policies");
+export function refreshPolicies(): Promise<TenantCollection<RefreshPolicyDoc>> {
+  return organizationCollection<RefreshPolicyDoc>("refresh_policies");
 }
 
-export function refreshJobsV2(): Promise<Collection<RefreshJobDoc>> {
-  return dataCollection<RefreshJobDoc>("refresh_jobs_v2");
+export function refreshJobsV2(): Promise<TenantCollection<RefreshJobDoc>> {
+  return organizationCollection<RefreshJobDoc>("refresh_jobs_v2");
 }
 
-export function refreshExecutionControl(): Promise<Collection<RefreshExecutionDoc>> {
-  return settingsCollection<RefreshExecutionDoc>("settings");
+export function refreshExecutionControl(): Promise<TenantCollection<RefreshExecutionDoc>> {
+  return organizationCollection<RefreshExecutionDoc>("settings");
 }
 
-export function widgetSnapshots(): Promise<Collection<WidgetSnapshotDoc>> {
-  return dataCollection<WidgetSnapshotDoc>("widget_snapshots");
+export function widgetSnapshots(): Promise<TenantCollection<WidgetSnapshotDoc>> {
+  return organizationCollection<WidgetSnapshotDoc>("widget_snapshots");
 }
 
 export interface AgentCredentialDoc {
@@ -793,6 +690,7 @@ export interface RefreshHistoryDoc {
   rowCount: number | null;
   status: string;
   createdAt: string;
+  expireAt: Date;
   /** Failure stage. An older document has no value. */
   errorStage?: string | null;
   errorDetail?: string | null;
@@ -809,23 +707,24 @@ export interface RefreshAuditDoc {
   result: string;
   code: string | null;
   createdAt: string;
+  expireAt: Date;
   detail?: string | null;
 }
 
-export function agentCredentials(): Promise<Collection<AgentCredentialDoc>> {
-  return settingsCollection<AgentCredentialDoc>("agent_credentials");
+export function agentCredentials(): Promise<TenantCollection<AgentCredentialDoc>> {
+  return organizationCollection<AgentCredentialDoc>("agent_credentials");
 }
 
-export function refreshSchedules(): Promise<Collection<RefreshScheduleDoc>> {
-  return dataCollection<RefreshScheduleDoc>("refresh_schedules");
+export function refreshSchedules(): Promise<TenantCollection<RefreshScheduleDoc>> {
+  return organizationCollection<RefreshScheduleDoc>("refresh_schedules");
 }
 
-export function refreshHistory(): Promise<Collection<RefreshHistoryDoc>> {
-  return dataCollection<RefreshHistoryDoc>("refresh_history");
+export function refreshHistory(): Promise<TenantCollection<RefreshHistoryDoc>> {
+  return organizationCollection<RefreshHistoryDoc>("refresh_history");
 }
 
-export function refreshAudit(): Promise<Collection<RefreshAuditDoc>> {
-  return dataCollection<RefreshAuditDoc>("refresh_audit");
+export function refreshAudit(): Promise<TenantCollection<RefreshAuditDoc>> {
+  return organizationCollection<RefreshAuditDoc>("refresh_audit");
 }
 
 export interface WorkspaceDoc {
@@ -839,6 +738,6 @@ export interface WorkspaceDoc {
   exportPreference?: ExportPreference | null;
 }
 
-export function workspaces(): Promise<Collection<WorkspaceDoc>> {
-  return settingsCollection<WorkspaceDoc>("workspaces");
+export function workspaces(): Promise<TenantCollection<WorkspaceDoc>> {
+  return organizationCollection<WorkspaceDoc>("workspaces");
 }

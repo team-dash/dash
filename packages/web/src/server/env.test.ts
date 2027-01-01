@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { databaseNameFromUri, getEnv, implicitAuthSource, multiTenancyEnabled, parseEnvFile } from "./env.ts";
+import { databaseNameFromUri, getEnv, implicitAuthSource, parseEnvFile } from "./env.ts";
 
 describe("parseEnvFile", () => {
   it("reads keys and keeps quoted values", () => {
@@ -122,46 +122,5 @@ describe("getEnv", () => {
     expect(getEnv().demoEnvironment).toBe(true);
     process.env.NODE_ENV = "production";
     expect(getEnv().demoEnvironment).toBe(true);
-  });
-});
-
-describe("multiTenancyEnabled", () => {
-  const names = ["DASH_MULTI_TENANCY", "DEMO_ENVIRONMENT", "NODE_ENV"] as const;
-  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-
-  afterEach(() => {
-    for (const name of names) {
-      if (previous[name] === undefined) delete process.env[name];
-      else process.env[name] = previous[name];
-    }
-  });
-
-  function read(value: string | undefined, production: boolean, demo = false): boolean {
-    if (value === undefined) delete process.env.DASH_MULTI_TENANCY;
-    else process.env.DASH_MULTI_TENANCY = value;
-    process.env.NODE_ENV = production ? "production" : "development";
-    process.env.DEMO_ENVIRONMENT = demo ? "true" : "false";
-    return multiTenancyEnabled();
-  }
-
-  it("is on by default outside production", () => {
-    expect(read(undefined, false)).toBe(true);
-    expect(read("", false)).toBe(true);
-    expect(read(" True ", false)).toBe(true);
-    expect(read("false", false)).toBe(false);
-  });
-
-  it("stays off in production unless the demo environment turns it on", () => {
-    expect(read(undefined, true)).toBe(false);
-    expect(read(undefined, true, true)).toBe(false);
-    expect(read("false", true, true)).toBe(false);
-    expect(read("true", true, true)).toBe(true);
-    expect(() => read("true", true)).toThrow(/not available in production/);
-  });
-
-  it("refuses a value that is not true or false", () => {
-    for (const value of ["1", "yes", "on", "flase"]) {
-      expect(() => read(value, false)).toThrow(/must be true or false/);
-    }
   });
 });

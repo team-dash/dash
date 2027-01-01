@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MongoClient } from "mongodb";
 import pg from "pg";
-import { createUser } from "../auth.ts";
 import { closeAdapters } from "../adapters/registry.ts";
-import { datasets, refreshExecutionControl, refreshHistory, refreshJobsV2, refreshSchedules } from "../db.ts";
+import { datasets, refreshExecutionControl, refreshAudit, refreshHistory, refreshJobsV2, refreshSchedules } from "../db.ts";
 import { createDataSource } from "../services/data-sources.ts";
 import { saveBuiltDataset } from "../services/dataset-build.ts";
 import { ensurePersonalWorkspace } from "../services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "../test-db.ts";
+import { destroyAppDatabase } from "../test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "../test-organization.ts";
 import { getRefreshHistory, setRefreshSchedule } from "./actions.ts";
 import { safeRefreshStage, sanitizeRefreshMessage } from "./failure.ts";
 import { getRefreshPage } from "./page.ts";
@@ -15,6 +15,8 @@ import { scanDueSchedules } from "./scan.ts";
 import { claimNextRefreshJob, enqueueRefreshJobInsert } from "./queue.ts";
 import { drainRefreshJobs, runClaimedRefreshJob } from "./runner.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
+
+inTestOrganization();
 
 function authFor(
   user: { id: string; email: string; name: string; role: "admin" | "member"; createdAt: string },
@@ -62,7 +64,7 @@ function postgresEndpoint() {
 
 async function enableSwitch() {
   process.env.DASH_REFRESH_EXECUTION = "true";
-  await (await refreshExecutionControl()).insertOne({ _id: "refresh_execution", enabled: true });
+  await (await refreshExecutionControl()).updateOne({ _id: "refresh_execution" }, { $set: { enabled: true } });
 }
 
 async function dropPostgres(name: string): Promise<void> {
@@ -79,7 +81,7 @@ async function dropPostgres(name: string): Promise<void> {
 
 describe("refresh run", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
     delete process.env.DASH_REFRESH_EXECUTION;
   });
   afterEach(async () => {
@@ -188,6 +190,7 @@ describe("refresh run", () => {
     const job = await (await refreshJobsV2()).findOne({ _id: claimed!._id });
     const history = await (await refreshHistory()).find({ datasetId: built.id }).toArray();
     const refreshed = await (await datasets()).findOne({ _id: built.id });
+    const audit = await (await refreshAudit()).findOne({ targetId: claimed!._id });
     await setRefreshSchedule(authFor(admin, workspaceId), {
       datasetId: built.id,
       kind: "every_n_minutes",
@@ -210,6 +213,9 @@ describe("refresh run", () => {
     expect(job?.status).toBe("succeeded");
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ status: "succeeded", rowCount: 60 });
+    // MongoDB deletes a record only when this field is a Date.
+    const days = [job, history[0], audit].map((row) => Math.round((row!.expireAt!.getTime() - Date.now()) / 86_400_000));
+    expect(days).toEqual([14, 90, 365]);
     expect(history[0]?.snapshotId).toBe(refreshed?.currentSnapshotId);
     expect(refreshed?.rowCount).toBe(60);
     expect(refreshed?.schema).toEqual(stored?.schema);

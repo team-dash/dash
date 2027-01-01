@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
-    // The suite covers an install with one organization. A multi-tenant test turns the flag on itself.
-    env: { DASH_MULTI_TENANCY: "false" },
+    // Many tests use a database and slow password hashes. A CI runner can need more than the 5 second default.
+    testTimeout: 20_000,
   },
 });

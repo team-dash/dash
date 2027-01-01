@@ -16,7 +16,7 @@ async function newDashboard(page: Page, name: string): Promise<void> {
 }
 
 test("one person works in two organizations, in two tabs, and switches between them", async ({ context, page }) => {
-  const account = await createAccount({ email: "ada@example.com", name: "Ada", password: "correct horse battery" });
+  const account = await createAccount({ email: "ada@example.com", name: "Ada", password: "correct horse battery", emailVerified: true });
   const [acme, globex] = [await createOrganization("Acme"), await createOrganization("Globex")];
   for (const organization of [acme, globex]) await addMember(organization, account, "admin");
   const token = await createSession(account._id);

@@ -4,15 +4,20 @@ import { findAccount } from "./accounts";
 import { MongoInstanceRegistry } from "./cloud-registry";
 import { cloudMongoUri } from "./env";
 
+/** A member of the organization on the instance. */
 type UserDoc = {
-  _id: string;
+  organizationId: string;
+  accountId: string;
   email: string;
   role?: string;
-  accountState?: string;
+  /** Set while an admin removes this member. The member then has no access. */
+  removing?: string;
 };
 
 type WorkspaceDoc = {
+  /** The id of the organization, a colon, and the id of the workspace. */
   _id: string;
+  organizationId: string;
   name: string;
   kind: "personal" | "shared";
   ownerId: string | null;
@@ -27,11 +32,22 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * A gateway credential names no organization, so the instance must have exactly one.
+ * A suspended organization also counts. Dash has the same rule in `onlyOrganization`.
+ */
 async function findInstanceUser(
   database: ReturnType<MongoClient["db"]>,
   email: string,
 ): Promise<UserDoc | null> {
+  const [organization, ...others] = await database
+    .collection<{ _id: string; status: string }>("organizations")
+    .find({ status: { $ne: "deleted" } })
+    .limit(2)
+    .toArray();
+  if (organization?.status !== "active" || others.length > 0) return null;
   return database.collection<UserDoc>("users").findOne({
+    organizationId: organization._id,
     email: { $regex: `^${escapeRegex(normalizeEmail(email))}$`, $options: "i" },
   });
 }
@@ -45,9 +61,9 @@ async function withInstanceDb<T>(
     await client.connect();
     await client
       .db(instance.databaseName)
-      .collection<{ _id: string; instanceId: string }>("settings")
+      .collection<{ _id: string; instanceId: string }>("cloud_instance")
       .updateOne(
-        { _id: "cloud_instance" },
+        { _id: "instance" },
         { $set: { instanceId: instance.instanceId } },
         { upsert: true },
       );
@@ -58,9 +74,10 @@ async function withInstanceDb<T>(
 }
 
 function workspaceRole(row: WorkspaceDoc, user: UserDoc): string | undefined {
-  const canManage = row.kind === "personal" ? row.ownerId === user._id : user.role === "admin";
+  const canManage =
+    row.kind === "personal" ? row.ownerId === user.accountId : user.role === "admin";
   if (canManage) return "owner";
-  return row.members.find((member) => member.userId === user._id)?.role;
+  return row.members.find((member) => member.userId === user.accountId)?.role;
 }
 
 /** Recheck Cloud ownership and instance workspace membership. */
@@ -92,13 +109,13 @@ export class MongoGatewayMembership implements GatewayMembership {
     return withInstanceDb(instance, async (client) => {
       const database = client.db(instance.databaseName);
       const user = await findInstanceUser(database, email);
-      if (!user || user.accountState === "pending") return undefined;
+      if (!user || user.removing) return undefined;
       const workspace = await database.collection<WorkspaceDoc>("workspaces").findOne({
-        _id: workspaceId,
+        _id: `${user.organizationId}:${workspaceId}`,
       });
       if (!workspace) return undefined;
       const role = workspaceRole(workspace, user);
-      return role ? { userId: user._id, role } : undefined;
+      return role ? { userId: user.accountId, role } : undefined;
     });
   }
 
@@ -109,20 +126,23 @@ export class MongoGatewayMembership implements GatewayMembership {
     return withInstanceDb(instance, async (client) => {
       const database = client.db(instance.databaseName);
       const user = await findInstanceUser(database, email);
-      if (!user || user.accountState === "pending") return [];
+      if (!user || user.removing) return [];
       const rows = await database
         .collection<WorkspaceDoc>("workspaces")
         .find({
+          organizationId: user.organizationId,
           $or: [
-            { ownerId: user._id },
-            { "members.userId": user._id },
+            { ownerId: user.accountId },
+            { "members.userId": user.accountId },
             ...(user.role === "admin" ? [{ kind: "shared" as const }] : []),
           ],
         })
         .toArray();
       return rows.flatMap((row) => {
         const role = workspaceRole(row, user);
-        return role ? [{ workspaceId: row._id, name: row.name, role }] : [];
+        return role
+          ? [{ workspaceId: row._id.slice(user.organizationId.length + 1), name: row.name, role }]
+          : [];
       });
     });
   }

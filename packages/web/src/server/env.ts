@@ -90,15 +90,19 @@ function loadDotEnv(): void {
 
 loadDotEnv();
 
-function requiredSecret(): string {
+/** `DASH_SECRET`, or undefined when it has no value or the value from the example file. */
+export function configuredSecret(): string | undefined {
   const value = process.env.DASH_SECRET?.trim();
-  if (value && value !== PLACEHOLDER_SECRET) {
-    return value;
-  }
+  return value && value !== PLACEHOLDER_SECRET ? value : undefined;
+}
+
+function requiredSecret(): string {
+  const configured = configuredSecret();
+  if (configured) return configured;
   if (process.env.NODE_ENV === "production") {
     throw new Error("DASH_SECRET must be set to a strong value in production");
   }
-  return value || "dash-dev-secret";
+  return process.env.DASH_SECRET?.trim() || "dash-dev-secret";
 }
 
 /** Database name from a MongoDB connection string, or an error when it is missing. */
@@ -195,30 +199,13 @@ export interface DatabaseTarget {
   authSource?: string;
 }
 
-function databaseTarget(uri: string, variable: string): DatabaseTarget {
-  return { uri, name: databaseNameFromUri(uri, variable), authSource: implicitAuthSource(uri) };
-}
-
-function sameDatabase(left: DatabaseTarget, right: DatabaseTarget): boolean {
-  const hosts = (target: DatabaseTarget) =>
-    new ConnectionString(target.uri).hosts.map((host) => host.toLowerCase()).sort().join(",");
-  return left.name === right.name && hosts(left) === hosts(right);
-}
-
-/**
- * The MongoDB databases of this install. `data` is set only when
- * `DASH_DATA_MONGODB_URI` names a different database than `MONGODB_URI`.
- */
-function databaseTargets(): { settings: DatabaseTarget; data?: DatabaseTarget } {
+/** The one MongoDB database of this server. It holds the documents of all organizations. */
+function databaseTarget(): DatabaseTarget {
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
     throw new Error("MONGODB_URI must be set");
   }
-  const settings = databaseTarget(uri, "MONGODB_URI");
-  const dataUri = process.env.DASH_DATA_MONGODB_URI?.trim();
-  if (!dataUri) return { settings };
-  const data = databaseTarget(dataUri, "DASH_DATA_MONGODB_URI");
-  return sameDatabase(settings, data) ? { settings } : { settings, data };
+  return { uri, name: databaseNameFromUri(uri), authSource: implicitAuthSource(uri) };
 }
 
 function demoEnvironmentOn(): boolean {
@@ -226,55 +213,18 @@ function demoEnvironmentOn(): boolean {
   return (process.env.DEMO_ENVIRONMENT ?? "").trim().toLowerCase() === "true";
 }
 
-/**
- * Multi-tenancy is on unless `DASH_MULTI_TENANCY` is `false`. An unknown value
- * is an error, so that a typing mistake does not select a mode.
- *
- * A production server does not use that default yet. It needs an explicit
- * `true`, and only the demo environment can use `true`. See ADR 0048.
- */
-export function multiTenancyEnabled(): boolean {
-  const value = (process.env.DASH_MULTI_TENANCY ?? "").trim().toLowerCase();
-  if (value !== "" && value !== "true" && value !== "false") {
-    throw new Error("DASH_MULTI_TENANCY must be true or false");
-  }
-  if (value === "false") return false;
-  if (process.env.NODE_ENV !== "production") return true;
-  if (value === "") return false;
-  if (!demoEnvironmentOn()) {
-    throw new Error("DASH_MULTI_TENANCY=true is not available in production yet. Set DASH_MULTI_TENANCY=false.");
-  }
-  return true;
-}
-
-/**
- * True when a person must prove their email address before sign-in. Invitations
- * then go by email. Multi-tenant mode always needs this. An install with one
- * organization can turn it on with `DASH_EMAIL_VERIFICATION=true`.
- */
-export function emailVerificationEnabled(): boolean {
-  if (multiTenancyEnabled()) return true;
-  const value = (process.env.DASH_EMAIL_VERIFICATION ?? "").trim().toLowerCase();
-  if (value !== "" && value !== "true" && value !== "false") {
-    throw new Error("DASH_EMAIL_VERIFICATION must be true or false");
-  }
-  return value === "true";
-}
-
-/** True when a reverse proxy overwrites the forwarded headers. Multi-tenant mode ignores them otherwise. */
+/** True when a reverse proxy overwrites the forwarded headers. Dash ignores them otherwise. */
 export function trustsProxy(): boolean {
   return (process.env.DASH_TRUST_PROXY ?? "").trim().toLowerCase() === "true";
 }
 
 export function getEnv() {
-  const { settings, data } = databaseTargets();
+  const { uri, name, authSource } = databaseTarget();
   return {
     secret: requiredSecret(),
-    mongoUri: settings.uri,
-    databaseName: settings.name,
-    authSource: settings.authSource,
-    dataDatabase: data,
-    multiTenancy: multiTenancyEnabled(),
+    mongoUri: uri,
+    databaseName: name,
+    authSource,
     demoEnvironment: demoEnvironmentOn(),
     isProduction: process.env.NODE_ENV === "production",
   };

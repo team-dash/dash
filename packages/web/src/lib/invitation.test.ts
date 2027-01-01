@@ -1,18 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { linkTokenFromHash, invitationUrl } from "./invitation.ts";
+import { linkTokenFromHash } from "./invitation.ts";
 
 const token = "Zm9vYmFyYmF6cXV4LXF1dXhfY29yZ2U";
 
 describe("invitation links", () => {
-  it("puts the token in the fragment", () => {
-    expect(invitationUrl("https://dev.dash.io", token)).toBe(`https://dev.dash.io/invite#${token}`);
-    expect(invitationUrl("http://localhost:3000/", token)).toBe(
-      `http://localhost:3000/invite#${token}`,
-    );
-  });
-
   it("reads the token back from location.hash", () => {
-    const url = new URL(invitationUrl("https://dev.dash.io", token));
+    const url = new URL(`https://dev.dash.io/invite#${token}`);
     expect(linkTokenFromHash(url.hash)).toBe(token);
     expect(linkTokenFromHash(token)).toBe(token);
   });

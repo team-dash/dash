@@ -1,20 +1,13 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
-import type { Collection } from "mongodb";
-import { decryptJson, encryptJson } from "../crypto.ts";
-import { settingsCollection } from "../db.ts";
+import { organizationCollection } from "../db.ts";
 import { getEnv } from "../env.ts";
-import { currentOrganization, requireOrganization } from "./context.ts";
+import { requireOrganization } from "./context.ts";
+import type { TenantCollection } from "./tenant-collection.ts";
 
-/**
- * The key of one organization. It is in the database of the organization, so
- * that a single-organization install can still read it after a move back.
- */
+/** The key of one organization. `DASH_SECRET` protects it. */
 interface DataKeyDoc {
   _id: "data_key";
-  organizationId: string;
   wrapped: string;
-  /** True only when the organization had data before it had a key. */
-  readsOldFormat: boolean;
 }
 
 /** Encrypt and decrypt the connection settings of one data source. */
@@ -23,13 +16,13 @@ export interface SourceCipher {
   decrypt<T>(sourceId: string, payload: string): T;
 }
 
-function dataKeys(): Promise<Collection<DataKeyDoc>> {
-  return settingsCollection<DataKeyDoc>("settings");
+function dataKeys(): Promise<TenantCollection<DataKeyDoc>> {
+  return organizationCollection<DataKeyDoc>("settings");
 }
 
 /** The key that protects organization keys. It comes from `DASH_SECRET`. */
-function wrappingKey(): Buffer {
-  return Buffer.from(hkdfSync("sha256", getEnv().secret, "", "dash organization key v1", 32));
+function wrappingKey(secret = getEnv().secret): Buffer {
+  return Buffer.from(hkdfSync("sha256", secret, "", "dash organization key v1", 32));
 }
 
 /** AES-256-GCM. `context` is not secret. Decryption fails when it is different. */
@@ -51,38 +44,48 @@ function unseal(key: Buffer, context: string, payload: string): Buffer {
 }
 
 /** Create the key of the current organization. A second call keeps the first key. */
-export async function ensureDataKey(readsOldFormat: boolean): Promise<void> {
+export async function ensureDataKey(): Promise<void> {
   const organizationId = requireOrganization().id;
   const wrapped = seal(wrappingKey(), `key:${organizationId}`, randomBytes(32));
   await (await dataKeys()).updateOne(
     { _id: "data_key" },
-    { $setOnInsert: { organizationId, wrapped, readsOldFormat } },
+    { $setOnInsert: { wrapped } },
     { upsert: true },
   );
 }
 
-/** The cipher for the current organization, or for a single-organization install. */
+/**
+ * Protect the key of the current organization with the current `DASH_SECRET`,
+ * and not with the old one. The key stays the same, so no connection changes.
+ * A second call changes nothing.
+ */
+export async function changeSecretOfDataKey(oldSecret: string): Promise<boolean> {
+  const { id } = requireOrganization();
+  const collection = await dataKeys();
+  const row = await collection.findOne({ _id: "data_key" });
+  if (!row) return false;
+  const context = `key:${id}`;
+  try {
+    unseal(wrappingKey(), context, row.wrapped);
+    return false;
+  } catch {
+    // The current secret does not open this key, so the old one must.
+  }
+  const wrapped = seal(wrappingKey(), context, unseal(wrappingKey(oldSecret), context, row.wrapped));
+  await collection.updateOne({ _id: "data_key", wrapped: row.wrapped }, { $set: { wrapped } });
+  return true;
+}
+
+/** The cipher for the current organization. */
 export async function sourceCipher(): Promise<SourceCipher> {
+  const { id } = requireOrganization();
   const row = await (await dataKeys()).findOne({ _id: "data_key" });
-  const organization = currentOrganization();
-  if (organization && row?.organizationId !== organization.id) {
-    throw new Error("The encryption key of this organization is missing");
-  }
-  const { secret } = getEnv();
-  if (!row) {
-    return {
-      encrypt: (_sourceId, value) => encryptJson(value, secret),
-      decrypt: (_sourceId, payload) => decryptJson(payload, secret),
-    };
-  }
-  const key = unseal(wrappingKey(), `key:${row.organizationId}`, row.wrapped);
-  const context = (sourceId: string) => `source:${row.organizationId}:${sourceId}`;
+  if (!row) throw new Error("The encryption key of this organization is missing");
+  const key = unseal(wrappingKey(), `key:${id}`, row.wrapped);
+  const context = (sourceId: string) => `source:${id}:${sourceId}`;
   return {
     encrypt: (sourceId, value) => seal(key, context(sourceId), Buffer.from(JSON.stringify(value))),
-    decrypt: <T>(sourceId: string, payload: string): T => {
-      // The old format names no organization. Only an organization that had such data can read it.
-      if (row.readsOldFormat && payload.startsWith("v1.")) return decryptJson<T>(payload, secret);
-      return JSON.parse(unseal(key, context(sourceId), payload).toString("utf8")) as T;
-    },
+    decrypt: <T>(sourceId: string, payload: string): T =>
+      JSON.parse(unseal(key, context(sourceId), payload).toString("utf8")) as T,
   };
 }

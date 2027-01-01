@@ -13,9 +13,8 @@ describe("cookies", () => {
     expect(parsed.dash_session).toBe("abc+def");
   });
 
-  it("ignores a cookie that a sibling site can set, in production with many organizations", () => {
+  it("ignores a cookie that a sibling site can set, in production", () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("DASH_MULTI_TENANCY", "true");
     vi.stubEnv("DEMO_ENVIRONMENT", "true");
     const header = sessionCookie("own", true);
     // A browser accepts the prefix only with these attributes, and with no Domain.

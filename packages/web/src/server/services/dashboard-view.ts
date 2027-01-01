@@ -4,7 +4,7 @@ import { dashboardUrl, widgetUrl } from "../../lib/dashboard-links.ts";
 import { getDashboard } from "./dashboards.ts";
 import { queryDataSource } from "./query.ts";
 import type { DataSourceAccess } from "./data-sources.ts";
-import { currentOrganization, organizationKey } from "../tenancy/context.ts";
+import { requireOrganization, organizationKey } from "../tenancy/context.ts";
 
 const activeCallers = new Set<string>();
 const MAX_VIEW_BYTES = 2 * 1024 * 1024;
@@ -69,7 +69,7 @@ async function resolveView(workspaceId: string, origin: string, dashboardId: str
   let rowCount = 0;
   let budgetExhausted = false;
   view.title = mode === "widget" ? selected[0]!.title : dashboard.name;
-  const organization = currentOrganization()?.id;
+  const organization = requireOrganization().id;
   view.url = widgetIds
     ? widgetUrl(origin, dashboard, widgetIds, organization)
     : dashboardUrl(origin, dashboard, organization);

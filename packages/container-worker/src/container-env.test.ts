@@ -55,8 +55,8 @@ describe("containerEnv", () => {
   });
 
   it("forwards the settings of the server, and leaves out an empty one", () => {
-    const env = { DASH_MULTI_TENANCY: "true", RESEND_API_KEY: " key ", DASH_SCHEDULER: "" };
-    expect(containerEnv(env)).toMatchObject({ DASH_MULTI_TENANCY: "true", RESEND_API_KEY: "key" });
+    const env = { DASH_TRUST_PROXY: "true", RESEND_API_KEY: " key ", SETUP_TOKEN: "token", DASH_SCHEDULER: "" };
+    expect(containerEnv(env)).toMatchObject({ DASH_TRUST_PROXY: "true", RESEND_API_KEY: "key", SETUP_TOKEN: "token" });
     expect(containerEnv(env)).not.toHaveProperty("DASH_SCHEDULER");
   });
 
@@ -145,13 +145,13 @@ describe("containerBlockedReason", () => {
       "MONGODB_URI is not configured",
     );
     const ready = { DASH_SECRET: "a-real-secret", MONGODB_URI: uri };
-    expect(containerBlockedReason(ready)).toBe(undefined);
-    const multi = { ...ready, DASH_MULTI_TENANCY: "true" };
-    expect(containerBlockedReason(multi)).toBe("RESEND_API_KEY is not configured");
-    expect(containerBlockedReason({ ...multi, RESEND_API_KEY: "key" })).toBe("AUTH_EMAIL_FROM is not configured");
-    const email = { RESEND_API_KEY: "key", AUTH_EMAIL_FROM: "dash@example.com" };
-    expect(containerBlockedReason({ ...multi, ...email })).toBe(undefined);
-    expect(containerBlockedReason({ ...multi, ...email, DASH_CLOUD_GATEWAY: "true" })).toContain("DASH_CLOUD_GATEWAY");
+    expect(containerBlockedReason(ready)).toBe("RESEND_API_KEY is not configured");
+    expect(containerBlockedReason({ ...ready, RESEND_API_KEY: "key" })).toBe("EMAIL_FROM is not configured");
+    const email = { RESEND_API_KEY: "key", EMAIL_FROM: "dash@example.com" };
+    expect(containerBlockedReason({ ...ready, ...email })).toBe(undefined);
+    expect(containerBlockedReason({ ...ready, ...email, SETUP_TOKEN: "short" })).toBe(
+      "SETUP_TOKEN must have 32 characters or more",
+    );
   });
 });
 

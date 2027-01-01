@@ -3,7 +3,7 @@ import type { PublicUser } from "@dash/core";
 import { USER_ROLE_LABELS } from "@dash/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, ChevronsUpDown, LogOut, Monitor, Moon, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Building2, Check, ChevronsUpDown, LogOut, Monitor, Moon, ServerCog, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { api } from "~/lib/api";
 import { type Appearance, chooseAppearance, useAppearance } from "~/lib/appearance";
 import { organizationHref, pageOrganizationId } from "~/lib/organization";
@@ -36,7 +36,8 @@ export function AccountMenu({ user }: { user: PublicUser }) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const organizations = useAccountOrganizations(open).data?.organizations ?? [];
+  const account = useAccountOrganizations().data;
+  const organizations = account?.organizations ?? [];
 
   useEffect(() => {
     if (!open) return;
@@ -148,6 +149,12 @@ export function AccountMenu({ user }: { user: PublicUser }) {
             <UserRound size={16} strokeWidth={ICON_STROKE} aria-hidden="true" className="text-muted-foreground" />
             Profile
           </Link>
+          {account?.account.systemAdmin ? (
+            <Link to="/system" className="menu-item" onClick={() => setOpen(false)}>
+              <ServerCog size={16} strokeWidth={ICON_STROKE} aria-hidden="true" className="text-muted-foreground" />
+              Manage this server
+            </Link>
+          ) : null}
           <button type="button" className="menu-item" onClick={() => void logout()}>
             <LogOut size={16} strokeWidth={ICON_STROKE} aria-hidden="true" className="text-muted-foreground" />
             Sign out

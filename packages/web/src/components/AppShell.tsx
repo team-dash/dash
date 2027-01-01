@@ -16,10 +16,11 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { ApiError } from "~/lib/api";
 import { fetchMe } from "~/lib/session";
 import { cn } from "~/lib/cn";
 import { AccountMenu } from "./AccountMenu";
-import { OrganizationChooser, needsOrganization } from "./OrganizationChooser";
+import { OrganizationChooser, needsOrganization, useOrganizationName } from "./OrganizationChooser";
 import { BrandMark, FullPageMessage, ICON_STROKE, IconButton } from "./ui";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceProvider";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -68,6 +69,7 @@ const DRAWER_LAYOUT = "(max-width: 900px)";
 
 export function AppShell({ user }: { user: PublicUser }) {
   const { workspaces } = useWorkspace();
+  const organization = useOrganizationName();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // At 900px and below, the sidebar is a drawer. The menu button opens it.
   const [navOpen, setNavOpen] = useState(false);
@@ -137,7 +139,14 @@ export function AppShell({ user }: { user: PublicUser }) {
         <div className="flex items-center justify-between gap-2 px-4 pt-4">
           <Link to="/dashboards" className="flex min-w-0 items-center gap-2.5 rounded-md">
             <BrandMark />
-            <span className="text-[15px] font-semibold">Dash</span>
+            <span className="min-w-0 leading-snug">
+              <span className="block text-[15px] font-semibold">Dash</span>
+              {organization ? (
+                <span className="block truncate text-[13px] text-muted-foreground" title={organization}>
+                  {organization}
+                </span>
+              ) : null}
+            </span>
           </Link>
           <IconButton label="Close menu" className="sidebar-close" onClick={() => setNavOpen(false)}>
             <X size={20} strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -205,7 +214,11 @@ export function AuthedGate() {
       />
     );
   }
-  if (me.isError || !me.data) {
+  // A server error does not end the session. The sign-in page would hide the cause.
+  if (me.error && !(me.error instanceof ApiError && me.error.status === 401)) {
+    return <FullPageMessage tone="error">{me.error.message}</FullPageMessage>;
+  }
+  if (!me.data) {
     // Return to this page after sign-in, so that a shared dashboard or chart
     // link still works. Read the location once: a subscription re-renders this
     // gate on each navigation, and `Navigate` then navigates again in a loop.

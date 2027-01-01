@@ -4,7 +4,6 @@ import { useState } from "react";
 import { USER_ROLE_LABELS } from "@dash/core";
 import { api } from "~/lib/api";
 import { fetchMe } from "~/lib/session";
-import { useAccountOrganizations } from "~/components/OrganizationChooser";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Button, Card, Field, Panel, TextInput } from "~/components/ui";
 
@@ -18,7 +17,6 @@ function ProfilePage() {
   const [name, setName] = useState<string>();
   const [password, setPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
-  const multiTenant = useAccountOrganizations().data?.multiTenant === true;
   const [message, setMessage] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: async () =>
@@ -65,7 +63,7 @@ function ProfilePage() {
                 placeholder="Leave blank to keep the current password"
               />
             </Field>
-            {multiTenant && password ? (
+            {password ? (
               <Field label="Current password">
                 <TextInput
                   type="password"

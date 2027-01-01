@@ -114,7 +114,9 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app starts with no organization. Create one, and invite its first administrator:
+Open [http://localhost:3000](http://localhost:3000), and enter the setup token from the terminal. Then create the first System Admin and an organization. See [System Admins](#system-admins).
+
+The command line can also create an organization and invite its first administrator:
 
 ```bash
 pnpm org create --name Acme --email you@example.com
@@ -122,11 +124,7 @@ pnpm org create --name Acme --email you@example.com
 
 With no email settings, the terminal shows the invitation email. Open its link to set a password.
 
-You can also use the operator area. The first start prints a link for the first operator. See [Operators](#operators).
-
-To use one organization with no command, set `DASH_MULTI_TENANCY=false`. Sign-in then points at `/register`, and the first account becomes the administrator. See [Organizations](#organizations).
-
-Set `MONGODB_URI` in `.env` or the environment before starting the app. `pnpm dev` reads the repo `.env`; a variable already set in the environment wins. The path is the database name (`/dash`). Dash creates that database the first time it connects. A username without `authSource` authenticates against `admin`, where Atlas stores SCRAM users, and that user needs the `readWrite` role on the database. Change `DASH_SECRET` before exposing the app.
+Set `MONGODB_URI` in `.env` or the environment before starting the app. `pnpm dev` reads the repo `.env`; a variable already set in the environment wins. The path is the database name (`/dash`). Dash creates that database the first time it connects. It does not start on a database of an older Dash version. A username without `authSource` authenticates against `admin`, where Atlas stores SCRAM users, and that user needs the `readWrite` role on the database. Change `DASH_SECRET` before exposing the app.
 
 ## Public website
 
@@ -149,7 +147,7 @@ Open [http://localhost:3001](http://localhost:3001). The marketing pages need no
 - Plan names, prices, and features are in `packages/site/src/content/plans.ts`. Change a price there, not in a component. [ADR 0019](docs/adr/0019-dash-cloud-plans-and-prices.md) gives the cost of a compute hour and the margin rule.
 - Dash Cloud runs in this website, not on a separate host. Public account creation is closed. A visitor joins the waitlist at `/waitlist/`. Sign-in is at `/login/`, and `/account/` shows the account. Search engines do not index these pages.
 - Passwords use scrypt. A session lasts 30 days in an `HttpOnly` cookie. After 10 failed sign-ins for one email, sign-in for that email stops for 15 minutes.
-- A sign-in link and a code stay off until `AUTH_PASSWORDLESS` is `true`. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `BETTER_AUTH_SECRET` in `.env.local`. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+- A sign-in link and a code stay off until `AUTH_PASSWORDLESS` is `true`. Set `RESEND_API_KEY`, `EMAIL_FROM`, and `BETTER_AUTH_SECRET` in `.env.local`. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 - Billing and the hosted Dash workspace are not built yet.
 - The prices and the `hello@dash.io` address are placeholders until launch.
 
@@ -157,42 +155,30 @@ See [ADR 0011](docs/adr/0011-public-website.md) and [ADR 0012](docs/adr/0012-das
 
 ## Organizations
 
-One Dash server can hold many organizations. Each organization has its own databases, encryption key, and connection pools. See [ADR 0048](docs/adr/0048-multi-tenancy.md).
+One Dash server can hold many organizations. All of them share the one database in `MONGODB_URI`, with their accounts, settings, data sources, dashboards, and datasets. Dash adds the organization to each read and each write in one place, and each organization has its own encryption key and connection pools. See [ADR 0049](docs/adr/0049-one-database.md).
 
-`DASH_MULTI_TENANCY` selects the mode:
-
-| Value | Development | Production |
-| --- | --- | --- |
-| Empty | Many organizations | One organization |
-| `false` | One organization | One organization |
-| `true` | Many organizations | Only with `DEMO_ENVIRONMENT=true`. In other cases, Dash does not start |
-
-In production, multi-tenant mode has more requirements:
+A production server needs these values. Dash does not start with a missing or incorrect one.
 
 - `DASH_PUBLIC_URL` must be the `https` address of the server. Dash refuses requests for a different host.
-- `RESEND_API_KEY` and `AUTH_EMAIL_FROM` must be set. See [Email](#email).
+- `RESEND_API_KEY` and `EMAIL_FROM` must be set. See [Email](#email).
 - `DASH_TRUST_PROXY` must be `true` or `false`. Set `true` only when a proxy sends all requests, overwrites `X-Forwarded-Host`, and adds the client address to `X-Forwarded-For`.
-- `DASH_CLOUD_MANAGED`, `DASH_CLOUD_GATEWAY`, and `NODE_USE_ENV_PROXY` must be off.
-- `DASH_EMAIL_VERIFICATION` must not be `false`.
-- `PGPASSWORD` and `PGPASSFILE` must be empty.
-- The database name in `MONGODB_URI` must have 44 bytes or less. On an Atlas Free or Flex cluster, the limit is 19 bytes.
-- The MongoDB user needs `readWrite` on each database that starts with that name.
+- `NODE_USE_ENV_PROXY`, `PGPASSWORD`, and `PGPASSFILE` must be empty.
 
 A person has one account and can be a member of many organizations. The page address contains `organization=<id>`. Open the account menu to change to a different organization. An API client or an agent uses one token for each organization.
 
 An administrator adds people from **Members**. Dash sends the invitation by email, and the administrator does not see the link. A person with an account signs in and then opens the link. An administrator can also remove a member. The tokens and agents of that member stop, and the administrators receive the personal workspace.
 
-Some functions change in this mode:
+These rules apply to each organization:
 
 - Registration is closed. Each person needs an invitation.
-- Each person confirms the email address before the first sign-in.
-- An administrator cannot change the organization name.
+- An invitation proves the email address. Without that proof, a person confirms the address before the first sign-in.
+- Only a System Admin can change the organization name.
 - SAP HANA, Couchbase, and Db2 sources are off. Their drivers open connections that Dash cannot check.
-- In production, a source cannot use a private or local address. An operator can open a private network for one organization.
+- In production, a source cannot use a private or local address. A System Admin can open a private network for one organization, for example the network of a server that you host.
 - A source needs its own credentials. BigQuery needs a service account key, and OpenSearch with a region needs AWS keys.
 - A MongoDB source uses a user name and a password. A connection string cannot name a file on the server.
 
-Each organization has these limits. An operator can change them.
+Each organization has these limits. A System Admin can change them.
 
 | Limit | Default |
 | --- | --- |
@@ -201,44 +187,75 @@ Each organization has these limits. An operator can change them.
 | Data sources | 100 |
 | Dataset rows | 5,000,000 |
 
-### Operators
+Dash also keeps the two earlier snapshots of a dataset. They do not count for the limit.
 
-An operator creates organizations at `/operator`. An operator account is separate from all other accounts, and it cannot read the data of an organization.
+### System Admins
 
-`pnpm org operator` prints a one-time link and two variables, `DASH_OPERATOR_INVITE_HASH` and `DASH_OPERATOR_INVITE_EXPIRES_AT`. Set the variables on the server, start the server again, and open the link. A development server prints a link at the first start.
+Dash has three roles:
 
-A session lasts 30 minutes. Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/operator*`. That path contains the pages and the API.
+| Role | Can do |
+| --- | --- |
+| User | Work in an organization |
+| Admin | Manage one organization |
+| System Admin | Manage all organizations, their limits, and the accounts |
 
-An operator can:
+A System Admin has a normal account and opens the system area at `/system`. The role gives no access to the data of an organization. To see that data, a System Admin joins the organization as an admin. The admins of the organization see each such change on the **Members** page.
+
+#### Create the first System Admin
+
+1. Make a token with 32 characters:
+
+   ```bash
+   openssl rand -hex 16
+   ```
+
+2. Set it as `SETUP_TOKEN` on the server.
+3. Open Dash. With no System Admin, Dash asks for the setup token.
+4. Enter your name, your email address, and a password.
+
+Dash does not confirm this email address. Make sure that it is correct, because Dash sends password resets to it.
+
+A development server with no `SETUP_TOKEN` makes a token and shows it in the terminal.
+
+The page sends these values to `POST /api/setup`: `token`, `firstName`, `lastName`, `email`, and `password`. A script can use the same endpoint.
+
+One token works one time. After the setup, you can remove `SETUP_TOKEN`. If no System Admin can sign in, run `pnpm org remove-system-admin --email <email>` with the `MONGODB_URI` of the server for each of them. Then set a new `SETUP_TOKEN`, and start the server again.
+
+#### Manage the server
+
+Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/system*`. That path contains the pages and the API.
+
+A System Admin can:
 
 - Create an organization and invite its first administrator.
 - Suspend an organization and start it again.
-- Delete an organization. Dash removes its data after 30 days. Before that time, an operator can stop the deletion.
+- Delete an organization. Dash removes its data after 30 days, and the accounts of the people who are in no other organization. Before that time, a System Admin can stop the deletion.
 - Change the limits and the private networks of an organization.
 - Stop an account.
+- Give the role to a person who has an account, and take it away.
+- Join an organization and leave it.
 
-### The move of an existing install
+### A new DASH_SECRET
 
-An existing install moves by itself at the first start in multi-tenant mode. Its organization keeps its database, passwords, tokens, and sources. Each person signs in again and confirms the email address.
-
-Before the move, do these steps:
-
-1. Make a backup of the database.
-2. Run `pnpm org check` with `DASH_MULTI_TENANCY=false`. It lists the data sources that stop after the move. It opens no source.
-3. Set the variables from the list above.
-
-To return to one organization, do these steps:
+`DASH_SECRET` protects the saved connections of all organizations. Change it when a person who must not have it knows it:
 
 1. Stop the server.
-2. Run `pnpm org single`. The other organizations stay in their databases, and nobody can open them.
-3. Set `DASH_MULTI_TENANCY=false`.
-4. Start the server.
+2. In your terminal, set `DASH_OLD_SECRET` to the old secret and `DASH_SECRET` to the new one. Set `MONGODB_URI` to the database of the server.
+3. Run the command:
+
+   ```bash
+   pnpm org change-secret
+   ```
+
+4. Set the new `DASH_SECRET` on the server, and start it.
+
+If the command stops, run it again.
 
 ### Email
 
-Dash uses [Resend](https://resend.com) to send email. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `DASH_PUBLIC_URL`. With no key, a development server prints each email in the terminal.
+Dash uses [Resend](https://resend.com) to send email. Set `RESEND_API_KEY`, `EMAIL_FROM`, and `DASH_PUBLIC_URL`. With no key, a development server prints each email in the terminal.
 
-Multi-tenant mode always uses email for invitations, address confirmation, and password reset. An install with one organization does the same with `DASH_EMAIL_VERIFICATION=true`. Without that variable, it sends no email.
+Dash uses email for invitations, address confirmation, and password reset.
 
 ### Scheduler
 
@@ -258,22 +275,7 @@ curl -X POST -H "Authorization: Bearer $DASH_SCHEDULER_SECRET" https://dash.exam
 
 The reply contains only numbers and times. `remaining` is `true` when more work waits. `nextDueAt` is the time of the next work. A reply comes after 25 seconds at most, and a longer job then continues. A 202 reply means that the server still does the work of an earlier request. Two servers do not run the same job.
 
-### Separate data database
-
-`DASH_DATA_MONGODB_URI` puts datasets, dashboards, and refresh records in a different database or on a different cluster. Set it before the first start. Dash records the location and does not start when the variable changes. Back up both databases at the same time.
-
-## First account
-
-This section is for an install with one organization and no email verification. The app starts with no users. The login page does not show a demo account.
-
-There is no separate user-admin CLI. Accounts are created in the product:
-
-1. Open the app. With no users, sign-in points at `/register`. The first account becomes the administrator.
-2. Later people use the same registration form while **Settings → Allow new account registration** is on.
-3. An administrator turns that setting off to keep the organization closed. Registration stays available while there are no users, so a fresh database can always create its first admin.
-4. With registration closed, an administrator adds people from **Members**: enter an email, pick **User** or **Admin**, and share the sign-up link. Dash does not send email. A link works once and expires after 7 days.
-
-`GET /api/auth/bootstrap` is public. It reports whether the organization still needs that first account, and whether registration is open.
+A schedule starts a job only while `DASH_REFRESH_EXECUTION` is `true` and the refresh switch of the organization is on. The demo container stops after 1 hour with no request, and its timers then also stop. Use `external` when schedules must run at that time.
 
 ## Sample company data (development)
 
@@ -393,18 +395,18 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Website deploy to `dev.dash.io` (Cloudflare Worker + container, GitHub Actions)
 - [x] MySQL adapter (`@dash/adapter-mysql`)
 - [x] MariaDB adapter (`@dash/adapter-mariadb`)
-- [x] SAP HANA adapter (`@dash/adapter-hana`)
+- [x] SAP HANA adapter (`@dash/adapter-hana`). The app does not offer it. See [Organizations](#organizations)
 - [x] MongoDB adapter (`@dash/adapter-mongodb`)
 - [x] Google BigQuery adapter (`@dash/adapter-bigquery`)
 - [x] Snowflake adapter (`@dash/adapter-snowflake`)
 - [x] Databricks SQL adapter (`@dash/adapter-databricks`)
 - [x] Redshift adapter (`@dash/adapter-redshift`)
 - [x] Stripe adapter (`@dash/adapter-stripe`)
-- [x] IBM Db2 adapter (`@dash/adapter-db2`)
+- [x] IBM Db2 adapter (`@dash/adapter-db2`). The app does not offer it
 - [x] Amazon OpenSearch adapter (`@dash/adapter-opensearch`)
 - [x] Amazon DocumentDB adapter (`@dash/adapter-documentdb`)
 - [x] CockroachDB adapter (`@dash/adapter-cockroachdb`)
-- [x] Couchbase adapter (`@dash/adapter-couchbase`)
+- [x] Couchbase adapter (`@dash/adapter-couchbase`). The app does not offer it
 - [x] Neo4j adapter (`@dash/adapter-neo4j`)
 - [x] Apache Cassandra adapter (`@dash/adapter-cassandra`)
 - [x] Oracle adapter (`@dash/adapter-oracle`)
@@ -417,19 +419,20 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 
 ### UX
 
-- [x] Login and registration
+- [x] Login, invitations, and password reset by email
 - [x] User profile
-- [x] One organization per instance, with multiple workspaces
+- [x] Many organizations in one server, each with multiple workspaces
+- [x] System area: create, limit, suspend, and delete organizations
 - [x] Personal workspaces, private by default, with access for selected organization members
 - [x] Shared workspaces that organization admins create and manage
 - [x] Viewer and editor access, with workspace checks for dashboard API and MCP requests
-- [x] Members: member list, User / Admin roles, invitation links
+- [x] Members: member list, User / Admin roles, invitations, removal
 - [x] Settings
 - [x] Dynamic dashboard pages
 - [x] Datasets tab: a merged dataset, a merged label, a one-page preview, and provenance
 - [x] Chart widgets (TanStack Charts)
 - [x] Sortable and filterable tables (TanStack Table)
-- [x] Data sources page (admin): add and remove sources (Postgres, MySQL, MariaDB, CockroachDB, IBM Db2, SAP HANA, Snowflake, MongoDB, Amazon DocumentDB, BigQuery, Databricks SQL, Redshift, Stripe, OpenSearch, Couchbase, Neo4j, Cassandra)
+- [x] Data sources page (admin): add and remove sources (Postgres, MySQL, MariaDB, CockroachDB, Snowflake, MongoDB, Amazon DocumentDB, BigQuery, Databricks SQL, Redshift, Stripe, OpenSearch, Neo4j, Cassandra)
 - [x] MCP merge tools: describe sources, propose a merge, run it after confirmation, and export the dataset
 - [x] Demo seed: the Fernway sample company in Postgres, MongoDB, BigQuery, Neo4j, and Oracle sources (`DEMO_ENVIRONMENT`). Neo4j also stores a commerce graph.
 - [ ] Real-time multi-user dashboard collaboration
@@ -444,7 +447,7 @@ Keep this list in sync as PRs land. Checked items are in the tree today.
 - [x] Agents page: connect an MCP agent with OAuth or with a token
 - [x] MCP server (`POST /mcp`) for charts and dashboards
 - [x] MCP Apps tools for dashboards and single widgets. See [setup and host test steps](docs/mcp-apps.md).
-- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Local and non-demo hosts keep execution off. The demo host turns execution on at boot. See [Refresh tools for agents](docs/agents/refresh-tools.md) and [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
+- [x] Agent refresh tools, schedules, jobs, and the Refresh page. Local and non-demo hosts keep execution off. The demo host permits execution, and each new organization has its own switch on. See [Refresh tools for agents](docs/agents/refresh-tools.md) and [ADR 0044](docs/adr/0044-demo-refresh-execution.md).
 - [x] Public health checks (`GET /healthz`, `GET /ping`) that verify the app database
 - [x] OAuth for MCP clients (discovery, dynamic client registration, PKCE, refresh rotation)
 
@@ -523,18 +526,18 @@ The icons are from [lucide-react](https://lucide.dev), with a stroke width of 1.
 
 ## REST surface
 
-Most routes require a session cookie or `Authorization: Bearer dash_live_…`. Bootstrap, register, login, invitation preview and accept, healthz, and ping are public. The OAuth discovery, registration, and token endpoints are also public.
+Most routes require a session cookie or `Authorization: Bearer dash_live_…`. Bootstrap, owner invite, login, invitation preview and accept, healthz, and ping are public. The OAuth discovery, registration, and token endpoints are also public.
 
-In multi-tenant mode, a session request must name its organization in the `x-dash-organization-id` header. A token already contains the organization id.
+A session request must name its organization in the `x-dash-organization-id` header. A token already contains the organization id.
 
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/healthz` | Public. Confirms the app MongoDB is connected |
 | GET | `/ping` | Public. Confirms the app MongoDB is connected |
-| GET | `/api/auth/bootstrap` | Public. First-account setup and registration |
-| POST | `/api/auth/register` | The first user becomes admin. Registration is closed when users exist and the switch is off. When the domain list is not empty, the email domain must be on that list. |
+| GET | `/api/auth/bootstrap` | Public. Tells if the server has no organization, and if a managed instance waits for its owner |
+| POST | `/api/auth/owner-invite` | Public. Managed instances only. Creates the first organization and its admin from a single-use token |
 | POST | `/api/auth/invitation` | Public. Preview an invitation from its token |
-| POST | `/api/auth/invitation/accept` | Public. Create the invited account and set `dash_session`. Works while registration is off |
+| POST | `/api/auth/invitation/accept` | Public. Create the invited account and set `dash_session` |
 | POST | `/api/auth/verify-email` | Public. Confirms an email address from its token and the password |
 | POST | `/api/auth/password-reset/request` | Public. Sends a reset link. The reply is the same for each address |
 | POST | `/api/auth/password-reset` | Public. Sets a new password from the token. Stops all sessions, tokens, and agents of the person |
@@ -545,10 +548,10 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 | PATCH | `/api/users/me` | Profile / password |
 | GET | `/api/members` | Everyone in the organization |
 | PATCH | `/api/members/:id` | Change role. Admin session only. The last admin cannot be demoted |
-| DELETE | `/api/members/:id` | Remove a member. Admin session only. Multi-tenant mode only |
-| GET/POST | `/api/invitations` | Admin session only. POST returns the link token once, or sends it by email when email verification is on |
+| DELETE | `/api/members/:id` | Remove a member. Admin session only. The last admin cannot be removed |
+| GET/POST | `/api/invitations` | Admin session only. POST sends the link by email. The reply does not contain it |
 | DELETE | `/api/invitations/:id` | Revoke. Admin session only |
-| GET/PATCH | `/api/settings` | PATCH is admin-only. `allowedEmailDomains` lists the email domains that can create accounts. An empty list allows every domain. |
+| GET/PATCH | `/api/settings` | PATCH is admin-only. `allowedEmailDomains` lists the email domains that an invitation can use. An empty list allows every domain. |
 | GET/POST | `/api/data-sources` | POST is admin-only |
 | GET/PATCH/DELETE | `/api/data-sources/:id` | |
 | GET | `/api/data-sources/:id/schema` | |
@@ -571,7 +574,8 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 | GET/POST | `/api/tokens` | Session only; token value shown once. POST issues agent tokens and requires the `mcp` scope |
 | DELETE | `/api/tokens/:id` | Revoke |
 | POST | `/api/system/tick` | Answers 404 unless `DASH_SCHEDULER` is `external`. Needs the scheduler secret. Starts the due work |
-| GET/POST/PATCH/DELETE | `/operator/api/*` | Operator session only. Multi-tenant mode only |
+| GET/POST/PATCH/DELETE | `/system/api/*` | Session of a System Admin only. `session` and `link` are public. Each change needs the password |
+| GET | `/api/system-access` | Admin session only. Lists when a System Admin joined or left the organization |
 | GET/POST | `/mcp` | Bearer token with `mcp` scope. A 401 has a `WWW-Authenticate` challenge that points to the OAuth metadata |
 | GET | `/.well-known/oauth-protected-resource` | Public. RFC 9728 metadata for `/mcp`. Also served at `/.well-known/oauth-protected-resource/mcp` |
 | GET | `/.well-known/oauth-authorization-server` | Public. RFC 8414 metadata |
@@ -582,7 +586,7 @@ In multi-tenant mode, a session request must name its organization in the `x-das
 
 ## Organizations and workspaces
 
-Members, organization settings, invitations, and data sources belong to one organization. A server can hold one organization or many. See [Organizations](#organizations).
+Members, organization settings, invitations, and data sources belong to one organization. A server can hold many organizations. See [Organizations](#organizations).
 
 Each user receives a personal workspace. Only its owner has access at first. The owner can share it with existing organization members.
 Organization admins can create shared workspaces and manage their access. Admins cannot access another person's personal workspace without an explicit grant.
@@ -635,10 +639,10 @@ A widget link opens a view of the dashboard that shows only that widget. The wid
 | Command | |
 | --- | --- |
 | `pnpm dev` | Start `@dash/web` |
-| `pnpm org create\|list\|single` | Create or list organizations, or return to one organization |
-| `pnpm org check` | List the data sources that stop in multi-tenant mode |
+| `pnpm org create\|list` | Create or list organizations |
 | `pnpm org verify` | Mark the email address of an account as confirmed |
-| `pnpm org operator` | Make a one-time link for a new operator, or remove an operator |
+| `pnpm org change-secret` | Protect the saved connections with a new `DASH_SECRET` |
+| `pnpm org remove-system-admin` | Take the role of a System Admin away |
 | `pnpm dev:site` | Start the public website (`@dash/site`) on port 3001 |
 | `pnpm lint` | Biome lint and format check (`@dash/site`) |
 | `pnpm test:services:start` | Start warehouse clusters (Docker Compose) |
@@ -714,6 +718,7 @@ Override the Postgres endpoint with `DASH_TEST_POSTGRES_HOST`, `DASH_TEST_POSTGR
 - [ADR 0046](docs/adr/0046-cloud-instance-operations.md) — Cloud instance operations
 - [ADR 0047](docs/adr/0047-cloud-mcp-gateway.md) — Cloud MCP gateway
 - [ADR 0048](docs/adr/0048-multi-tenancy.md) — many organizations in one server
+- [ADR 0049](docs/adr/0049-one-database.md) — one database for all organizations
 - [Cloud instance tools](docs/agents/cloud-instance-tools.md) — MCP tools for Cloud instances
 - [Cloud gateway for agents](docs/agents/cloud-gateway.md) — connect an MCP client to the Cloud gateway
 - [Cloud Phase 2](docs/cloud/phase-2.md) — Phase 2 scope and production needs
@@ -752,19 +757,14 @@ The workflow deploys the `dash-development` Worker without its secrets. After th
 pnpm exec wrangler secret put DASH_SECRET
 pnpm exec wrangler secret put MONGODB_URI
 pnpm exec wrangler secret put RESEND_API_KEY
-pnpm exec wrangler secret put AUTH_EMAIL_FROM
+pnpm exec wrangler secret put SETUP_TOKEN
 ```
 
-The demo holds many organizations. For the first operator, also set the two values that `pnpm org operator` prints:
+`wrangler.jsonc` sets `EMAIL_FROM` to `hello@dash.io`. Resend must have `dash.io` as a verified domain.
 
-```bash
-pnpm exec wrangler secret put DASH_OPERATOR_INVITE_HASH
-pnpm exec wrangler secret put DASH_OPERATOR_INVITE_EXPIRES_AT
-```
+The demo holds many organizations. Open `https://demo.dash.io` and enter the `SETUP_TOKEN` to create the first System Admin. See [System Admins](#system-admins).
 
-Then start the container again. A new deploy also starts it again. See [Operators](#operators).
-
-Until each of the first four is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on the named database.
+Until `DASH_SECRET`, `MONGODB_URI`, and `RESEND_API_KEY` are set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on that database. The database must be empty at the first start.
 
 Cloudflare logging is on for the Worker and the container. The Worker sends Workers Logs: one invocation log per request (method, URL, status, and headers) and its own structured lines. Those are `request blocked` with the reason when a secret is missing, `container started`, and `container stopped` or `container crashed` with the exit code. The container sends whatever the Node server writes to stdout and stderr. In the Cloudflare dashboard, Worker logs are under Workers & Pages → `dash-development` → Logs. Container logs are under Containers → `dash-development-dashcontainer`. Stream the Worker's logs live with:
 
@@ -791,11 +791,11 @@ Password sign-in needs no other secret. The sign-in link stays off until you set
 ```bash
 printf '%s' 'true' | pnpm exec wrangler secret put AUTH_PASSWORDLESS --config wrangler.site.jsonc
 pnpm exec wrangler secret put RESEND_API_KEY --config wrangler.site.jsonc
-pnpm exec wrangler secret put AUTH_EMAIL_FROM --config wrangler.site.jsonc
+pnpm exec wrangler secret put EMAIL_FROM --config wrangler.site.jsonc
 pnpm exec wrangler secret put BETTER_AUTH_SECRET --config wrangler.site.jsonc
 ```
 
-`AUTH_EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY` and `AUTH_EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
+`EMAIL_FROM` is the From address, for example `Dash Cloud <login@dash.io>`. `BETTER_AUTH_SECRET` needs 32 or more characters. Generate it with `openssl rand -base64 32`. The app Worker `dash-development` has its own `RESEND_API_KEY`, and `wrangler.jsonc` sets its `EMAIL_FROM`. A missing key does not stop the site. The send fails with a clear message. See [ADR 0026](docs/adr/0026-passwordless-sign-in.md).
 
 Cloudflare logs are on for this Worker and its container also. Worker logs are under Workers & Pages → `dash-site-development` → Logs. Container logs are under Containers → `dash-site-development-sitecontainer`. Next.js exits with code 143 when Cloudflare stops the instance, and the Worker logs that exit as `container stopped`.
 

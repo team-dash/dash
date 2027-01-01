@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DashboardWidget } from "@dash/core";
-import { createSession, createUser } from "./auth.ts";
+import { createSession } from "./auth.ts";
 import { createDataSource } from "./services/data-sources.ts";
 import { createDashboard, getDashboard } from "./services/dashboards.ts";
 import { ensurePersonalWorkspace } from "./services/workspaces.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { Route as DashboardItem } from "../routes/api/dashboards.$id.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: { id: string } }) => Promise<Response>;
 
@@ -18,7 +21,7 @@ async function call(method: string, session: string, workspaceId: string, id: st
 
 // These tests share MongoDB with the seed suite. Five seconds is too short.
 describe("dashboard widget payloads", { timeout: 20_000 }, () => {
-  beforeEach(useFreshAppDatabase);
+  beforeEach(useFreshOrganization);
   afterEach(destroyAppDatabase);
 
   it("saves the widget list of a dashboard that MCP wrote, and keeps its snapshot rows", async () => {

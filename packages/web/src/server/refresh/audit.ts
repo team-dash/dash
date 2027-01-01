@@ -1,6 +1,8 @@
 import { randomId } from "../crypto.ts";
-import { nowIso, refreshAudit } from "../db.ts";
+import { daysFromNow, nowIso, refreshAudit } from "../db.ts";
 import type { WorkspaceAuthContext } from "../http.ts";
+
+const AUDIT_DAYS = 365;
 
 export async function writeRefreshAudit(
   auth: WorkspaceAuthContext,
@@ -50,5 +52,6 @@ export async function writeRefreshAuditRecord(input: {
     code: input.code ?? null,
     detail: input.detail ?? null,
     createdAt: nowIso(),
+    expireAt: daysFromNow(AUDIT_DAYS),
   });
 }

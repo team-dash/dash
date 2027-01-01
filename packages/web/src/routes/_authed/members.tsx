@@ -1,13 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Check, Copy, UserPlus } from "lucide-react";
-import type { PublicInvitation, PublicUser, UserRole } from "@dash/core";
+import { UserPlus } from "lucide-react";
+import type { PublicInvitation, PublicUser, SystemAccessEntry, UserRole } from "@dash/core";
 import { USER_ROLE_LABELS, USER_ROLES } from "@dash/core";
 import { api } from "~/lib/api";
-import { invitationUrl } from "~/lib/invitation";
 import { fetchMe } from "~/lib/session";
-import { useAccountOrganizations } from "~/components/OrganizationChooser";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Select, type SelectOption } from "~/components/Select";
 import { Badge, Button, Card, Field, ICON_STROKE, Panel, TextInput } from "~/components/ui";
@@ -21,28 +19,15 @@ const ROLE_OPTIONS: SelectOption<UserRole>[] = USER_ROLES.map((value) => ({
   label: USER_ROLE_LABELS[value],
 }));
 
-interface IssuedInvitation {
-  email: string;
-  role: UserRole;
-  /** Absent when Dash sent the link by email. The administrator does not see that link. */
-  url?: string;
-}
-
-function useInvite(onIssued: (issued: IssuedInvitation) => void) {
+function useInvite(onSent: (invitation: PublicInvitation) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: { email: string; role: UserRole }) =>
-      api<{ token?: string; invitation: PublicInvitation }>("/api/invitations", {
+      api<{ invitation: PublicInvitation }>("/api/invitations", {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: async (payload) => {
-      onIssued({
-        email: payload.invitation.email,
-        role: payload.invitation.role,
-        url: payload.token && invitationUrl(window.location.origin, payload.token),
-      });
-    },
+    onSuccess: ({ invitation }) => onSent(invitation),
     // The invitation stays open when the email fails. The list then lets the administrator send it again.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["invitations"] }),
   });
@@ -57,11 +42,15 @@ function MembersPage() {
   });
   const invitations = useQuery({
     queryKey: ["invitations"],
-    queryFn: () => api<{ invitations: PublicInvitation[]; byEmail: boolean }>("/api/invitations"),
+    queryFn: async () => (await api<{ invitations: PublicInvitation[] }>("/api/invitations")).invitations,
     enabled: isAdmin,
   });
-  const byEmail = invitations.data?.byEmail === true;
-  const [issued, setIssued] = useState<IssuedInvitation | null>(null);
+  const access = useQuery({
+    queryKey: ["system-access"],
+    queryFn: async () => (await api<{ entries: SystemAccessEntry[] }>("/api/system-access")).entries,
+    enabled: isAdmin,
+  });
+  const [sent, setSent] = useState<PublicInvitation | null>(null);
 
   return (
     <>
@@ -72,12 +61,10 @@ function MembersPage() {
           dashboards and issue their own API tokens.
         </p>
 
-        {isAdmin ? <InviteForm byEmail={byEmail} onIssued={setIssued} /> : null}
-        {issued?.url ? (
-          <IssuedLink issued={issued} url={issued.url} onDismiss={() => setIssued(null)} />
-        ) : issued ? (
+        {isAdmin ? <InviteForm onSent={setSent} /> : null}
+        {sent ? (
           <p role="status" className="text-positive">
-            Dash sent an invitation to {issued.email} as {USER_ROLE_LABELS[issued.role]}.
+            Dash sent an invitation to {sent.email} as {USER_ROLE_LABELS[sent.role]}.
           </p>
         ) : null}
 
@@ -104,12 +91,8 @@ function MembersPage() {
 
         {isAdmin ? (
           <Panel title="Pending invitations">
-            {invitations.data && invitations.data.invitations.length > 0 ? (
-              <InvitationsTable
-                invitations={invitations.data.invitations}
-                byEmail={byEmail}
-                onIssued={setIssued}
-              />
+            {invitations.data && invitations.data.length > 0 ? (
+              <InvitationsTable invitations={invitations.data} onSent={setSent} />
             ) : invitations.isError ? (
               <p className="text-negative">
                 {invitations.error instanceof Error
@@ -123,33 +106,35 @@ function MembersPage() {
             )}
           </Panel>
         ) : null}
+
+        {access.isError ? (
+          <p className="text-negative">{access.error.message}</p>
+        ) : access.data && access.data.length > 0 ? (
+          <Panel title="Access by System Admins" note="A System Admin runs this server. They see the data only as a member.">
+            <AccessTable entries={access.data} />
+          </Panel>
+        ) : null}
       </PageBody>
     </>
   );
 }
 
 function InviteForm({
-  byEmail,
-  onIssued,
+  onSent,
 }: {
-  byEmail: boolean;
-  onIssued: (issued: IssuedInvitation) => void;
+  onSent: (invitation: PublicInvitation) => void;
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("member");
-  const invite = useInvite((issued) => {
+  const invite = useInvite((invitation) => {
     setEmail("");
-    onIssued(issued);
+    onSent(invitation);
   });
 
   return (
     <Panel
       title="Invite someone"
-      note={
-        byEmail
-          ? "Dash sends an invitation by email. The link works once and expires in 7 days."
-          : "Dash creates a sign-up link for you to share. It works once, even while open registration is off, and expires in 7 days."
-      }
+      note="Dash sends an invitation by email. The link works once and expires in 7 days."
     >
     <Card className="p-5">
     <form
@@ -174,7 +159,7 @@ function InviteForm({
         </Field>
         <Button variant="primary" type="submit" disabled={invite.isPending}>
           <UserPlus size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          {byEmail ? (invite.isPending ? "Sending…" : "Send invitation") : invite.isPending ? "Creating…" : "Create invite link"}
+          {invite.isPending ? "Sending…" : "Send invitation"}
         </Button>
       </div>
       {invite.isError ? (
@@ -185,61 +170,6 @@ function InviteForm({
     </form>
     </Card>
     </Panel>
-  );
-}
-
-function IssuedLink({
-  issued,
-  url,
-  onDismiss,
-}: {
-  issued: IssuedInvitation;
-  url: string;
-  onDismiss: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  return (
-    <div
-      role="status"
-      className="rounded-md border border-warning-border bg-warning-soft p-4"
-    >
-      <p>
-        Invite link for <span className="font-medium">{issued.email}</span> as{" "}
-        {USER_ROLE_LABELS[issued.role]}. Copy it now: it cannot be shown again.
-      </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <TextInput
-          readOnly
-          value={url}
-          aria-label="Invite link"
-          onFocus={(event) => event.currentTarget.select()}
-          className="bg-background font-mono text-xs"
-        />
-        <div className="flex gap-2">
-          <Button type="button" onClick={() => void copy()}>
-            {copied ? (
-              <Check size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            ) : (
-              <Copy size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy link"}
-          </Button>
-          <Button type="button" onClick={onDismiss}>
-            Done
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -278,9 +208,6 @@ function MembersTable({
       await queryClient.invalidateQueries({ queryKey: ["members"] });
     },
   });
-  // An install with one organization has no separate account that can stay.
-  const multiTenant = useAccountOrganizations(canManage).data?.multiTenant === true;
-  const canRemove = canManage && multiTenant;
 
   return (
     <>
@@ -302,7 +229,7 @@ function MembersTable({
               <th>Email</th>
               <th>Role</th>
               <th>Joined</th>
-              {canRemove ? <th><span className="sr-only">Actions</span></th> : null}
+              {canManage ? <th><span className="sr-only">Actions</span></th> : null}
             </tr>
           </thead>
           <tbody>
@@ -339,7 +266,7 @@ function MembersTable({
                   <td className="tabular whitespace-nowrap text-muted-foreground">
                     {new Date(member.createdAt).toLocaleDateString()}
                   </td>
-                  {canRemove ? (
+                  {canManage ? (
                     <td className="text-right">
                       {member.id === me.id ? null : (
                         <Button
@@ -366,17 +293,46 @@ function MembersTable({
   );
 }
 
+const ACCESS_LABELS: Record<SystemAccessEntry["action"], string> = {
+  join_organization: "Joined as an admin",
+  leave_organization: "Left",
+  invite_admin: "Invited an admin",
+};
+
+function AccessTable({ entries }: { entries: SystemAccessEntry[] }) {
+  return (
+    <div className="card table-scroll">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>System Admin</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.id}>
+              <td className="tabular whitespace-nowrap text-muted-foreground">{new Date(entry.at).toLocaleString()}</td>
+              <td>{entry.by}</td>
+              <td>{ACCESS_LABELS[entry.action]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function InvitationsTable({
   invitations,
-  byEmail,
-  onIssued,
+  onSent,
 }: {
   invitations: PublicInvitation[];
-  byEmail: boolean;
-  onIssued: (issued: IssuedInvitation) => void;
+  onSent: (invitation: PublicInvitation) => void;
 }) {
   const queryClient = useQueryClient();
-  const reissue = useInvite(onIssued);
+  const reissue = useInvite(onSent);
   const revoke = useMutation({
     mutationFn: async (id: string) => api(`/api/invitations/${id}`, { method: "DELETE" }),
     onSettled: async () => {
@@ -430,7 +386,7 @@ function InvitationsTable({
                         reissue.mutate({ email: invitation.email, role: invitation.role })
                       }
                     >
-                      {byEmail ? "Send again" : "New link"}
+                      Send again
                     </Button>
                     <Button
                       type="button"

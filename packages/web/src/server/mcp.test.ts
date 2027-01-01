@@ -1,13 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultParseSearch } from "@tanstack/react-router";
 import type { DashboardWidget } from "@dash/core";
-import { createUser } from "./auth.ts";
 import { createDataSource } from "./services/data-sources.ts";
 import { createDashboard, getDashboard } from "./services/dashboards.ts";
 import { createWorkspace, ensurePersonalWorkspace, setWorkspaceMember } from "./services/workspaces.ts";
 import { mcpHandler } from "./mcp.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { TEST_ORGANIZATION, createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
 import { parseWidgetIds } from "../lib/dashboard-links.ts";
+
+inTestOrganization();
+// These requests come through a proxy.
+beforeEach(() => void vi.stubEnv("DASH_TRUST_PROXY", "true"));
+afterEach(() => void vi.unstubAllEnvs());
 
 function mcpRequest(body: string, headers: Record<string, string> = {}): Request {
   return new Request("http://localhost/mcp", {
@@ -38,7 +43,7 @@ async function callTool(userId: string, workspaceId: string, name: string, args:
 
 describe("mcp handler", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {
@@ -170,7 +175,7 @@ describe("mcp handler", () => {
     const link = new URL(created.dashboardUrl);
     expect(link.origin).toBe("https://dash.example.com");
     expect(link.pathname).toBe(`/dashboards/${created.id}`);
-    expect(defaultParseSearch(link.search)).toEqual({ workspace: shared.id });
+    expect(defaultParseSearch(link.search)).toEqual({ workspace: shared.id, organization: TEST_ORGANIZATION.id });
 
     const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, weekday_average: hour / 2, weekend_average: hour / 4 }));
     const result = await callTool(user.id, shared.id, "add_chart_widget", {

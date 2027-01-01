@@ -15,6 +15,8 @@ function trimmed(value: string | undefined): string | undefined {
 export function siteContainerEnv(env: {
   DASH_CLOUD_MONGODB_URI?: string;
   RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  /** The old name of `EMAIL_FROM`. */
   AUTH_EMAIL_FROM?: string;
   AUTH_PASSWORDLESS?: string;
   BETTER_AUTH_SECRET?: string;
@@ -28,7 +30,7 @@ export function siteContainerEnv(env: {
     throw new Error("DASH_CLOUD_MONGODB_URI cannot disable TLS verification");
   }
   const resendKey = trimmed(env.RESEND_API_KEY);
-  const emailFrom = trimmed(env.AUTH_EMAIL_FROM);
+  const emailFrom = trimmed(env.EMAIL_FROM) ?? trimmed(env.AUTH_EMAIL_FROM);
   const authSecret = trimmed(env.BETTER_AUTH_SECRET);
   const passwordless = trimmed(env.AUTH_PASSWORDLESS)?.toLowerCase() === "true";
   return {
@@ -37,7 +39,7 @@ export function siteContainerEnv(env: {
     PORT: String(CONTAINER_PORT),
     ...(mongoUri ? { DASH_CLOUD_MONGODB_URI: mongoUri } : {}),
     ...(resendKey ? { RESEND_API_KEY: resendKey } : {}),
-    ...(emailFrom ? { AUTH_EMAIL_FROM: emailFrom } : {}),
+    ...(emailFrom ? { EMAIL_FROM: emailFrom } : {}),
     ...(authSecret ? { BETTER_AUTH_SECRET: authSecret } : {}),
     ...(passwordless ? { AUTH_PASSWORDLESS: "true" } : {}),
     ...((env.DASH_CLOUD_INSTANCES ?? "").trim().toLowerCase() === "true"

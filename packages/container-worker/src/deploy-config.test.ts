@@ -62,8 +62,8 @@ describe("demo.dash.io deploy config", () => {
     expect(config.vars).toEqual({
       DEMO_ENVIRONMENT: "true",
       DASH_REFRESH_EXECUTION: "true",
-      DASH_MULTI_TENANCY: "true",
       DASH_PUBLIC_URL: `https://${config.routes[0]?.pattern}`,
+      EMAIL_FROM: "hello@dash.io",
       DASH_TRUST_PROXY: "true",
     });
     expect(config.secrets).toBeUndefined();

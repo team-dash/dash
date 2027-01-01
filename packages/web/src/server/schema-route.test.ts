@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route as DataSourceItem } from "../routes/api/data-sources.$id.ts";
 import { Route as DataSourceSchema } from "../routes/api/data-sources.$id.schema.ts";
 import { closeAdapters } from "./adapters/registry.ts";
-import { createSession, createUser } from "./auth.ts";
+import { createSession } from "./auth.ts";
 import { createDataSource } from "./services/data-sources.ts";
-import { destroyAppDatabase, useFreshAppDatabase } from "./test-db.ts";
+import { destroyAppDatabase } from "./test-db.ts";
+import { createUser, inTestOrganization, useFreshOrganization } from "./test-organization.ts";
+
+inTestOrganization();
 
 type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
 type RouteHandlers = { options: { server?: { handlers?: unknown } } };
@@ -20,7 +23,7 @@ function call(route: RouteHandlers, session: string, id: string) {
 
 describe("schema route failures", () => {
   beforeEach(async () => {
-    await useFreshAppDatabase();
+    await useFreshOrganization();
   });
 
   afterEach(async () => {

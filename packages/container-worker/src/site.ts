@@ -14,6 +14,8 @@ export interface Env {
   /** Worker secret. The sign-in email fails at send time when this is absent. */
   RESEND_API_KEY?: string;
   /** Worker secret. The From address for a sign-in email. */
+  EMAIL_FROM?: string;
+  /** The old name of `EMAIL_FROM`. A Worker can still have this secret. */
   AUTH_EMAIL_FROM?: string;
   /** Worker secret. Set the value to `true` to show the sign-in link. */
   AUTH_PASSWORDLESS?: string;

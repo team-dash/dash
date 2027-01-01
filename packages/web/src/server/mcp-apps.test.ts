@@ -8,6 +8,8 @@ vi.mock("./services/query.ts", () => ({ queryDataSource: mocks.query, schemaForD
 vi.mock("./auth.ts", () => ({ findUserById: async () => ({ id: "user" }), toPublicUser: (user: unknown) => user }));
 vi.mock("./services/workspaces.ts", () => ({ getWorkspace: mocks.workspace, ensurePersonalWorkspace: async () => "workspace" }));
 import { mcpHandler } from "./mcp.ts";
+import { TEST_ORGANIZATION } from "./test-organization.ts";
+import { runInOrganization } from "./tenancy/context.ts";
 
 const layout = { x: 0, y: 0, w: 6, h: 4 };
 const dashboard: Dashboard = {
@@ -19,10 +21,10 @@ const dashboard: Dashboard = {
   ],
 };
 async function request(method: string, params: unknown) {
-  const response = await mcpHandler.fetch(new Request("https://dash.example/mcp", {
+  const response = await runInOrganization(TEST_ORGANIZATION, () => mcpHandler.fetch(new Request("https://dash.example/mcp", {
     method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  }), { authInfo: { clientId: "user", token: "synthetic", scopes: ["read", "mcp"], extra: { workspaceId: "workspace" } } });
+  }), { authInfo: { clientId: "user", token: "synthetic", scopes: ["read", "mcp"], extra: { workspaceId: "workspace" } } }));
   const body = await response.text();
   const data = body.startsWith("event:") ? body.split("\n").find((line) => line.startsWith("data:"))!.slice(5) : body;
   return JSON.parse(data);

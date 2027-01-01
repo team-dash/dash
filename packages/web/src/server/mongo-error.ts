@@ -1,13 +1,8 @@
 import { MongoNetworkError, MongoServerError, MongoServerSelectionError } from "mongodb";
-import { DataLocationError } from "./data-location.ts";
-import { InstallModeError } from "./tenancy/install-mode.ts";
 
 function scrub(message: string): string {
-  let text = message;
-  for (const uri of [process.env.MONGODB_URI?.trim(), process.env.DASH_DATA_MONGODB_URI?.trim()]) {
-    if (uri) text = text.split(uri).join("[redacted]");
-  }
-  return text;
+  const uri = process.env.MONGODB_URI?.trim();
+  return uri ? message.split(uri).join("[redacted]") : message;
 }
 
 function serverError(error: unknown): MongoServerError | undefined {
@@ -19,9 +14,6 @@ function serverError(error: unknown): MongoServerError | undefined {
 
 /** Turn driver failures into an operator-facing message with no connection string. */
 export function explainDatabaseError(error: unknown, databaseName: string): Error {
-  if (error instanceof DataLocationError || error instanceof InstallModeError) {
-    return error;
-  }
   if (error instanceof Error && error.message.startsWith("MongoDB user cannot write")) {
     return error;
   }

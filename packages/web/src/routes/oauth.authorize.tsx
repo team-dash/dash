@@ -104,7 +104,7 @@ function Unavailable({ message, redirectTo }: { message: string; redirectTo?: st
 
 function ConsentForm({
   query,
-  account: { multiTenant, account: user, organizations },
+  account: { account: user, organizations },
   client,
   requestedScopes,
 }: {
@@ -120,7 +120,7 @@ function ConsentForm({
     queryKey: ["workspaces", user.id, organizationId],
     queryFn: async () =>
       (await api<{ workspaces: Workspace[] }>("/api/workspaces", { headers: organizationHeader })).workspaces,
-    enabled: !multiTenant || organizationId !== "",
+    enabled: organizationId !== "",
   });
   const workspaces = workspacesQuery.data ?? [];
   const personal = workspaces.find((item) => item.ownerId === user.id) ?? workspaces[0];
@@ -173,16 +173,14 @@ function ConsentForm({
       <Field label="Agent name">
         <TextInput required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
-      {multiTenant ? (
-        <Field label="Organization">
-          <Select
-            value={organizationId}
-            placeholder="Select an organization"
-            options={organizations.map((item) => ({ value: item.id, label: item.name }))}
-            onValueChange={setOrganizationId}
-          />
-        </Field>
-      ) : null}
+      <Field label="Organization">
+        <Select
+          value={organizationId}
+          placeholder="Select an organization"
+          options={organizations.map((item) => ({ value: item.id, label: item.name }))}
+          onValueChange={setOrganizationId}
+        />
+      </Field>
       {workspacesQuery.isError ? (
         <p role="alert" className="text-negative">{workspacesQuery.error.message}</p>
       ) : null}

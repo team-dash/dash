@@ -26,41 +26,50 @@ export interface AccountOrganization {
   role: UserRole;
 }
 
-/** The signed-in person, without an organization. The list is empty when the server holds one organization. */
+/** The signed-in person and their organizations. */
 export interface AccountOrganizations {
-  multiTenant: boolean;
-  account: { id: string; email: string; name: string };
+  /** A System Admin manages all organizations at `/system`. */
+  account: { id: string; email: string; name: string; systemAdmin: boolean };
   organizations: AccountOrganization[];
+  /** The names of the organizations that a System Admin stopped. */
+  stopped: string[];
 }
 
-/** What one organization can use, so that it cannot take the server from the others. An operator can change a limit. */
+/** What one organization can use, so that it cannot take the server from the others. A System Admin can change a limit. */
 export interface OrganizationLimits {
   /** Queries to data sources at the same time, in one server process. */
   queries: number;
   /** Refresh jobs that wait or run. */
   jobs: number;
   sources: number;
-  /** Dataset rows, with the earlier snapshots. */
+  /** Rows in all datasets. The earlier snapshots do not count. */
   rows: number;
 }
 
-/** An organization as an operator sees it. It has no data of the organization. */
-export interface OperatorOrganization {
+/** An organization as a System Admin sees it. It has no data of the organization. */
+export interface SystemOrganization {
   id: string;
   name: string;
   status: "provisioning" | "active" | "suspended" | "deleting" | "deleted";
   createdAt: string;
-  /** The organization that this server had before multi-tenancy. An operator cannot delete it. */
-  main: boolean;
   /** True when no person can manage this organization. */
   needsAdmin: boolean;
-  /** True when Dash cannot open the databases of this organization. */
-  unavailable: boolean;
+  /** True when the System Admin who reads the list is a member. */
+  member: boolean;
   /** Private networks that its data sources can use, in CIDR notation. */
   privateRanges: string[];
   limits: OrganizationLimits;
   /** Set while the status is `deleting`. Dash then removes the data. */
   deleteAfter: string | null;
+}
+
+/** A change that can give a System Admin access to the data of an organization. Its admins see each one. */
+export interface SystemAccessEntry {
+  id: string;
+  at: string;
+  /** The email of the System Admin. */
+  by: string;
+  action: "join_organization" | "leave_organization" | "invite_admin";
 }
 
 /** A pending invitation as administrators see it. The link token is never listed. */
@@ -81,14 +90,13 @@ export interface InvitationPreview {
   organizationName: string;
   invitedByName: string | null;
   expiresAt: string;
-  /** Set only on a server with many organizations. When true, the person signs in to join. */
-  hasAccount?: boolean;
+  /** When true, the person signs in to join. */
+  hasAccount: boolean;
 }
 
 export interface OrganizationSettings {
   name: string;
-  allowRegistration: boolean;
-  /** Host names that can create accounts. An empty list allows every domain. */
+  /** Host names that can join by invitation. An empty list allows every domain. */
   allowedEmailDomains: string[];
 }
 

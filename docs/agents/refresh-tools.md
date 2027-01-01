@@ -352,7 +352,7 @@ Do not invent an id.
 
 A trigger only queues a job.
 Local and non-demo hosts keep refresh execution off.
-The demo host turns refresh execution on at boot.
+The demo host permits refresh execution, and each new organization has its own switch on.
 See [ADR 0044](../adr/0044-demo-refresh-execution.md).
 A dataset with the auto flag off keeps its current snapshot after a source update.
 Manual refresh still works.

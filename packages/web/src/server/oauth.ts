@@ -9,7 +9,7 @@ import {
   oauthCodes,
   type OAuthClientDoc,
 } from "./db.ts";
-import { multiTenancyEnabled, trustsProxy } from "./env.ts";
+import { trustsProxy } from "./env.ts";
 import { clientAddress } from "./client-address.ts";
 import { bearerToken } from "./http.ts";
 import { takeAttempt } from "./limits.ts";
@@ -29,7 +29,7 @@ export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 /** An agent stops after 90 days without a refresh. */
 export const AGENT_TTL_MS = 90 * 86_400_000;
 const CODE_TTL_MS = 5 * 60_000;
-/** A server with many organizations deletes a client that no person approves in this time. */
+/** Dash deletes a client that no person approves in this time. */
 const UNUSED_CLIENT_TTL_MS = 7 * 86_400_000;
 const CLIENTS_PER_HOUR = 30;
 
@@ -104,7 +104,7 @@ export function publicOrigin(request: Request): string {
     return new URL(configured).origin;
   }
   const url = new URL(request.url);
-  if (multiTenancyEnabled() && !trustsProxy()) return url.origin;
+  if (!trustsProxy()) return url.origin;
   const proto = firstValue(request.headers.get("x-forwarded-proto"))?.toLowerCase();
   const host = firstValue(request.headers.get("x-forwarded-host"));
   const protocol = proto === "https" || proto === "http" ? proto : url.protocol.slice(0, -1);
@@ -218,8 +218,7 @@ const registrationSchema = z.object({
 
 /** RFC 7591 dynamic client registration. The endpoint is public, as the MCP spec expects. */
 export async function registerClient(input: unknown, request: Request): Promise<OAuthResult> {
-  const limited = multiTenancyEnabled();
-  if (limited && !(await takeAttempt(`oauth-register:${clientAddress(request)}`, CLIENTS_PER_HOUR, 3_600_000))) {
+  if (!(await takeAttempt(`oauth-register:${clientAddress(request)}`, CLIENTS_PER_HOUR, 3_600_000))) {
     return oauthError(429, "too_many_requests", "Too many clients registered from this address. Try again later.");
   }
   const parsed = registrationSchema.safeParse(input);
@@ -258,7 +257,7 @@ export async function registerClient(input: unknown, request: Request): Promise<
     tokenEndpointAuthMethod: method,
     secretHash: secret ? hashSecret(secret) : null,
     createdAt: nowIso(),
-    ...(limited ? { unusedUntil: new Date(Date.now() + UNUSED_CLIENT_TTL_MS) } : {}),
+    unusedUntil: new Date(Date.now() + UNUSED_CLIENT_TTL_MS),
   };
   await (await oauthClients()).insertOne(client);
   return {
@@ -601,7 +600,6 @@ export async function tokenRequest(request: Request): Promise<OAuthResult> {
   }
   const exchange = () =>
     grant === "authorization_code" ? exchangeCode(params, client) : refreshTokens(params, client);
-  if (!multiTenancyEnabled()) return exchange();
   // The code or the refresh token names its organization. The exchange then looks for the hash only there.
   const organization =
     grant === "authorization_code"
