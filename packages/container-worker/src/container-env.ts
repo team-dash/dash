@@ -69,6 +69,7 @@ export function containerBlockedReason(env: {
   MONGODB_URI?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  SETUP_TOKEN?: string;
 }): string | undefined {
   if (!secretConfigured(env.DASH_SECRET)) {
     return "DASH_SECRET is not configured";
@@ -79,6 +80,8 @@ export function containerBlockedReason(env: {
   // Without these values the server stops at each start, and the log is the only place with the reason.
   if (!env.RESEND_API_KEY?.trim()) return "RESEND_API_KEY is not configured";
   if (!env.EMAIL_FROM?.trim()) return "EMAIL_FROM is not configured";
+  const setupToken = env.SETUP_TOKEN?.trim();
+  if (setupToken && setupToken.length < 32) return "SETUP_TOKEN must have 32 characters or more";
   return undefined;
 }
 
@@ -88,6 +91,7 @@ const COPIED = [
   "DASH_TRUST_PROXY",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "SETUP_TOKEN",
   "DASH_SCHEDULER",
   "DASH_SCHEDULER_SECRET",
 ] as const;

@@ -1,5 +1,5 @@
 import { definePlugin } from "nitro";
-import { printFirstSystemAdminLink } from "../system/admins.ts";
+import { printSetupToken } from "../system/setup.ts";
 import { checkDatabase } from "../db.ts";
 import { startTenancy } from "../tenancy/startup.ts";
 
@@ -15,7 +15,7 @@ export default definePlugin(() => {
   void checkDatabase().then((check) => {
     if (!check.ok) console.error(`Dash cannot use its database. ${check.message}`);
   });
-  printFirstSystemAdminLink().catch((error: unknown) => {
-    console.error("Dash could not create a link for the first System Admin.", error);
+  printSetupToken().catch((error: unknown) => {
+    console.error("Dash could not look for a System Admin.", error);
   });
 });

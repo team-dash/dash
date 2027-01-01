@@ -5,9 +5,10 @@ import type { SystemOrganization } from "@dash/core";
 import { api } from "~/lib/api";
 import { cn } from "~/lib/cn";
 import { organizationHref } from "~/lib/organization";
-import { useLinkToken } from "~/lib/use-link-token";
+import type { AuthBootstrap } from "~/lib/bootstrap";
 import { accountChange, changesFor, createOrganizationChange, systemAdminChange } from "~/components/system-changes";
 import { SystemConfirm, type SystemChange } from "~/components/system-confirm";
+import { SetupForm } from "~/components/SetupForm";
 import { PageBody, PageHeader } from "~/components/PageHeader";
 import { Select } from "~/components/Select";
 import {
@@ -52,15 +53,19 @@ interface AuditEntry {
 const SESSION = ["system", "session"];
 
 function SystemPage() {
-  const token = useLinkToken();
   const session = useQuery({
     queryKey: SESSION,
     queryFn: async () => (await api<{ account: Account | null }>("/system/api/session")).account,
   });
-  if (token === undefined || session.isPending) return <FullPageMessage>Loading…</FullPageMessage>;
+  const bootstrap = useQuery({
+    queryKey: ["auth-bootstrap"],
+    queryFn: () => api<AuthBootstrap>("/api/auth/bootstrap"),
+  });
+  if (session.isPending || bootstrap.isPending) return <FullPageMessage>Loading…</FullPageMessage>;
   if (session.isError) return <FullPageMessage tone="error">{session.error.message}</FullPageMessage>;
+  if (bootstrap.isError) return <FullPageMessage tone="error">{bootstrap.error.message}</FullPageMessage>;
   if (session.data?.systemAdmin) return <SystemArea account={session.data} />;
-  if (token) return <LinkForm token={token} />;
+  if (bootstrap.data.setupNeeded) return <SetupForm />;
   if (!session.data) return <Navigate to="/login" search={{ redirect: "/system" }} />;
   return (
     <AuthCard title="Only for System Admins" subtitle={`You are signed in as ${session.data.email}.`}>
@@ -68,43 +73,6 @@ function SystemPage() {
       <Link to="/dashboards" className={cn(buttonClass("primary"), "w-full")}>
         Go to your dashboards
       </Link>
-    </AuthCard>
-  );
-}
-
-function LinkForm({ token }: { token: string }) {
-  const queryClient = useQueryClient();
-  const claim = useMutation({
-    mutationFn: (body: Record<string, string>) => api("/system/api/link", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => {
-      // The token does not work again. Remove it from the address, so that a reload shows the area.
-      window.history.replaceState(null, "", "/system");
-      return queryClient.invalidateQueries();
-    },
-  });
-  return (
-    <AuthCard
-      title="Become a System Admin"
-      subtitle="A System Admin manages all organizations of this server."
-      onSubmit={(event: FormEvent<Element>) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget as HTMLFormElement);
-        claim.mutate({ ...(Object.fromEntries(form) as Record<string, string>), token });
-      }}
-    >
-      <Field label="Name">
-        <TextInput name="name" autoComplete="name" maxLength={80} required />
-      </Field>
-      <Field label="Email">
-        <TextInput name="email" type="email" autoComplete="username" required />
-      </Field>
-      <Field label="Password" hint="Use the password of your Dash account. With no account, choose a new password.">
-        <TextInput name="password" type="password" autoComplete="current-password" minLength={8} required />
-      </Field>
-      {claim.isError ? <p className="text-negative">{claim.error.message}</p> : null}
-      <Button variant="primary" type="submit" disabled={claim.isPending} className="w-full">
-        {claim.isPending ? "Please wait…" : "Continue"}
-      </Button>
     </AuthCard>
   );
 }

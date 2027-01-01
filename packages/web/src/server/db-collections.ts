@@ -9,7 +9,7 @@ export const PLATFORM_COLLECTIONS = [
   "rate_limits",
   "oauth_clients",
   "cloud_instance",
-  "system_links",
+  "used_setup_tokens",
   "system_audit",
 ] as const;
 
@@ -246,7 +246,6 @@ const TENANT_INDEXES: NamedIndex[] = [
 
 const PLATFORM_INDEXES: NamedIndex[] = [
   index("organizations", { nameKey: 1 }, { unique: true, name: "organizations_name" }),
-  index("system_links", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "system_links_expiry" }),
   index("system_audit", { at: -1, _id: -1 }, { name: "system_audit_time" }),
   index("system_audit", { organizationId: 1, at: -1, _id: -1 }, { name: "system_audit_organization" }),
   index("accounts", { email: 1 }, { unique: true, name: "accounts_email" }),

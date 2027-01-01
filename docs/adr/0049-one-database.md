@@ -86,7 +86,7 @@ The removal of an organization also deletes the accounts of the people who are i
 
 ### A new secret
 
-`DASH_SECRET` protects the data key of each organization, and it signs the links for System Admins.
+`DASH_SECRET` protects the data key of each organization.
 `pnpm org change-secret` protects the same data keys with a new secret, so the saved connections stay correct.
 
 ### Datasets

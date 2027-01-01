@@ -1,13 +1,10 @@
 import type { Collection } from "mongodb";
 import { platformCollection } from "../db.ts";
 
-/** A link that makes a System Admin. The record makes it work only one time. */
-export interface SystemLinkDoc {
-  /** The hash of the link token. */
+/** A setup token works one time. The record is its hash. */
+export interface UsedSetupTokenDoc {
   _id: string;
-  usedAt: string | null;
-  /** A Date, for the TTL index. */
-  expiresAt: Date;
+  usedAt: string;
 }
 
 export type SystemAction =
@@ -43,8 +40,8 @@ export interface SystemAuditDoc {
   detail: string | null;
 }
 
-export function systemLinks(): Promise<Collection<SystemLinkDoc>> {
-  return platformCollection<SystemLinkDoc>("system_links");
+export function usedSetupTokens(): Promise<Collection<UsedSetupTokenDoc>> {
+  return platformCollection<UsedSetupTokenDoc>("used_setup_tokens");
 }
 
 export function systemAudit(): Promise<Collection<SystemAuditDoc>> {

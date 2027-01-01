@@ -25,6 +25,8 @@ const RULES: readonly RouteRule[] = [
   { path: "/oauth/register", class: "account" },
   { path: "/oauth/token", class: "account" },
   { path: "/api/account/organizations", class: "account" },
+  { path: "/api/setup", class: "account" },
+  { path: "/api/setup/token", class: "account" },
   { path: "/api/system/tick", class: "account" },
   { path: "/api/auth/bootstrap", class: "account" },
   { path: "/api/auth/invitation", class: "account" },

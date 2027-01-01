@@ -28,9 +28,16 @@ A System Admin cannot leave an organization that has no other admin.
 
 ### The first System Admin
 
-`pnpm org system-admin` prints a one-time link. `DASH_SECRET` signs it, and Dash refuses the public example value.
-The person enters the password of an account, or makes a new one. A link alone does not change an existing account.
-The link works for 24 hours. The command can set a different time, up to 7 days.
+`SETUP_TOKEN` opens the setup of a server that has no System Admin. Each page for a sign-in then leads to the setup page.
+The person enters the token, and then a name, an email address, and a password.
+`POST /api/setup` does the same with one call. It is not below `/system`, so a rule for browsers on `/system*` does not stop a script.
+
+- The token has 32 characters or more. Dash does not start with a shorter one.
+- Dash limits the attempts, and it compares the token in constant time.
+- One token works one time. An old token thus gives nothing when a server loses its last System Admin.
+- The token alone does not open an account that exists. The person also needs the password of that account.
+- Dash does not confirm the email address. The person who sets the token runs the server.
+
 After that, a System Admin gives the role to other people at `/system`.
 Nobody can remove their own role or disable their own account there.
 
@@ -46,7 +53,8 @@ Nobody can remove their own role or disable their own account there.
 - The role now depends on the normal account. A person who controls the email of a System Admin can set a new password and get the role.
   Protect that mailbox with a second factor.
 - A normal session lasts 30 days, and the operator session lasted 30 minutes. A stolen session can read the list of organizations, but it can change nothing without the password.
-- A person who gets only `DASH_SECRET` can make a System Admin. A network rule in front of `/system*` reduces this risk and the two risks above.
+- A person who gets the setup token before its use can take a new server. The true owner then finds that the setup is closed.
+- A network rule in front of `/system*` reduces the two risks of the account and the session.
 
 ## References
 

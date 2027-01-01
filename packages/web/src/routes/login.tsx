@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AuthBootstrap } from "~/lib/bootstrap";
@@ -32,6 +32,8 @@ function LoginPage() {
       </FullPageMessage>
     );
   }
+  // A full page load, because a proxy can ask for a sign-in of its own at `/system`.
+  if (bootstrap.data.setupNeeded) return <Navigate to="/system" reloadDocument replace />;
   // A System Admin signs in before the first organization exists.
   if (bootstrap.data.organizationNeeded && !redirect?.startsWith("/system")) {
     return <OrganizationNeeded />;
@@ -43,8 +45,8 @@ function OrganizationNeeded() {
   return (
     <AuthCard title="Create an organization" subtitle="This server has no organization yet.">
       <p className="text-muted-foreground">
-        A System Admin creates organizations. In local development, the terminal shows a link that makes the first
-        System Admin. Emails also appear there.
+        A System Admin creates organizations. If this server has no System Admin, set SETUP_TOKEN on the server and
+        open this page again.
       </p>
       <Link to="/login" search={{ redirect: "/system" }} className={cn(buttonClass("primary"), "w-full")}>
         Sign in as a System Admin

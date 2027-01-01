@@ -34,7 +34,7 @@ describe("managed owner invite", () => {
   });
 
   it("makes one organization and its admin, who confirms the email before the first sign-in", async () => {
-    expect(await getAuthBootstrap()).toEqual({ ownerInviteRequired: true, organizationNeeded: false });
+    expect(await getAuthBootstrap()).toEqual({ setupNeeded: false, ownerInviteRequired: true, organizationNeeded: false });
     const token = await newInvite();
     expect(await refusal(await claim("wrong-token"))).toEqual([403, "invite_invalid"]);
 
@@ -52,7 +52,7 @@ describe("managed owner invite", () => {
     expect(list).toMatchObject({ organizations: [{ name: "Dash", role: "admin" }] });
 
     // A confirmed owner stays, also when a person has a new invite.
-    expect(await getAuthBootstrap()).toEqual({ ownerInviteRequired: false, organizationNeeded: false });
+    expect(await getAuthBootstrap()).toEqual({ setupNeeded: false, ownerInviteRequired: false, organizationNeeded: false });
     expect(await refusal(await claim(await newInvite(), "eve@example.com"))).toEqual([403, "owner_exists"]);
     expect(await (await accounts()).distinct("email")).toEqual([owner!.email]);
   });

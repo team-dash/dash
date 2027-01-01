@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { newSystemAdminLink } from "../src/server/system/admins.ts";
+import { SYSTEM_ADMIN } from "./system-admin.ts";
 
-const PASSWORD = "system password";
+const PASSWORD = SYSTEM_ADMIN.password;
 
 async function change(page: Page, organization: string, title: string, button: string): Promise<void> {
   await page.getByRole("combobox", { name: `Change ${organization}` }).click();
@@ -12,11 +12,13 @@ async function change(page: Page, organization: string, title: string, button: s
 }
 
 test("a System Admin creates, suspends, resumes, and deletes an organization", async ({ page }) => {
-  await page.goto(`/system${new URL(newSystemAdminLink().url).hash}`);
-  await page.getByLabel("Name").fill("Sys");
-  await page.getByLabel("Email").fill("sys@example.com");
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  const signIn = async () => {
+    await page.getByLabel("Email").fill(SYSTEM_ADMIN.email);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Log in" }).click();
+  };
+  await page.goto("/system");
+  await signIn();
 
   await page.getByRole("button", { name: "Create an organization" }).click();
   const dialog = page.getByRole("dialog", { name: "Create an organization" });
@@ -43,13 +45,10 @@ test("a System Admin creates, suspends, resumes, and deletes an organization", a
   await page.getByRole("button", { name: "Account: Sys" }).click();
   await page.getByRole("link", { name: "Manage this server" }).click();
 
-  // The link does not work again, and a reload keeps the session.
   await page.reload();
   await expect(row).toContainText("Active");
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByLabel("Email").fill("sys@example.com");
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await signIn();
 
   await page.getByRole("combobox", { name: "Change Initech" }).click();
   await page.getByRole("option", { name: "Delete Initech" }).click();

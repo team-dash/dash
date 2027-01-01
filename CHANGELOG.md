@@ -12,7 +12,7 @@ All notable changes to Dash are documented here.
   See [ADR 0048](docs/adr/0048-multi-tenancy.md), [ADR 0049](docs/adr/0049-one-database.md), and [Organizations](README.md#organizations).
 - A System Admin creates, suspends, and deletes organizations at `/system`. Each organization has limits.
   A System Admin must join an organization to see its data, and its admins see that.
-  `DASH_SECRET` signs the link for the first System Admin.
+  `SETUP_TOKEN` opens the page that creates the first System Admin, and `POST /api/setup` does the same for a script.
   See [System Admins](README.md#system-admins).
 - The sidebar shows the name of the organization.
 - `pnpm org change-secret` protects the saved connections with a new `DASH_SECRET`. See [A new DASH_SECRET](README.md#a-new-dash_secret).

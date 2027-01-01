@@ -55,8 +55,8 @@ describe("containerEnv", () => {
   });
 
   it("forwards the settings of the server, and leaves out an empty one", () => {
-    const env = { DASH_TRUST_PROXY: "true", RESEND_API_KEY: " key ", DASH_SCHEDULER: "" };
-    expect(containerEnv(env)).toMatchObject({ DASH_TRUST_PROXY: "true", RESEND_API_KEY: "key" });
+    const env = { DASH_TRUST_PROXY: "true", RESEND_API_KEY: " key ", SETUP_TOKEN: "token", DASH_SCHEDULER: "" };
+    expect(containerEnv(env)).toMatchObject({ DASH_TRUST_PROXY: "true", RESEND_API_KEY: "key", SETUP_TOKEN: "token" });
     expect(containerEnv(env)).not.toHaveProperty("DASH_SCHEDULER");
   });
 
@@ -149,6 +149,9 @@ describe("containerBlockedReason", () => {
     expect(containerBlockedReason({ ...ready, RESEND_API_KEY: "key" })).toBe("EMAIL_FROM is not configured");
     const email = { RESEND_API_KEY: "key", EMAIL_FROM: "dash@example.com" };
     expect(containerBlockedReason({ ...ready, ...email })).toBe(undefined);
+    expect(containerBlockedReason({ ...ready, ...email, SETUP_TOKEN: "short" })).toBe(
+      "SETUP_TOKEN must have 32 characters or more",
+    );
   });
 });
 

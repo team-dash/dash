@@ -114,15 +114,15 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app starts with no organization. Create one, and invite its first administrator:
+Open [http://localhost:3000](http://localhost:3000), and enter the setup token from the terminal. Then create the first System Admin and an organization. See [System Admins](#system-admins).
+
+The command line can also create an organization and invite its first administrator:
 
 ```bash
 pnpm org create --name Acme --email you@example.com
 ```
 
 With no email settings, the terminal shows the invitation email. Open its link to set a password.
-
-You can also use the system area. The first start prints a link that makes the first System Admin. See [System Admins](#system-admins).
 
 Set `MONGODB_URI` in `.env` or the environment before starting the app. `pnpm dev` reads the repo `.env`; a variable already set in the environment wins. The path is the database name (`/dash`). Dash creates that database the first time it connects. It does not start on a database of an older Dash version. A username without `authSource` authenticates against `admin`, where Atlas stores SCRAM users, and that user needs the `readWrite` role on the database. Change `DASH_SECRET` before exposing the app.
 
@@ -201,17 +201,27 @@ Dash has three roles:
 
 A System Admin has a normal account and opens the system area at `/system`. The role gives no access to the data of an organization. To see that data, a System Admin joins the organization as an admin. The admins of the organization see each such change on the **Members** page.
 
-`pnpm org system-admin` prints a one-time link that makes a System Admin. `DASH_SECRET` signs the link, so the server needs no other setting. Run the command with the `DASH_SECRET` and the `DASH_PUBLIC_URL` of the server:
+#### Create the first System Admin
 
-```bash
-read -rs DASH_SECRET && export DASH_SECRET
-```
+1. Make a token with 32 characters:
 
-```bash
-DASH_PUBLIC_URL=https://dash.example.com pnpm org system-admin
-```
+   ```bash
+   openssl rand -hex 16
+   ```
 
-The link works for 24 hours. Use `--hours` for a different time, up to 168 hours. The person enters the password of their account, or makes a new account. A person with `DASH_SECRET` can make a System Admin, so keep it safe. A development server prints a link at the first start.
+2. Set it as `SETUP_TOKEN` on the server.
+3. Open Dash. With no System Admin, Dash asks for the setup token.
+4. Enter your name, your email address, and a password.
+
+Dash does not confirm this email address. Make sure that it is correct, because Dash sends password resets to it.
+
+A development server with no `SETUP_TOKEN` makes a token and shows it in the terminal.
+
+The page sends these values to `POST /api/setup`: `token`, `firstName`, `lastName`, `email`, and `password`. A script can use the same endpoint.
+
+One token works one time. After the setup, you can remove `SETUP_TOKEN`. If no System Admin can sign in, run `pnpm org remove-system-admin --email <email>` with the `MONGODB_URI` of the server for each of them. Then set a new `SETUP_TOKEN`, and start the server again.
+
+#### Manage the server
 
 Each change needs the password again, and Dash records it. In production, put an access rule of your network in front of `/system*`. That path contains the pages and the API.
 
@@ -227,7 +237,7 @@ A System Admin can:
 
 ### A new DASH_SECRET
 
-`DASH_SECRET` protects the saved connections of all organizations, and it signs the links for System Admins. Change it when a person who must not have it knows it:
+`DASH_SECRET` protects the saved connections of all organizations. Change it when a person who must not have it knows it:
 
 1. Stop the server.
 2. In your terminal, set `DASH_OLD_SECRET` to the old secret and `DASH_SECRET` to the new one. Set `MONGODB_URI` to the database of the server.
@@ -632,7 +642,7 @@ A widget link opens a view of the dashboard that shows only that widget. The wid
 | `pnpm org create\|list` | Create or list organizations |
 | `pnpm org verify` | Mark the email address of an account as confirmed |
 | `pnpm org change-secret` | Protect the saved connections with a new `DASH_SECRET` |
-| `pnpm org system-admin` | Make a one-time link for a new System Admin, or remove the role |
+| `pnpm org remove-system-admin` | Take the role of a System Admin away |
 | `pnpm dev:site` | Start the public website (`@dash/site`) on port 3001 |
 | `pnpm lint` | Biome lint and format check (`@dash/site`) |
 | `pnpm test:services:start` | Start warehouse clusters (Docker Compose) |
@@ -747,13 +757,14 @@ The workflow deploys the `dash-development` Worker without its secrets. After th
 pnpm exec wrangler secret put DASH_SECRET
 pnpm exec wrangler secret put MONGODB_URI
 pnpm exec wrangler secret put RESEND_API_KEY
+pnpm exec wrangler secret put SETUP_TOKEN
 ```
 
 `wrangler.jsonc` sets `EMAIL_FROM` to `hello@dash.io`. Resend must have `dash.io` as a verified domain.
 
-The demo holds many organizations. Make a link for the first System Admin with `pnpm org system-admin`. See [System Admins](#system-admins).
+The demo holds many organizations. Open `https://demo.dash.io` and enter the `SETUP_TOKEN` to create the first System Admin. See [System Admins](#system-admins).
 
-Until each secret is set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on that database. The database must be empty at the first start.
+Until `DASH_SECRET`, `MONGODB_URI`, and `RESEND_API_KEY` are set, requests to `demo.dash.io` return 500. Later deploys leave the secrets in place. `DASH_SECRET` encrypts saved data-source credentials and must not be `change-me-in-production`. `MONGODB_URI` is the MongoDB connection string for app state and must name a database (`mongodb://…/dash` or `mongodb+srv://…/dash`). Atlas SCRAM users live in `admin`; omit `authSource` and Dash authenticates there. Grant that user `readWrite` on that database. The database must be empty at the first start.
 
 Cloudflare logging is on for the Worker and the container. The Worker sends Workers Logs: one invocation log per request (method, URL, status, and headers) and its own structured lines. Those are `request blocked` with the reason when a secret is missing, `container started`, and `container stopped` or `container crashed` with the exit code. The container sends whatever the Node server writes to stdout and stderr. In the Cloudflare dashboard, Worker logs are under Workers & Pages → `dash-development` → Logs. Container logs are under Containers → `dash-development-dashcontainer`. Stream the Worker's logs live with:
 

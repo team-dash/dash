@@ -95,10 +95,7 @@ An install with one organization can use the same email functions with `DASH_EMA
 An operator creates, suspends, and deletes organizations at `/operator`.
 Operator accounts, sessions, and records are in `dash_control`, and not in the account database.
 No customer account can become an operator, and an operator account opens no organization.
-The first operator uses a link. `DASH_SECRET` signs the link, so the server needs no other setting.
-The link works one time, for 24 hours. The command can set a different time, up to 7 days.
-A person who gets only `DASH_SECRET` can make an operator. A network rule in front of `/operator*` reduces this risk.
-Dash refuses a signed link when `DASH_SECRET` has the public example value.
+The first operator uses a one-time link. [ADR 0050](0050-system-admins.md) replaces it with a setup token.
 
 A session lasts 30 minutes. Each change needs the password again.
 Dash writes the audit line before the change. If that write fails, the change does not start.

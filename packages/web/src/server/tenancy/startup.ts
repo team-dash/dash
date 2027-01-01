@@ -1,3 +1,4 @@
+import { SETUP_TOKEN_LENGTH } from "../system/setup.ts";
 import { emailProblems } from "../email.ts";
 import { assertScheduler } from "../scheduler.ts";
 import { installEgressGuard } from "./egress.ts";
@@ -12,6 +13,10 @@ export function configurationProblems(env: NodeJS.ProcessEnv = process.env, args
   // Behind a proxy, all people have one address. One of them could then use up the sign-in limit for all.
   if (env.NODE_ENV === "production" && !["true", "false"].includes(env.DASH_TRUST_PROXY?.trim().toLowerCase() ?? "")) {
     problems.push("Set DASH_TRUST_PROXY to true if a proxy sends all requests, or to false if there is no proxy.");
+  }
+  const setupToken = env.SETUP_TOKEN?.trim();
+  if (setupToken && setupToken.length < SETUP_TOKEN_LENGTH) {
+    problems.push(`SETUP_TOKEN must have ${SETUP_TOKEN_LENGTH} characters or more.`);
   }
   if (env.PGPASSWORD || env.PGPASSFILE) {
     problems.push("Remove PGPASSWORD and PGPASSFILE. The PostgreSQL driver sends that password to each server.");

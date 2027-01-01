@@ -1,6 +1,6 @@
-import { createHmac } from "node:crypto";
 import { Collection } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAuthBootstrap } from "../bootstrap.ts";
 import { TENANT_COLLECTIONS } from "../db-collections.ts";
 import { dashboards, sessions } from "../db.ts";
 import { accountOrganizations, accounts, addMember } from "../tenancy/accounts.ts";
@@ -20,7 +20,7 @@ import {
 } from "../tenancy/test-tenancy.ts";
 import { withRawDatabase } from "../test-db.ts";
 import { audited, readAudit } from "./audit.ts";
-import { newSystemAdminLink } from "./admins.ts";
+import { removeSystemAdmin } from "./admins.ts";
 import { removeDeletedOrganizations } from "./organizations.ts";
 
 const PASSWORD = "system password";
@@ -40,20 +40,20 @@ afterEach(() => {
   return destroyTenancy();
 });
 
-async function claim(token: string, email = "sys@example.com", password = PASSWORD): Promise<Response> {
-  return send("POST", "/system/api/link", {}, { token, email, name: "Sys", password });
+const TOKEN = "setup-token-with-32-characters--";
+
+async function setUp(token: string, change: Record<string, unknown> = {}, caller: Caller = {}): Promise<Response> {
+  const person = { firstName: "Sys", lastName: "Admin", email: "sys@example.com", password: PASSWORD };
+  return send("POST", "/api/setup", caller, { token, ...person, ...change });
 }
 
 function cookieOf(response: Response): string {
   return response.headers.get("set-cookie")!.split(";")[0]!;
 }
 
-function linkToken(hours?: number): string {
-  return newSystemAdminLink(hours).url.split("#")[1]!;
-}
-
 async function newSystemAdmin(): Promise<Caller> {
-  const response = await claim(linkToken());
+  vi.stubEnv("SETUP_TOKEN", TOKEN);
+  const response = await setUp(TOKEN);
   expect(response.status).toBe(201);
   return { cookie: cookieOf(response) };
 }
@@ -64,42 +64,68 @@ async function change(admin: Caller, id: string, body: Record<string, unknown>):
 
 const systemAdmins = async () => (await accounts()).countDocuments({ systemAdmin: true });
 
-describe("the link for a System Admin", () => {
-  it("works one time with its own signature, and only before it expires", async () => {
-    const token = linkToken();
-    const [time, nonce, signature] = token.split(".");
-    expect(Number(time) - Date.now()).toBeGreaterThan(23.9 * 60 * 60 * 1000);
-    expect(Number(time) - Date.now()).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
-    const later = `${Number(time) + 1}.${nonce}.${signature}`;
-    for (const wrong of [linkToken(-1), later, `${time}.${nonce}.`, `${time}.${nonce}`]) {
-      expect((await claim(wrong)).status, wrong).toBe(400);
-    }
-    vi.stubEnv("DASH_SECRET", "the secret of a different server");
-    expect((await claim(token)).status).toBe(400);
-    vi.stubEnv("DASH_SECRET", "unit-test-secret");
-    const answers = await Promise.all(["a@example.com", "b@example.com"].map((email) => claim(token, email)));
-    expect(answers.map((answer) => answer.status).sort()).toEqual([201, 400]);
+describe("the setup of a server", () => {
+  const checkToken = async (token: string) => (await send("POST", "/api/setup/token", {}, { token })).status;
+  const needed = async () => (await getAuthBootstrap()).setupNeeded;
+
+  it("is open only with a setup token, and only before the first System Admin", async () => {
+    expect(await needed()).toBe(false);
+    expect((await setUp("")).status).toBe(400);
+    expect((await setUp(TOKEN)).status).toBe(409);
+
+    vi.stubEnv("SETUP_TOKEN", TOKEN);
+    expect(await needed()).toBe(true);
+    expect([await checkToken(`${TOKEN}x`), await checkToken(TOKEN)]).toEqual([403, 200]);
+    expect((await setUp(`${TOKEN}x`)).status).toBe(403);
+    expect(await systemAdmins()).toBe(0);
+
+    const answers = await Promise.all(["a@example.com", "b@example.com"].map((email) => setUp(TOKEN, { email })));
+    expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409]);
     expect(await systemAdmins()).toBe(1);
+    expect(await needed()).toBe(false);
+    expect(await checkToken(TOKEN)).toBe(409);
   });
 
-  it("is not possible with the public example secret", async () => {
-    vi.stubEnv("DASH_SECRET", "change-me-in-production");
-    expect(() => newSystemAdminLink()).toThrow("Set DASH_SECRET");
-    const payload = `${Date.now() + 60_000}.nonce`;
-    for (const secret of ["change-me-in-production", "dash-dev-secret", ""]) {
-      const signature = createHmac("sha256", secret).update(`dash-system-admin-link:${payload}`).digest("base64url");
-      expect((await claim(`${payload}.${signature}`)).status, secret).toBe(400);
-    }
+  it("works with one call from a script, and then the person can sign in with no email", async () => {
+    vi.stubEnv("SETUP_TOKEN", TOKEN);
+    const script = { noOrigin: true };
+    const incomplete = await setUp(TOKEN, { lastName: undefined }, script);
+    expect([incomplete.status, await incomplete.json()]).toMatchObject([400, { error: { message: "Enter your last name" } }]);
+    const response = await setUp(TOKEN, { firstName: "Grace", lastName: "Hopper" }, script);
+    expect([response.status, await response.json()]).toMatchObject([
+      201,
+      { user: { name: "Grace Hopper", email: "sys@example.com" } },
+    ]);
+    const signIn = await send("POST", "/api/auth/login", {}, { email: "sys@example.com", password: PASSWORD });
+    expect((await send("GET", ORGANIZATIONS, { cookie: cookieOf(signIn) })).status).toBe(200);
+  });
+
+  it("does not accept a used token when the server has no System Admin again", async () => {
+    await newSystemAdmin();
+    await removeSystemAdmin("sys@example.com");
+    expect(await needed()).toBe(true);
+    expect((await setUp(TOKEN)).status).toBe(409);
+    expect(await systemAdmins()).toBe(0);
+    vi.stubEnv("SETUP_TOKEN", `${TOKEN}2`);
+    expect((await setUp(`${TOKEN}2`)).status).toBe(201);
   });
 
   it("gives the role to an account only with its password", async () => {
+    vi.stubEnv("SETUP_TOKEN", TOKEN);
     const ada = await createPerson("ada");
-    const token = linkToken();
-    expect((await claim(token, ada.account.email, "not the password")).status).toBe(403);
+    const { email } = ada.account;
+    expect((await setUp(TOKEN, { email, password: "not the password" })).status).toBe(403);
     expect(await systemAdmins()).toBe(0);
-    // The wrong password did not use up the link.
-    expect((await claim(token, ada.account.email, TEST_PASSWORD)).status).toBe(201);
+    // The wrong password did not use up the token.
+    expect((await setUp(TOKEN, { email, password: TEST_PASSWORD })).status).toBe(201);
     expect((await send("GET", ORGANIZATIONS, ada)).status).toBe(200);
+  });
+
+  it("stops a caller after 20 attempts", async () => {
+    vi.stubEnv("SETUP_TOKEN", TOKEN);
+    for (let attempt = 0; attempt < 20; attempt += 1) expect(await checkToken(`${attempt}`)).toBe(403);
+    expect(await checkToken(TOKEN)).toBe(429);
+    expect((await setUp(TOKEN)).status).toBe(429);
   });
 });
 
